@@ -207,8 +207,8 @@ file are in the table above.
 - [ ] The owner looks it over and switches it to public
 
 #### Phase 4: After publishing
-- [ ] The next push runs both checks normally
-- [ ] Memory: repository identity, remotes, D5; update `project_repo_private_until_support_ticket`
+- [x] The next push runs both checks normally: `5b677c93..134bd4fc`, the ratchet measured 11,674 lines (at the ceiling) and the E2E gate skipped (docs only)
+- [x] Memory: repository identity, remotes, D5; update `project_repo_private_until_support_ticket`
 - [ ] BACKLOG 🟡 "Decide on commit-author PII (real name + email in every commit) — accepted risk, revisit before any
       public release": resolve it at close-out. The public repository publishes no commit that carries them, and the
       old history stays private
