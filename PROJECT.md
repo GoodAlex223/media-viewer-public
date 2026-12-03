@@ -158,9 +158,23 @@ npm run format        # Prettier (format:check to verify only)
 
 - **Code and pull requests**: `GoodAlex223/media-viewer-public`. Its first commit holds the whole project and no
   earlier history.
-- **Earlier history**: `GoodAlex223/media-viewer`, private. A commit ID from before that first commit, and PR #1 to
-  #104, belong there. IDs from before the 2026-11-19 rewrite translate through
+- **Earlier history**: `GoodAlex223/media-viewer`, the archive repository. It is private for good and gets no new
+  commits (the owner's decision, 2026-12-03). A commit ID from before that first commit, and PR #1 to #104, belong
+  there. IDs from before the 2026-11-19 rewrite translate through
   [docs/archive/commit-id-map-2026-11-19.txt](docs/archive/commit-id-map-2026-11-19.txt).
+- **Reading the earlier history**: this repository's `git log` and `git blame` stop at its root commit, `5b677c93`,
+  which has the same files as the archive's last commit. Look in the archive whenever a question reaches back past
+  2026-12-03: why a line exists, when a bug came in, what a review said, or a commit or PR an older doc cites.
+  - The main checkout has the archive as the remote `archive`. In another clone, add it first, with the owner's
+    GitHub access: `git remote add archive https://github.com/GoodAlex223/media-viewer.git && git fetch archive`.
+  - `git log archive/main -- <path>` and `git blame archive/main -- <path>` continue a file's history. Here, a line
+    unchanged since 2026-12-03 blames to the root commit; blame it on `archive/main` to see where it came from.
+  - `git show <id>` shows a commit an older doc cites.
+  - PR #1–#104: `gh pr view <N> --repo GoodAlex223/media-viewer --json title,body,state,mergeCommit` for the PR,
+    and `gh api repos/GoodAlex223/media-viewer/issues/<N>/comments --jq '.[].body'` for its review rounds
+    (inline ones: `…/pulls/<N>/comments`). `gh pr view --comments` fails here on a GitHub deprecation error.
+  - Never push to `archive`, and never make it public. Its history still holds what the public repository was
+    cleaned of.
 - **Citing a pull request**: by its merge commit (`✅ <merge-SHA>`), never a bare "PR #N". Numbering restarted at #1
   and collides with the earlier repository's #1–#104. Use the full URL where a link is needed.
 

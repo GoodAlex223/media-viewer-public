@@ -205,7 +205,7 @@ Entry shape: `- [ ] **Short title** — body with context, cross-refs, affected 
 
 ## Git Insights
 
-Completed-task history, per-PR review notes, test-count deltas, and the forward roadmap live in `docs/planning/DONE.md`, `docs/planning/WEEKLY.md`, `docs/planning/BACKLOG.md`, archived plans under `docs/archive/plans/`, and `git log` — not here.
+Completed-task history, per-PR review notes, test-count deltas, and the forward roadmap live in `docs/planning/DONE.md`, `docs/planning/WEEKLY.md`, `docs/planning/BACKLOG.md`, archived plans under `docs/archive/plans/`, and `git log` — not here. `git log` starts at the public root `5b677c93` (2026-12-03); everything earlier, PR #1–#104 included, is in the private archive repository, remote `archive` (how to read it, and never to push or publish it: [PROJECT.md § Repository](PROJECT.md#repository)).
 
 **Active gotchas** (still-true, must-know before acting):
 - Lucide `createIcons()`: use `{root: element}`, NOT `{nodes:[el]}` (silently ignored → full-document rescan). Lucide 1.14.0 is vendored in `vendor/lucide/`, which Prettier and ESLint ignore (a reformatted build is no longer the released file). Bump: download the new UMD build with a generic User-Agent, check `openssl dgst -sha384 -binary <file> | openssl base64 -A` against the release's published SRI, and check the committed blob the same way.
