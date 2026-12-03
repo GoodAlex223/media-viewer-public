@@ -3,7 +3,7 @@
 **Task Reference**: none in TODO or WEEKLY (raised in chat, 2026-12-03); GitHub Support ticket #5028989; memory
 `project_repo_private_until_support_ticket`
 **Created**: 2026-12-03
-**Status**: Complete (2026-12-03). Phase 5 is a contingency, carried by BACKLOG 🟡 [2026-12-03]
+**Status**: Complete (2026-12-03). Phase 5 was dropped the same day by the owner (see the note there)
 **Last Updated**: 2026-12-03
 
 ---
@@ -222,6 +222,14 @@ file are in the table above.
       nothing changed here, and the CI option stays with its TODO entry
 
 #### Phase 5: Move back (only if Support purges)
+
+> **Superseded 2026-12-03 (owner): Phase 5 will not run.** `media-viewer-public` is the permanent home, and the old
+> repository stays private as the archive of the history and PRs #1–#104. Moving back would re-publish what this
+> plan kept private, and Support clearing the PR references removes none of it: the personal email on 1,500 of the
+> old line's 1,502 commits, the owner's folder names (added or removed in 50 commits), the profile path (22
+> commits, counting both slash forms; the log's "12" counted only one), and the earlier, detailed notes about the
+> 2026-11-19 rewrite (2 commits). Step 4 below listed only part of that. Raised by a side agent the same day.
+
 1. Verify in the old repository: the removed file returns 404, PRs #42–#103 no longer list pre-rewrite commit IDs, and
    an old commit returns 404.
 2. `J=$(git commit-tree origin/main^{tree} -p archive/main -p origin/main -m "Join the public history")`. The first

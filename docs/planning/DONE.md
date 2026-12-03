@@ -52,7 +52,7 @@ Completed tasks with implementation details and learnings.
 **Origin**: the owner, in chat, after GitHub Support had not answered ticket #5028989 in two weeks. No WEEKLY group and no TODO item, so there is nothing to check off there.
 **Plan**: [archive/plans/2026-12-03_public-repo-without-history.md](../archive/plans/2026-12-03_public-repo-without-history.md)
 
-**Summary**: Work continues in the public `GoodAlex223/media-viewer-public`. Its first commit, `5b677c93`, holds the same files as the private `media-viewer`'s last commit, `61f46a37`, and none of its history. The private repository keeps the history, PRs #1–#104 and the open ticket. If Support clears the old references, the public work can move back through a join commit that keeps every commit ID; that was rehearsed on throwaway copies, and BACKLOG 🟡 [2026-12-03] carries it.
+**Summary**: Work continues in the public `GoodAlex223/media-viewer-public`. Its first commit, `5b677c93`, holds the same files as the private `media-viewer`'s last commit, `61f46a37`, and none of its history. The private repository keeps the history, PRs #1–#104 and the open ticket. A move-back into the old repository through a join commit was planned and rehearsed, then dropped the same day by the owner: it would re-publish the old history, so the public repository is the permanent home.
 
 **Key changes**:
 - A privacy audit before publishing found no secrets. It replaced with placeholders the real name and personal email address (6 docs), the profile path (1 archived plan) and the owner's folder names (245 times in 20 files, and 2 screenshots, re-taken).
