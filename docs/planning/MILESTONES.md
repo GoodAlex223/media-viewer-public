@@ -2,7 +2,7 @@
 
 Key targets with dates.
 
-**Last Updated**: 2026-11-18 <!-- Weekly planning (Nov 23–27, Cleanup Week #6, written 2026-11-18): a status edit only, not a refresh. P1a is done (PR #100, merge `4008890`, 2026-11-14, ahead of its Nov 16–20 week), so the pilot moves to 🟡 In Progress and P1a's box is ticked; P1b is next, from Nov 30. The G1 closeout of 2026-11-14 flipped ROADMAP and GOALS but not this file. The 2-month clock still runs from 2026-10-27. --> <!-- Prior (2026-11-11): Weekly planning (Nov 16–20, written 2026-11-11): a status edit only, not a refresh. v2 P1a is scheduled for Nov 16–20 (WEEKLY G1), two weeks after its earliest slot: Cleanup Week #5 spilled through Nov 6, and Nov 9–13 had no plan. Later the same day, by user ruling, Linux was dropped from v2 (G-8, spec D21): v2 is Windows only, and the Linux design is parked in BACKLOG. The 2-month clock still runs from 2026-10-27. --> <!-- Prior (2026-10-30): G2 closeout (PR #94, merge 2b4f5e8): a status edit only; the blocking line ratchet is in place (Dependencies, v2 pilot). --> <!-- Prior (2026-10-28): Weekly planning (Cleanup Week #5, Oct 26–30): a status edit only, not a refresh. v2's weekly 🔵 share is set to ~12 SP ("Most", user ruling 2026-10-28): v2 complete moves to about May 2027, and the pilot, scaled the same way, to early January 2027 (the planner's call). The 2-month clock still runs from 2026-10-27. --> <!-- G5 strategic-doc refresh (plan 2026-10-27_g5-strategic-doc-refresh.md): the v2 pilot and v2-complete milestones replace "v2.0 modularization complete", which is retired as absorbed into v2 (spec D1); the 24k scope note closed; the Health Summary's Count column dropped (derived counts). The 2-month clock restarts here. Earlier: 2026-10-09 was a status flip only, not a refresh. -->
+**Last Updated**: 2026-12-03 <!-- Weekly planning (Dec 7–11, written 2026-12-03): a status edit only, not a refresh. P1b did not start on Nov 30: Cleanup Week #6 delivered one group of four, and Nov 30 – Dec 4 had no plan. P1b is scheduled for Dec 7–11 (WEEKLY G1), and the Health Summary's pilot row now reads In Progress, as its status has since 2026-11-18. The 2-month clock still runs from 2026-10-27. --> <!-- Prior (2026-11-18): Weekly planning (Nov 23–27, Cleanup Week #6, written 2026-11-18): a status edit only, not a refresh. P1a is done (PR #100, merge `4008890`, 2026-11-14, ahead of its Nov 16–20 week), so the pilot moves to 🟡 In Progress and P1a's box is ticked; P1b is next, from Nov 30. The G1 closeout of 2026-11-14 flipped ROADMAP and GOALS but not this file. The 2-month clock still runs from 2026-10-27. --> <!-- Prior (2026-11-11): Weekly planning (Nov 16–20, written 2026-11-11): a status edit only, not a refresh. v2 P1a is scheduled for Nov 16–20 (WEEKLY G1), two weeks after its earliest slot: Cleanup Week #5 spilled through Nov 6, and Nov 9–13 had no plan. Later the same day, by user ruling, Linux was dropped from v2 (G-8, spec D21): v2 is Windows only, and the Linux design is parked in BACKLOG. The 2-month clock still runs from 2026-10-27. --> <!-- Prior (2026-10-30): G2 closeout (PR #94, merge 2b4f5e8): a status edit only; the blocking line ratchet is in place (Dependencies, v2 pilot). --> <!-- Prior (2026-10-28): Weekly planning (Cleanup Week #5, Oct 26–30): a status edit only, not a refresh. v2's weekly 🔵 share is set to ~12 SP ("Most", user ruling 2026-10-28): v2 complete moves to about May 2027, and the pilot, scaled the same way, to early January 2027 (the planner's call). The 2-month clock still runs from 2026-10-27. --> <!-- G5 strategic-doc refresh (plan 2026-10-27_g5-strategic-doc-refresh.md): the v2 pilot and v2-complete milestones replace "v2.0 modularization complete", which is retired as absorbed into v2 (spec D1); the 24k scope note closed; the Health Summary's Count column dropped (derived counts). The 2-month clock restarts here. Earlier: 2026-10-09 was a status flip only, not a refresh. -->
 
 ---
 
@@ -21,7 +21,7 @@ Milestones are significant checkpoints. They should be:
 ### 🎯 v2 pilot: the module host and the `similarity` module (P1a + P1b)
 
 **Target Date**: early January 2027 (soft)
-**Status**: 🟡 In Progress — P1a done 2026-11-14 (PR #100, merge `4008890`), ahead of its Nov 16–20 week; P1b, the `similarity` module, is next, from Nov 30, after Cleanup Week #6 (Nov 23–27). The date below is kept (soft); Risks says what it rests on
+**Status**: 🟡 In Progress — P1a done 2026-11-14 (PR #100, merge `4008890`), ahead of its Nov 16–20 week; P1b, the `similarity` module, is next: scheduled for Dec 7–11 ([WEEKLY.md](WEEKLY.md) G1), a week after its Nov 30 slot. The date below is kept (soft); Risks says what it rests on
 
 **Definition of Done** ([v2 spec](../superpowers/specs/2026-10-22-v2-modules-design.md) § 14 exit criteria):
 
@@ -36,7 +36,7 @@ Milestones are significant checkpoints. They should be:
 **Risks**:
 
 - Estimates have run ~1.9× low; P1a (~11 SP) and P1b (~10 SP) can each fill more than a week
-- The date assumes P1a and P1b get ~12 SP of their weeks' 🔵 share (user ruling 2026-10-28, "Most"). It was mid-December at the whole share (~17 SP); scaled by 17/12, that is early January (the planner's call, 2026-10-28). A week that gives them less pushes it later. ↳ 2026-11-11: two weeks went before P1a started, so early January now also needs P1a and P1b to run near their estimates, which recent weeks have not (~1.6–1.9× low)
+- The date assumes P1a and P1b get ~12 SP of their weeks' 🔵 share (user ruling 2026-10-28, "Most"). It was mid-December at the whole share (~17 SP); scaled by 17/12, that is early January (the planner's call, 2026-10-28). A week that gives them less pushes it later. ↳ 2026-11-11: two weeks went before P1a started, so early January now also needs P1a and P1b to run near their estimates, which recent weeks have not (~1.6–1.9× low) ↳ 2026-12-03: P1b starts Dec 7, a week after its slot. Early January still holds only if P1b runs near its ~10 SP; an overrun meets Cleanup Week #7, due Dec 14–18
 
 ### 🎯 v2 complete
 
@@ -147,8 +147,8 @@ Its Definition of Done named four extractions. ZoomManager shipped (PR #90, 2026
 | Status         | Milestones                                                  |
 | -------------- | ----------------------------------------------------------- |
 | ✅ Complete    | v1.0 Core Features, v1.1 Polish, 24k AI-sort smooth         |
-| 🟡 In Progress | v2 complete                                                 |
-| ⬜ Not started | v2 pilot (P1a + P1b)                                        |
+| 🟡 In Progress | v2 pilot (P1a + P1b), v2 complete                           |
+| ⬜ Not started | —                                                           |
 | ↪ Retired      | v2.0 modularization complete                                |
 
 ---
