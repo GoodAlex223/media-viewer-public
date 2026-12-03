@@ -20,7 +20,6 @@
   - **G3 (Fri)**: the run's rulings, as every week; `/skill-doctor` is interactive (it opens the `/plugin` Stats tab), so the trial runs with you in the session.
 - **AI Pro requests**: two are open in `docs/ai-pro/`, the Fetch downloader research (a Gemini Deep Research report) and the near-duplicate threshold notebook (Colab). No sitting has run: the hub's `sittings/` folder held only its templates on 2026-12-03. A kept result is picked up at the next planning pass or when its task starts, and each claim is checked at its source first. Neither blocks this week: Fetch's research gates P3b's plan, and the notebook serves P4c.
 - **Next week (Dec 14–18)**: Cleanup Week #7, due by cadence. Its carried candidates are the `CLAUDE.md` audit group (🟡 3 + 🟤 1.5) and the per-launch E2E profile with the parallel-workers spike (🟤 1.5 + 🔵 1.5), beside the 🟤 pool; its plan is written Thu–Fri Dec 10–11. The first normal week after it has two candidate leads, the AI-sort chain (TODO 🟠, starting with the ranking test on neutral ratings) and v2 P2; that pass decides.
-- **Unpushed**: this pass's planning edits stay local until you say to push.
 - **User-side 24k smokes (optional, not gates)**: re-smoke round 2 for the bulk-rate re-pair fix (the archive's PR #66), still never run.
 
 ---
