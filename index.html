@@ -1,0 +1,577 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <!-- The Content-Security-Policy is a response header (APP_CSP in main.js, sent by
+             app-protocol.js), so the app's workers get it too. -->
+        <title>Media Viewer</title>
+        <link rel="stylesheet" href="styles.css" />
+        <!-- Lucide 1.14.0, vendored (vendor/lucide/, ISC). To bump: download the new UMD build with a
+             generic User-Agent, check its sha384 against the release's published SRI, and commit it
+             with Prettier and ESLint still ignoring vendor/lucide/. -->
+        <script src="vendor/lucide/lucide.min.js"></script>
+    </head>
+    <body>
+        <div class="header" id="header">
+            <div class="title">Media Viewer</div>
+            <div class="header-controls">
+                <div class="folder-info" id="folderInfo">Current: Folder_0</div>
+                <div class="mode-selector" id="modeSelector" style="display: none">
+                    <button class="mode-btn active" id="modeBtnSingle" data-mode="single" type="button">
+                        <i data-lucide="image"></i>
+                        <span>Single</span>
+                    </button>
+                    <button class="mode-btn" id="modeBtnCompare" data-mode="compare" type="button">
+                        <i data-lucide="columns-2"></i>
+                        <span>Compare</span>
+                    </button>
+                    <button class="mode-btn" id="modeBtnTournament" data-mode="tournament" type="button">
+                        <i data-lucide="trophy"></i>
+                        <span>Tournament</span>
+                    </button>
+                </div>
+                <!-- Legacy hidden viewModeBtn kept for backward-compat with media-viewer.js code that
+                     still references it; new code uses #modeSelector. Remove when refs are migrated. -->
+                <button class="view-mode-btn" id="viewModeBtn" style="display: none" type="button">
+                    <span class="btn-label" id="viewModeLabel">Single</span>
+                </button>
+                <button
+                    class="change-folder-btn"
+                    id="changeFolderBtn"
+                    title="Change source folder"
+                    style="display: none"
+                >
+                    <span class="btn-icon"><i data-lucide="folder-open"></i></span>
+                    <span class="btn-label">Change source folder</span>
+                </button>
+                <!-- Recently opened folders (G4): the ▾ beside change-folder and its menu. The anchor is the
+                     menu's positioning box and is what hideDropZone()/showDropZone() show and hide. -->
+                <div class="recent-folders-anchor" id="recentFoldersAnchor" style="display: none">
+                    <button
+                        class="change-folder-btn recent-folders-btn"
+                        id="recentFoldersBtn"
+                        type="button"
+                        title="Recent folders"
+                        aria-label="Recent folders"
+                        aria-haspopup="menu"
+                        aria-expanded="false"
+                    >
+                        ▾
+                    </button>
+                    <div class="recent-folders-menu" id="recentFoldersMenu" role="menu" style="display: none">
+                        <div class="recent-folders-heading">Recent folders</div>
+                        <ul class="recent-folders-list"></ul>
+                    </div>
+                </div>
+                <button
+                    class="sort-similarity-btn"
+                    id="sortSimilarityBtn"
+                    title="Sort by visual similarity. Shift+click to force re-sort (ignores cache)."
+                    style="display: none"
+                >
+                    <span class="btn-icon"><i data-lucide="shuffle"></i></span>
+                    <span class="btn-label">Sort by Similarity</span>
+                </button>
+                <select
+                    class="sort-algorithm-select"
+                    id="sortAlgorithmSelect"
+                    title="Choose sorting algorithm"
+                    style="display: none"
+                >
+                    <option value="vptree">VP-Tree (Fastest)</option>
+                    <option value="mst">MST (Best Quality)</option>
+                    <option value="simple">Simple (Limited)</option>
+                    <option value="clip">CLIP (Semantic)</option>
+                </select>
+                <div class="sort-settings" id="sortSettings" style="display: none">
+                    <label for="sortKValue" title="Number of neighbors to check per file">K:</label>
+                    <input
+                        type="number"
+                        id="sortKValue"
+                        min="10"
+                        value="500"
+                        step="10"
+                        title="Number of neighbors to check"
+                    />
+                </div>
+                <button
+                    class="sort-prediction-btn"
+                    id="sortPredictionBtn"
+                    title="Sort by predicted preference (learns from your ratings)"
+                    style="display: none"
+                    disabled
+                >
+                    <span class="btn-icon"><i data-lucide="sparkles"></i></span>
+                    <span class="btn-label">Sort by Predicted</span>
+                </button>
+                <!-- Out-of-date AI order (G2): shown only while the training set has changed since the sort;
+                     _updateResortChip() owns its label, title and visibility. -->
+                <button
+                    class="sort-prediction-btn resort-chip"
+                    id="resortPredictionBtn"
+                    title="Re-sort with your new ratings"
+                    style="display: none"
+                >
+                    <span class="btn-icon"><i data-lucide="refresh-cw"></i></span>
+                    <span class="btn-label">Re-sort</span>
+                </button>
+                <button class="help-btn" id="helpBtn" title="Show keyboard shortcuts (F1)" style="display: none">
+                    <i data-lucide="help-circle"></i>
+                </button>
+            </div>
+        </div>
+
+        <div class="media-container">
+            <div class="drop-zone" id="dropZone">
+                <div class="drop-icon"><i data-lucide="folder"></i></div>
+                <div class="drop-title">Select folder to view media files</div>
+                <div class="drop-subtitle">Supports: JPG, PNG, GIF, MP4, WebM, MOV</div>
+                <div class="drop-subtitle">Press F1 for settings and modules</div>
+                <!-- Recently opened folders (G4): filled by renderRecentFolders(); hidden while empty. -->
+                <div class="recent-folders" id="recentFoldersDrop" style="display: none">
+                    <div class="recent-folders-heading">Recent folders</div>
+                    <ul class="recent-folders-list"></ul>
+                </div>
+            </div>
+
+            <!-- Loading indicator -->
+            <div class="loading-container" id="loadingContainer">
+                <div class="spinner"></div>
+                <div class="loading-text">Loading media...</div>
+            </div>
+
+            <!-- Info button (persistent) -->
+            <button class="info-toggle-btn" id="infoToggleBtn" title="Toggle file info (I)">
+                <i data-lucide="info"></i>
+            </button>
+
+            <!-- File info panel - moved to avoid header overlap -->
+            <div class="file-info-panel" id="fileInfoPanel">
+                <div class="file-info-header">
+                    <div class="file-name" id="fileName"></div>
+                    <button class="file-info-close" id="fileInfoClose" title="Close">
+                        <i data-lucide="x"></i>
+                    </button>
+                </div>
+                <div class="file-details" id="fileDetails"></div>
+            </div>
+
+            <!-- Compare mode file info panels -->
+            <div class="compare-file-info left-file-info" id="leftFileInfo" style="display: none">
+                <div class="file-info-header">
+                    <div class="file-name" id="leftFileName"></div>
+                    <button class="file-info-toggle" id="leftFileInfoToggle" title="Click to copy filename">
+                        <i data-lucide="info"></i>
+                    </button>
+                </div>
+                <div class="file-details" id="leftFileDetails"></div>
+            </div>
+            <div class="compare-file-info right-file-info" id="rightFileInfo" style="display: none">
+                <div class="file-info-header">
+                    <div class="file-name" id="rightFileName"></div>
+                    <button class="file-info-toggle" id="rightFileInfoToggle" title="Click to copy filename">
+                        <i data-lucide="info"></i>
+                    </button>
+                </div>
+                <div class="file-details" id="rightFileDetails"></div>
+            </div>
+
+            <!-- Navigation info -->
+            <div class="navigation-info" id="navInfo">
+                <span id="mediaIndex"></span>
+            </div>
+
+            <!-- Zoom controls are created dynamically per media pane -->
+
+            <!-- Video controls -->
+            <div class="video-controls" id="videoControls">
+                <button class="video-control-btn" id="playPauseBtn" title="Play/Pause">
+                    <i data-lucide="pause" id="pauseIcon"></i>
+                    <i data-lucide="play" id="playIcon" style="display: none"></i>
+                </button>
+                <div class="video-progress-container">
+                    <input type="range" class="progress-slider" id="progressSlider" min="0" max="100" value="0" />
+                    <div class="time-display">
+                        <span id="currentTime">0:00</span> / <span id="totalTime">0:00</span>
+                    </div>
+                </div>
+                <div class="volume-container">
+                    <span class="volume-icon"><i data-lucide="volume-2"></i></span>
+                    <input type="range" class="volume-slider" id="volumeSlider" min="0" max="1" step="0.1" value="1" />
+                </div>
+                <button class="video-control-btn" id="skipBackwardBtn" title="Skip 10s backward">
+                    <i data-lucide="skip-back"></i>
+                </button>
+                <button class="video-control-btn" id="skipForwardBtn" title="Skip 10s forward">
+                    <i data-lucide="skip-forward"></i>
+                </button>
+            </div>
+
+            <!-- Main controls for single view -->
+            <div class="controls" id="controls">
+                <div class="control-btn-wrapper" id="zoomBtnWrapper">
+                    <button class="control-btn zoom-toggle-btn" id="zoomToggleBtn" title="Zoom controls">
+                        <span class="btn-icon"><i data-lucide="zoom-in"></i></span>
+                        <span class="btn-label">Zoom</span>
+                    </button>
+                </div>
+                <!-- The special-btn and like/dislike-btn titles below are pre-JS fallbacks only:
+                     updateSpecialButtonsState() / updateRatingButtonsState() overwrite them at
+                     init and append the bound hotkey, which cannot be expressed in static markup. -->
+                <button class="control-btn special-btn" id="specialBtn" title="Move to special folder">
+                    <span class="btn-icon"><i data-lucide="folder-heart"></i></span>
+                    <span class="btn-label">Special</span>
+                </button>
+                <button class="control-btn cancel-btn" id="cancelBtn" title="Undo last move (Ctrl+A)">
+                    <span class="btn-icon"><i data-lucide="undo-2"></i></span>
+                    <span class="btn-label">Undo</span>
+                </button>
+                <button class="control-btn like-btn" id="likeBtn" title="Like">
+                    <span class="btn-icon"><i data-lucide="thumbs-up"></i></span>
+                    <span class="btn-label">Like</span>
+                </button>
+                <button class="control-btn dislike-btn" id="dislikeBtn" title="Dislike">
+                    <span class="btn-icon"><i data-lucide="thumbs-down"></i></span>
+                    <span class="btn-label">Dislike</span>
+                </button>
+                <!-- Like-or-skip (G2): hidden until the AI order has skips; updateDislikeSkippedButton()
+                     owns its label, title and visibility. -->
+                <button
+                    class="control-btn dislike-btn"
+                    id="dislikeSkippedBtn"
+                    title="Dislike all skipped files"
+                    style="display: none"
+                >
+                    <span class="btn-icon"><i data-lucide="list-x"></i></span>
+                    <span class="btn-label">Dislike skipped</span>
+                </button>
+            </div>
+
+            <!-- Controls for compare view -->
+            <div class="compare-controls" id="compareControls">
+                <div class="left-media-controls">
+                    <button class="control-btn special-btn" id="leftSpecialBtn" title="Move left to special folder">
+                        <span class="btn-icon"><i data-lucide="folder-heart"></i></span>
+                        <span class="btn-label">Left Special</span>
+                    </button>
+                    <button class="control-btn cancel-btn" id="cancelBtnCompare" title="Undo last move (Ctrl+A)">
+                        <span class="btn-icon"><i data-lucide="undo-2"></i></span>
+                        <span class="btn-label">Undo</span>
+                    </button>
+                    <button class="control-btn like-btn" id="leftLikeBtn" title="Like Left">
+                        <span class="btn-icon"><i data-lucide="thumbs-up"></i></span>
+                        <span class="btn-label">Left Like</span>
+                    </button>
+                    <button class="control-btn dislike-btn" id="leftDislikeBtn" title="Dislike Left">
+                        <span class="btn-icon"><i data-lucide="thumbs-down"></i></span>
+                        <span class="btn-label">Left Dislike</span>
+                    </button>
+                </div>
+                <div class="right-media-controls">
+                    <button class="control-btn special-btn" id="rightSpecialBtn" title="Move right to special folder">
+                        <span class="btn-icon"><i data-lucide="folder-heart"></i></span>
+                        <span class="btn-label">Right Special</span>
+                    </button>
+                    <button class="control-btn like-btn" id="rightLikeBtn" title="Like Right">
+                        <span class="btn-icon"><i data-lucide="thumbs-up"></i></span>
+                        <span class="btn-label">Right Like</span>
+                    </button>
+                    <button class="control-btn dislike-btn" id="rightDislikeBtn" title="Dislike Right">
+                        <span class="btn-icon"><i data-lucide="thumbs-down"></i></span>
+                        <span class="btn-label">Right Dislike</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Navigation arrows -->
+            <div class="nav-arrows">
+                <button class="nav-arrow nav-prev" id="navPrev" title="Previous media (A)">
+                    <i data-lucide="chevron-left"></i>
+                </button>
+                <button class="nav-arrow nav-next" id="navNext" title="Next media (S)">
+                    <i data-lucide="chevron-right"></i>
+                </button>
+            </div>
+
+            <!-- Tournament Mode UI -->
+            <div class="tournament-overlay" id="tournamentOverlay" style="display: none">
+                <div class="tournament-header" id="tournamentHeader">
+                    <span class="tournament-progress" id="tournamentProgress"></span>
+                    <button
+                        class="tournament-pause"
+                        id="tournamentExitBtn"
+                        aria-label="Pause / leave tournament"
+                        title="Pause / leave tournament (Escape)"
+                    >
+                        <i data-lucide="pause"></i>
+                    </button>
+                    <span class="tournament-tiers" id="tournamentTiers"></span>
+                </div>
+                <div class="tournament-controls" id="tournamentControls">
+                    <button class="control-btn" id="tournamentUndoBtn" title="Undo (Ctrl+A)">
+                        <span class="btn-icon"><i data-lucide="undo-2"></i></span>
+                        <span class="btn-label">Undo</span>
+                    </button>
+                    <button class="control-btn" id="tournamentBothWinBtn" title="Both win — tie up (D)">
+                        <span class="btn-icon"><i data-lucide="chevrons-up"></i></span>
+                        <span class="btn-label">Both Win</span>
+                    </button>
+                    <button class="control-btn" id="tournamentBothLoseBtn" title="Both lose — tie down (F)">
+                        <span class="btn-icon"><i data-lucide="chevrons-down"></i></span>
+                        <span class="btn-label">Both Lose</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Compare Mode bottom action bar: corrective bulk-rate buttons (AI-sorted compare only)
+                 flanking the Undo button. Each button self-gates via JS — Both Good/Bad through
+                 updateBulkRateButtonsVisibility(), Undo through updateCompareUndoButton().
+                 Wrapped in #compareOverlayBar (G2): the per-media control groups are appended into
+                 the side slots by addMediaOverlayControls(), so the whole bottom row is laid out by
+                 one grid and the groups can never overlap the action bar. -->
+            <div class="compare-overlay-bar" id="compareOverlayBar">
+                <div class="overlay-bar-slot" data-side="left"></div>
+                <div class="compare-action-bar" id="compareActionBar">
+                    <button
+                        class="overlay-btn overlay-like-btn"
+                        id="bothGoodBtn"
+                        title="Both good (D)"
+                        style="display: none"
+                    >
+                        <i data-lucide="thumbs-up"></i>
+                    </button>
+                    <button
+                        class="overlay-btn compare-undo-btn"
+                        id="compareUndoBtn"
+                        title="Undo last action (Ctrl+A)"
+                        style="display: none"
+                    >
+                        <i data-lucide="undo-2"></i>
+                    </button>
+                    <button
+                        class="overlay-btn overlay-dislike-btn"
+                        id="bothBadBtn"
+                        title="Both bad (F)"
+                        style="display: none"
+                    >
+                        <i data-lucide="thumbs-down"></i>
+                    </button>
+                </div>
+                <div class="overlay-bar-slot" data-side="right"></div>
+            </div>
+        </div>
+
+        <!-- Tournament Config Modal -->
+        <div class="modal-overlay" id="tournamentConfigModal" style="display: none">
+            <div class="modal">
+                <h3>Start Tournament</h3>
+                <div class="modal-body">
+                    <div class="modal-row">
+                        <span>Folder:</span>
+                        <span id="tournamentConfigFolder"></span>
+                    </div>
+                    <div class="modal-row">
+                        <span>Rounds:</span>
+                        <input
+                            id="tournamentRoundsSelect"
+                            type="number"
+                            min="1"
+                            max="50"
+                            step="1"
+                            value="3"
+                            style="width: 64px; padding: 4px 8px"
+                        />
+                    </div>
+                    <div class="modal-row">
+                        <span>Seed round 1:</span>
+                        <select id="tournamentSeedingSelect">
+                            <option value="random">Random</option>
+                            <option value="ai">AI prediction (best vs worst)</option>
+                        </select>
+                    </div>
+                    <div
+                        class="modal-hint"
+                        id="tournamentSeedingHint"
+                        style="font-size: 12px; color: #888; margin: -4px 0 4px"
+                    ></div>
+                    <div class="modal-row">
+                        <span>Output:</span>
+                        <span id="tournamentConfigEstimate"></span>
+                    </div>
+                </div>
+                <div class="modal-actions">
+                    <button id="tournamentConfigCancel" class="btn" type="button">Cancel</button>
+                    <button id="tournamentConfigStart" class="btn primary" type="button">Start</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tournament Summary Modal -->
+        <div class="modal-overlay" id="tournamentSummaryModal" style="display: none">
+            <div class="modal">
+                <h3>Tournament Complete</h3>
+                <div class="modal-body" id="tournamentSummaryBody"></div>
+                <div class="modal-actions">
+                    <button id="tournamentSummaryUndo" class="btn" type="button">Undo last pick</button>
+                    <button id="tournamentSummaryDiscard" class="btn" type="button">Discard</button>
+                    <button id="tournamentSummaryApply" class="btn primary" type="button">Apply</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tournament Resume/Invalidation Modal -->
+        <div class="modal-overlay" id="tournamentResumeModal" style="display: none">
+            <div class="modal">
+                <h3 id="tournamentResumeTitle">Resume Tournament?</h3>
+                <div class="modal-body" id="tournamentResumeBody"></div>
+                <div class="modal-actions">
+                    <button id="tournamentResumeCancel" class="btn" type="button">Cancel</button>
+                    <button id="tournamentResumeDiscard" class="btn" type="button">Discard</button>
+                    <button id="tournamentResumeAccept" class="btn primary" type="button">Resume</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Notifications -->
+        <div class="notification-container" id="notificationContainer"></div>
+
+        <!-- Keyboard shortcuts help -->
+        <div class="help-overlay" id="helpOverlay">
+            <div class="help-content">
+                <button class="help-close-btn" id="helpCloseBtn" title="Close (Esc or F1)">
+                    <i data-lucide="x"></i>
+                </button>
+                <h3>Keyboard Shortcuts</h3>
+                <div id="shortcutSingleSection" class="shortcut-section">
+                    <h4>Single View Mode</h4>
+                    <div class="shortcut-grid" id="shortcutSingleGrid">
+                        <!-- Rendered dynamically by renderShortcutRows() -->
+                    </div>
+                </div>
+                <div id="shortcutCompareSection" class="shortcut-section">
+                    <h4>Compare View Mode</h4>
+                    <div class="shortcut-grid" id="shortcutCompareGrid">
+                        <!-- Rendered dynamically by renderShortcutRows() -->
+                    </div>
+                </div>
+                <div class="shortcut-section">
+                    <h4>Zoom</h4>
+                    <div class="shortcut-grid">
+                        <div class="shortcut-item"><kbd>Scroll</kbd> <span>Zoom in/out (on media)</span></div>
+                        <div class="shortcut-item"><kbd>Double-click</kbd> <span>Cycle zoom (1x → 2x → 4x)</span></div>
+                        <div class="shortcut-item"><kbd>Drag</kbd> <span>Pan when zoomed</span></div>
+                        <div class="shortcut-item"><kbd>Esc</kbd> <span>Reset zoom</span></div>
+                    </div>
+                </div>
+                <div class="shortcut-section">
+                    <h4>General</h4>
+                    <div class="shortcut-grid">
+                        <div class="shortcut-item"><kbd>Space</kbd> <span>Play/Pause video</span></div>
+                        <div class="shortcut-item"><kbd>Esc</kbd> <span>Exit fullscreen / Reset zoom</span></div>
+                        <div class="shortcut-item"><kbd>F1</kbd> <span>Show/Hide this help</span></div>
+                        <div class="shortcut-item"><kbd>I</kbd> <span>Toggle file info panel</span></div>
+                        <div class="shortcut-item"><kbd>Z</kbd> <span>Toggle left media fullscreen</span></div>
+                        <div class="shortcut-item"><kbd>X</kbd> <span>Toggle right media fullscreen</span></div>
+                    </div>
+                </div>
+                <div class="shortcut-section">
+                    <button id="resetShortcutsBtn" class="folder-btn" title="Reset all shortcuts to defaults">
+                        Reset Shortcuts to Defaults
+                    </button>
+                </div>
+                <div class="shortcut-section settings-section">
+                    <h4>Settings</h4>
+                    <div class="settings-grid">
+                        <label class="setting-item">
+                            <input type="checkbox" id="showRatingConfirmationsToggle" checked />
+                            <span>Show rating confirmation notifications</span>
+                        </label>
+                        <label class="setting-item">
+                            <input type="checkbox" id="autoCloseErrorsToggle" />
+                            <span>Auto-close error notifications (8s)</span>
+                        </label>
+                        <label class="setting-item">
+                            <input type="checkbox" id="mlPredictionToggle" checked />
+                            <span>Enable preference prediction (learns from ratings)</span>
+                        </label>
+                        <label class="setting-item">
+                            <input type="checkbox" id="showPredictionBadgesToggle" checked />
+                            <span>Show prediction score badges</span>
+                        </label>
+                        <label class="setting-item">
+                            <span>Feature extraction workers</span>
+                            <input type="number" id="featureWorkerCountInput" min="1" max="8" value="4" step="1" />
+                        </label>
+                        <label class="setting-item">
+                            <input type="checkbox" id="clipFeaturesToggle" checked />
+                            <span>Enable CLIP semantic features (512-dim, ~87 MB model)</span>
+                        </label>
+                        <div class="setting-item">
+                            <span>Prediction model cache</span>
+                            <button
+                                type="button"
+                                id="rebuildModelBtn"
+                                class="folder-btn"
+                                title="Clear the cached prediction model — it rebuilds on the next AI sort"
+                            >
+                                Rebuild model
+                            </button>
+                        </div>
+                    </div>
+                    <div class="folder-settings">
+                        <h5>Rating Folders</h5>
+                        <div class="folder-input-group">
+                            <label>Like folder:</label>
+                            <input type="text" id="likeFolderInput" readonly placeholder="Not configured" />
+                            <button id="likeFolderBrowse" class="folder-btn" title="Browse for folder">Browse</button>
+                            <button id="likeFolderClear" class="folder-btn folder-btn-clear" title="Clear folder">
+                                Clear
+                            </button>
+                        </div>
+                        <div class="folder-input-group">
+                            <label>Dislike folder:</label>
+                            <input type="text" id="dislikeFolderInput" readonly placeholder="Not configured" />
+                            <button id="dislikeFolderBrowse" class="folder-btn" title="Browse for folder">
+                                Browse
+                            </button>
+                            <button id="dislikeFolderClear" class="folder-btn folder-btn-clear" title="Clear folder">
+                                Clear
+                            </button>
+                        </div>
+                        <div id="folderConfigWarning" class="folder-warning">
+                            Configure both folders to enable rating buttons
+                        </div>
+                        <h5>Special Folder</h5>
+                        <div class="folder-input-group">
+                            <label>Special folder:</label>
+                            <input type="text" id="specialFolderInput" readonly placeholder="Not configured" />
+                            <button id="specialFolderBrowse" class="folder-btn" title="Browse for folder">
+                                Browse
+                            </button>
+                            <button id="specialFolderClear" class="folder-btn folder-btn-clear" title="Clear folder">
+                                Clear
+                            </button>
+                        </div>
+                        <div id="specialFolderInfo" class="folder-info-text">
+                            Use for trash, favorites, or any custom purpose
+                        </div>
+                    </div>
+                </div>
+                <!-- Modules (v2 P1a): rows rendered by core/modules-panel.js once the module host is ready -->
+                <div class="shortcut-section modules-section" id="modulesSection">
+                    <h4>Modules</h4>
+                    <div class="modules-list" id="modulesList"></div>
+                    <div class="modules-restart-bar" id="modulesRestartBar" hidden>
+                        <span>Restart to apply</span>
+                        <button type="button" id="modulesRestartBtn" class="folder-btn">Restart now</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <script src="feature-extractor.js"></script>
+        <script src="face-detector.js"></script>
+        <script type="module" src="media-viewer.js"></script>
+    </body>
+</html>

@@ -1,0 +1,48 @@
+{
+    "name": "media_viewer",
+    "version": "1.0.0",
+    "description": "Electron desktop application for browsing, rating, and managing media files with visual similarity sorting and ML-based prediction features.",
+    "main": "main.js",
+    "scripts": {
+        "start": "electron .",
+        "test": "vitest run",
+        "lint": "eslint .",
+        "lint:fix": "eslint . --fix",
+        "format": "prettier --write .",
+        "format:check": "prettier --check .",
+        "test:e2e": "playwright test",
+        "prepare": "husky || true"
+    },
+    "lint-staged": {
+        "*.{js,cjs,mjs}": [
+            "eslint --fix",
+            "prettier --write"
+        ],
+        "*.{json,css,html}": [
+            "prettier --write"
+        ]
+    },
+    "author": "goodalex223",
+    "license": "MIT",
+    "dependencies": {
+        "@huggingface/transformers": "^4.0.1",
+        "@vladmandic/face-api": "^1.7.15",
+        "ffmpeg-static": "^5.3.0",
+        "ffprobe-static": "^3.1.0",
+        "jxl-oxide-wasm": "^0.12.6",
+        "sharp": "^0.34.5",
+        "stream-json": "^1.8.0"
+    },
+    "devDependencies": {
+        "@playwright/test": "^1.58.2",
+        "electron": "^39.1.2",
+        "eslint": "^9.39.4",
+        "eslint-config-prettier": "^10.1.8",
+        "globals": "^16.5.0",
+        "husky": "^9.1.7",
+        "ignore": "7.0.5",
+        "lint-staged": "^15.5.2",
+        "prettier": "^3.8.1",
+        "vitest": "^4.0.18"
+    }
+}

@@ -1,0 +1,2863 @@
+/* ============================================
+   CSS Custom Properties (Design System)
+   ============================================ */
+:root {
+    /* Primary Blues - Main accent colors */
+    --color-primary-100: #e6f3ff;
+    --color-primary-200: #b3d9ff;
+    --color-primary-300: #66b3ff;
+    --color-primary-400: #3399ff;
+    --color-primary-500: #0078d4;
+    --color-primary-600: #006cbd;
+    --color-primary-700: #005a9e;
+    --color-primary-800: #004578;
+    --color-primary-900: #002f52;
+
+    /* Semantic Colors */
+    --color-success: #3fb950;
+    --color-success-hover: #56d364;
+    --color-success-muted: rgba(63, 185, 80, 0.15);
+
+    --color-danger: #f85149;
+    --color-danger-hover: #ff6b6b;
+    --color-danger-muted: rgba(248, 81, 73, 0.15);
+
+    --color-warning: #d29922;
+    --color-warning-hover: #e3b341;
+    --color-warning-muted: rgba(210, 153, 34, 0.15);
+
+    --color-special: #8957e5;
+    --color-special-hover: #a371f7;
+    --color-special-muted: rgba(137, 87, 229, 0.15);
+
+    /* Background Colors */
+    --bg-primary: #1e1e1e;
+    --bg-secondary: #252526;
+    --bg-tertiary: #2d2d30;
+    --bg-elevated: #333333;
+    --bg-hover: #3e3e42;
+
+    /* Text Colors */
+    --text-primary: #e0e0e0;
+    --text-secondary: #a0a0a0;
+    --text-muted: #6e6e6e;
+    --text-inverse: #ffffff;
+
+    /* Border Colors */
+    --border-default: rgba(255, 255, 255, 0.1);
+    --border-subtle: rgba(255, 255, 255, 0.05);
+    --border-strong: rgba(255, 255, 255, 0.2);
+    --border-focus: var(--color-primary-500);
+
+    /* Glassmorphism */
+    --glass-bg: rgba(30, 30, 30, 0.85);
+    --glass-bg-light: rgba(45, 45, 48, 0.8);
+    --glass-blur: blur(12px);
+    --glass-blur-heavy: blur(20px);
+    --glass-border: 1px solid rgba(255, 255, 255, 0.1);
+
+    /* Shadows */
+    --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.2);
+    --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.3);
+    --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.4);
+    --shadow-glow-primary: 0 0 20px rgba(0, 120, 212, 0.3);
+    --shadow-glow-success: 0 0 20px rgba(63, 185, 80, 0.3);
+    --shadow-glow-danger: 0 0 20px rgba(248, 81, 73, 0.3);
+    --shadow-glow-warning: 0 0 20px rgba(210, 153, 34, 0.3);
+    --shadow-glow-special: 0 0 20px rgba(137, 87, 229, 0.3);
+
+    /* Spacing Scale (4px base) */
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 20px;
+    --space-6: 24px;
+    --space-8: 32px;
+    --space-10: 40px;
+
+    /* Border Radius Scale */
+    --radius-sm: 4px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --radius-xl: 16px;
+    --radius-full: 50%;
+
+    /* Typography */
+    --font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-size-xs: 11px;
+    --font-size-sm: 12px;
+    --font-size-base: 14px;
+    --font-size-lg: 16px;
+    --font-size-xl: 20px;
+    --font-size-2xl: 24px;
+    --font-weight-normal: 400;
+    --font-weight-medium: 500;
+    --font-weight-semibold: 600;
+
+    /* Transitions */
+    --transition-fast: 150ms ease;
+    --transition-normal: 200ms ease;
+    --transition-slow: 300ms cubic-bezier(0.4, 0, 0.2, 1);
+
+    /* Z-index Scale */
+    --z-dropdown: 100;
+    --z-sticky: 200;
+    --z-modal-backdrop: 500;
+    --z-modal: 1000;
+    --z-tooltip: 2000;
+    /* Above everything, F1's help overlay (--z-tooltip) included: a notice raised there, such as a module toggle's
+       failure or Rebuild model's, was hidden under it (PR #100 review #5). */
+    --z-notification: 2100;
+}
+
+/* ============================================
+   Base Styles
+   ============================================ */
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: var(--font-family);
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+}
+
+/* Lucide Icons Base Styling */
+[data-lucide] {
+    width: 1em;
+    height: 1em;
+    stroke-width: 2;
+    vertical-align: middle;
+}
+
+.btn-icon [data-lucide],
+.btn-icon svg {
+    width: 20px;
+    height: 20px;
+}
+
+.drop-icon [data-lucide],
+.drop-icon svg {
+    width: 64px;
+    height: 64px;
+    stroke-width: 1.5;
+    color: var(--text-secondary);
+}
+
+.nav-arrow [data-lucide],
+.nav-arrow svg {
+    width: 24px;
+    height: 24px;
+}
+
+.video-control-btn [data-lucide],
+.video-control-btn svg {
+    width: 18px;
+    height: 18px;
+}
+
+.help-btn [data-lucide],
+.help-btn svg {
+    width: 18px;
+    height: 18px;
+}
+
+.info-toggle-btn [data-lucide],
+.info-toggle-btn svg {
+    width: 18px;
+    height: 18px;
+}
+
+.file-info-close [data-lucide],
+.file-info-close svg,
+.help-close-btn [data-lucide],
+.help-close-btn svg {
+    width: 16px;
+    height: 16px;
+}
+
+.volume-icon [data-lucide],
+.volume-icon svg {
+    width: 16px;
+    height: 16px;
+    color: var(--text-secondary);
+}
+
+/* Header - Glassmorphism */
+.header {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    background: var(--glass-bg);
+    backdrop-filter: var(--glass-blur-heavy);
+    -webkit-backdrop-filter: var(--glass-blur-heavy);
+    border-bottom: 1px solid var(--border-default);
+    padding: var(--space-3) var(--space-5);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    z-index: var(--z-modal);
+    opacity: 0;
+    transition: opacity var(--transition-slow);
+    pointer-events: none;
+    min-height: 50px;
+}
+
+.header:hover,
+.header.show {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.title {
+    font-size: var(--font-size-lg);
+    font-weight: var(--font-weight-semibold);
+    color: var(--text-inverse);
+    flex-shrink: 0;
+}
+
+.header-controls {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex: 1;
+    min-width: 0;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+}
+
+.folder-info {
+    font-size: var(--font-size-sm);
+    color: var(--text-secondary);
+    background: rgba(255, 255, 255, 0.08);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    max-width: 300px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    border: 1px solid var(--border-subtle);
+}
+
+/* Media container */
+.media-container {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    padding: 20px;
+}
+
+/* transition: all (below) fires on ANY property change, including a max-height swap from a
+   class toggle (e.g. entering fullscreen) — a geometry/computed-style read taken right after
+   such a change can catch a mid-animation value instead of the settled one. This has already
+   produced two false readings: an E2E test that could not fail, and a review cascade probe
+   returning a mid-animation number. Poll (expect.poll(), as the E2E suite does for the
+   opacity-transition assertion) rather than reading once. */
+.media-display {
+    max-width: calc(100vw - 40px);
+    max-height: calc(100vh - 120px);
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    border-radius: 8px;
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Loading container */
+.loading-container {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 15px;
+    z-index: 50;
+}
+
+.loading-container.show {
+    display: flex;
+}
+
+.spinner {
+    width: 40px;
+    height: 40px;
+    border: 3px solid rgba(255, 255, 255, 0.1);
+    border-top: 3px solid var(--color-primary-500);
+    border-radius: var(--radius-full);
+    animation: spin 1s linear infinite;
+}
+
+.loading-text {
+    font-size: var(--font-size-lg);
+    color: var(--text-secondary);
+}
+
+/* Info toggle button (persistent) */
+.info-toggle-btn {
+    position: fixed;
+    top: 80px;
+    right: var(--space-5);
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-full);
+    background: var(--glass-bg);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--border-default);
+    color: var(--text-secondary);
+    cursor: pointer;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: var(--z-modal-backdrop);
+    transition: all var(--transition-normal);
+    opacity: 0.8;
+}
+
+.info-toggle-btn:hover {
+    opacity: 1;
+    background: var(--color-primary-500);
+    color: var(--text-inverse);
+    border-color: var(--color-primary-400);
+    transform: scale(1.1);
+    box-shadow: var(--shadow-glow-primary);
+}
+
+.info-toggle-btn.active {
+    background: var(--color-primary-500);
+    color: var(--text-inverse);
+    border-color: var(--color-primary-400);
+    opacity: 1;
+}
+
+/* File info close button */
+.file-info-close {
+    background: none;
+    border: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+    padding: var(--space-1) var(--space-2);
+    border-radius: var(--radius-sm);
+    transition: all var(--transition-fast);
+    flex-shrink: 0;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.file-info-close:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--text-inverse);
+}
+
+/* File info panel - Glassmorphism */
+.file-info-panel {
+    position: fixed;
+    top: 125px;
+    right: var(--space-5);
+    background: var(--glass-bg);
+    backdrop-filter: var(--glass-blur-heavy);
+    -webkit-backdrop-filter: var(--glass-blur-heavy);
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--border-default);
+    display: none;
+    opacity: 0;
+    transition: all var(--transition-slow);
+    pointer-events: none;
+    z-index: var(--z-modal-backdrop);
+    max-width: 350px;
+    min-width: 250px;
+    box-shadow: var(--shadow-lg);
+}
+
+.file-info-panel.show {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.file-info-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--space-3) var(--space-4) var(--space-2);
+    border-bottom: 1px solid var(--border-default);
+}
+
+.file-name {
+    font-weight: var(--font-weight-semibold);
+    font-size: var(--font-size-base);
+    color: var(--text-inverse);
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+    hyphens: auto;
+    line-height: 1.3;
+    max-width: 280px;
+    white-space: normal;
+}
+
+.file-info-toggle {
+    background: none;
+    border: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+    padding: var(--space-1);
+    border-radius: var(--radius-sm);
+    transition: all var(--transition-fast);
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.file-info-toggle:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--text-inverse);
+}
+
+.file-details {
+    padding: var(--space-3) var(--space-4);
+    font-size: var(--font-size-sm);
+    color: var(--text-secondary);
+    line-height: 1.5;
+    white-space: pre-line;
+}
+
+.file-details .detail-row {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: var(--space-1);
+}
+
+.file-details .detail-label {
+    color: var(--text-inverse);
+    font-weight: var(--font-weight-medium);
+}
+
+/* Compare mode file info panels */
+.compare-file-info {
+    position: fixed;
+    top: 80px;
+    background: var(--glass-bg);
+    backdrop-filter: var(--glass-blur-heavy);
+    -webkit-backdrop-filter: var(--glass-blur-heavy);
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--border-default);
+    opacity: 0;
+    transition: all var(--transition-slow);
+    pointer-events: auto;
+    z-index: var(--z-modal-backdrop);
+    max-width: 300px;
+    min-width: 200px;
+    padding: var(--space-4);
+    box-shadow: var(--shadow-lg);
+}
+
+.compare-file-info:hover,
+.compare-file-info.show {
+    opacity: 1;
+}
+
+.left-file-info {
+    left: var(--space-5);
+}
+
+.right-file-info {
+    right: var(--space-5);
+}
+
+/* Drop zone */
+.drop-zone {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    border: 2px dashed var(--border-strong);
+    border-radius: var(--radius-lg);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    background: rgba(0, 0, 0, 0.2);
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+    cursor: pointer;
+    transition: all var(--transition-slow);
+}
+
+.drop-zone:hover {
+    border-color: var(--color-primary-400);
+    background: rgba(0, 120, 212, 0.05);
+}
+
+.drop-zone.dragover {
+    border-color: var(--color-primary-500);
+    background: rgba(0, 120, 212, 0.1);
+    box-shadow: var(--shadow-glow-primary);
+}
+
+.empty-state-undo {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: var(--space-4);
+}
+
+.empty-state-undo-text {
+    font-size: var(--font-size-xl);
+    color: var(--text-secondary);
+    font-weight: var(--font-weight-medium);
+}
+
+.empty-state-undo-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-5);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    background: var(--surface-elevated);
+    color: var(--text-inverse);
+    font-size: var(--font-size-base);
+    cursor: pointer;
+    transition: all var(--transition-fast);
+}
+
+.empty-state-undo-btn:hover {
+    background: var(--color-primary-500);
+    border-color: var(--color-primary-500);
+}
+
+.drop-icon {
+    margin-bottom: var(--space-5);
+    color: var(--text-secondary);
+}
+
+.drop-title {
+    font-size: var(--font-size-2xl);
+    color: var(--text-inverse);
+    margin-bottom: var(--space-3);
+    font-weight: var(--font-weight-semibold);
+}
+
+.drop-subtitle {
+    font-size: var(--font-size-lg);
+    color: var(--text-muted);
+}
+
+/* Recently opened folders (G4): the drop-zone list; the header menu (below .change-folder-btn) shares
+   the heading, list and row styles. */
+.recent-folders {
+    margin-top: var(--space-6);
+    width: min(480px, 90%);
+    flex-direction: column;
+    gap: var(--space-2);
+    cursor: default;
+}
+
+.recent-folders-heading {
+    font-size: var(--font-size-xs);
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.recent-folders-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+}
+
+/* The drop-zone list scrolls past a bound (G4 final review F5): the drop zone centres its content and the body
+   hides overflow, so 8 rows (~53 px each) under the 64 px icon, the title, the subtitle and the heading (~203 px
+   together) overflowed both ends at the 600 px minimum window (546 px inner) and the 8th row could be neither
+   opened nor removed. Bounded by the viewport, not a fixed height: ~5 rows at the minimum, all 8 unscrolled at
+   the default 800 px. The header menu's list keeps no bound: it holds 8 rows at most below the header. */
+.recent-folders .recent-folders-list {
+    max-height: calc(100vh - 260px);
+    overflow-y: auto;
+}
+
+.recent-folder-row {
+    display: flex;
+    align-items: stretch;
+    gap: var(--space-1);
+}
+
+.recent-folder-item {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: var(--space-2) var(--space-3);
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    color: var(--text-primary);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition: all var(--transition-fast);
+}
+
+.recent-folder-item:hover:not(:disabled),
+.recent-folder-item:focus-visible {
+    background: rgba(0, 120, 212, 0.15);
+    border-color: var(--color-primary-400);
+    outline: none;
+}
+
+.recent-folder-item:disabled {
+    cursor: default;
+    opacity: 0.6;
+}
+
+.recent-folder-name,
+.recent-folder-path {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.recent-folder-name {
+    font-size: var(--font-size-base);
+    font-weight: var(--font-weight-semibold);
+}
+
+.recent-folder-path {
+    font-size: var(--font-size-xs);
+    color: var(--text-muted);
+}
+
+.recent-folder-remove {
+    flex: none;
+    width: 32px;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    color: var(--text-muted);
+    font: inherit;
+    cursor: pointer;
+}
+
+.recent-folder-remove:hover,
+.recent-folder-remove:focus-visible {
+    color: var(--text-primary);
+    border-color: var(--border-default);
+    outline: none;
+}
+
+/* Navigation arrows */
+.nav-arrows {
+    position: fixed;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: var(--z-dropdown);
+    pointer-events: none;
+    width: 100vw;
+}
+
+.nav-arrow {
+    position: fixed;
+    top: 50%;
+    transform: translateY(-50%);
+    background: var(--glass-bg);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-full);
+    width: 48px;
+    height: 48px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all var(--transition-slow);
+    opacity: 0;
+    pointer-events: none;
+}
+
+.nav-arrow.show {
+    opacity: 0.8;
+    pointer-events: auto;
+}
+
+.nav-arrow:hover {
+    opacity: 1;
+    transform: translateY(-50%) scale(1.1);
+    background: var(--color-primary-500);
+    color: var(--text-inverse);
+    border-color: var(--color-primary-400);
+    box-shadow: var(--shadow-glow-primary);
+}
+
+.nav-prev {
+    left: 0;
+    margin-left: 2vw;
+}
+
+.nav-next {
+    right: 0;
+    margin-right: 2vw;
+}
+
+/* Main controls */
+.controls {
+    position: fixed;
+    bottom: 30px;
+    left: 50%;
+    transform: translateX(-50%);
+    /* left:50% + translateX centring caps a shrink-to-fit width at 50vw; size to the buttons
+       instead (G2: a sixth button, "Dislike N skipped", wrapped its label), within the viewport. */
+    width: max-content;
+    max-width: calc(100vw - 2 * var(--space-4));
+    display: none;
+    gap: var(--space-4);
+    z-index: var(--z-dropdown);
+    opacity: 0;
+    transition: opacity var(--transition-slow);
+    pointer-events: none;
+}
+
+.controls.show {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.control-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--space-3) var(--space-4);
+    border: none;
+    border-radius: var(--radius-lg);
+    cursor: pointer;
+    transition: all var(--transition-normal);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    box-shadow: var(--shadow-md);
+    min-width: 80px;
+    color: var(--text-inverse);
+}
+
+.control-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.btn-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.btn-label {
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+/* Like button - Green/Success */
+.like-btn {
+    background: var(--color-success-muted);
+    border: 1px solid rgba(63, 185, 80, 0.3);
+}
+
+.like-btn:hover:not(:disabled) {
+    transform: translateY(-3px) scale(1.05);
+    background: var(--color-success);
+    border-color: var(--color-success);
+    box-shadow: var(--shadow-glow-success);
+}
+
+/* Dislike button - Red/Danger */
+.dislike-btn {
+    background: var(--color-danger-muted);
+    border: 1px solid rgba(248, 81, 73, 0.3);
+}
+
+.dislike-btn:hover:not(:disabled) {
+    transform: translateY(-3px) scale(1.05);
+    background: var(--color-danger);
+    border-color: var(--color-danger);
+    box-shadow: var(--shadow-glow-danger);
+}
+
+/* Cancel/Undo button - Amber/Warning */
+.cancel-btn {
+    background: var(--color-warning-muted);
+    border: 1px solid rgba(210, 153, 34, 0.3);
+}
+
+.cancel-btn:hover:not(:disabled) {
+    transform: translateY(-3px) scale(1.05);
+    background: var(--color-warning);
+    border-color: var(--color-warning);
+    box-shadow: var(--shadow-glow-warning);
+}
+
+/* Special button - Purple */
+.special-btn {
+    background: var(--color-special-muted);
+    border: 1px solid rgba(137, 87, 229, 0.3);
+}
+
+.special-btn:hover:not(:disabled) {
+    transform: translateY(-3px) scale(1.05);
+    background: var(--color-special);
+    border-color: var(--color-special);
+    box-shadow: var(--shadow-glow-special);
+}
+
+/* Header Glass Button Base */
+.header-glass-btn {
+    background: rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: var(--text-primary);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    padding: var(--space-2) var(--space-4);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    cursor: pointer;
+    transition: all var(--transition-normal);
+    outline: none;
+}
+
+.header-glass-btn:hover {
+    background: rgba(255, 255, 255, 0.15);
+    border-color: var(--border-strong);
+    transform: translateY(-1px);
+}
+
+/* View mode button */
+.view-mode-btn {
+    background: rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: var(--text-primary);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    padding: var(--space-2) var(--space-4);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    cursor: pointer;
+    transition: all var(--transition-normal);
+    outline: none;
+}
+
+.view-mode-btn:hover {
+    background: var(--color-primary-500);
+    border-color: var(--color-primary-400);
+    color: var(--text-inverse);
+    box-shadow: var(--shadow-glow-primary);
+}
+
+/* Change folder button */
+.change-folder-btn {
+    background: rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: var(--text-primary);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    padding: var(--space-2) var(--space-4);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    cursor: pointer;
+    transition: all var(--transition-normal);
+    outline: none;
+}
+
+.change-folder-btn:hover {
+    background: var(--color-primary-500);
+    border-color: var(--color-primary-400);
+    color: var(--text-inverse);
+    box-shadow: var(--shadow-glow-primary);
+}
+
+/* Recently opened folders (G4): the ▾ beside change-folder and its menu. */
+.recent-folders-anchor {
+    position: relative;
+    display: inline-flex;
+}
+
+.recent-folders-btn {
+    padding: var(--space-2) var(--space-3);
+}
+
+.recent-folders-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.recent-folders-btn:disabled:hover {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: var(--border-default);
+    color: var(--text-primary);
+    box-shadow: none;
+}
+
+.recent-folders-menu {
+    position: absolute;
+    top: calc(100% + var(--space-2));
+    right: 0;
+    width: 360px;
+    max-width: calc(100vw - 2 * var(--space-4));
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    background: var(--glass-bg);
+    backdrop-filter: var(--glass-blur-heavy);
+    -webkit-backdrop-filter: var(--glass-blur-heavy);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg);
+    z-index: var(--z-dropdown);
+}
+
+.recent-folder-item.current .recent-folder-name {
+    padding-right: 64px;
+}
+
+.recent-folder-current {
+    position: absolute;
+    top: var(--space-2);
+    right: var(--space-3);
+    font-size: var(--font-size-xs);
+    color: var(--text-muted);
+}
+
+/* The open menu pins the header (G4 planning amendment): the auto-hide timer re-arms only in the top band,
+   so a pointer resting in the menu would otherwise fade both out after 3 s. */
+.header.menu-open {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+/* Sort similarity button */
+.sort-similarity-btn {
+    background: rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: var(--text-primary);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    padding: var(--space-2) var(--space-4);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    cursor: pointer;
+    transition: all var(--transition-normal);
+    outline: none;
+}
+
+.sort-similarity-btn:hover:not(:disabled) {
+    background: var(--color-primary-500);
+    border-color: var(--color-primary-400);
+    color: var(--text-inverse);
+    box-shadow: var(--shadow-glow-primary);
+}
+
+.sort-similarity-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* Sort algorithm select */
+.sort-algorithm-select {
+    background: rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: var(--text-primary);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    padding: var(--space-2) var(--space-3);
+    padding-right: 28px;
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
+    cursor: pointer;
+    transition: all var(--transition-normal);
+    outline: none;
+    appearance: none;
+    background-image: url('data:image/svg+xml;utf8,<svg fill="%23e0e0e0" height="16" viewBox="0 0 16 16" width="16" xmlns="http://www.w3.org/2000/svg"><path d="M4 6l4 4 4-4z"/></svg>');
+    background-repeat: no-repeat;
+    background-position: right 8px center;
+    background-size: 12px;
+}
+
+.sort-algorithm-select:hover {
+    background-color: rgba(255, 255, 255, 0.15);
+    border-color: var(--border-strong);
+}
+
+.sort-algorithm-select:focus {
+    border-color: var(--color-primary-500);
+    box-shadow: 0 0 0 2px rgba(0, 120, 212, 0.2);
+}
+
+.sort-algorithm-select option {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    padding: var(--space-2);
+}
+
+/* Sort settings (K value input) */
+.sort-settings {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    padding: var(--space-2) var(--space-3);
+    font-size: var(--font-size-sm);
+    color: var(--text-primary);
+}
+
+.sort-settings label {
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-primary-400);
+    margin: 0;
+}
+
+.sort-settings input[type='number'] {
+    width: 70px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-sm);
+    padding: var(--space-1) var(--space-2);
+    color: var(--text-primary);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
+    outline: none;
+    transition:
+        border-color var(--transition-fast),
+        box-shadow var(--transition-fast);
+}
+
+.sort-settings input[type='number']:focus {
+    border-color: var(--color-primary-500);
+    box-shadow: 0 0 0 2px rgba(0, 120, 212, 0.2);
+}
+
+.sort-settings input[type='number']:hover {
+    border-color: var(--border-strong);
+}
+
+/* Hide spin buttons in number input for cleaner look */
+.sort-settings input[type='number']::-webkit-inner-spin-button,
+.sort-settings input[type='number']::-webkit-outer-spin-button {
+    opacity: 0.5;
+}
+
+/* Sort by Prediction button */
+.sort-prediction-btn {
+    background: linear-gradient(135deg, rgba(139, 92, 246, 0.3) 0%, rgba(99, 102, 241, 0.3) 100%);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: var(--text-primary);
+    border: 1px solid rgba(139, 92, 246, 0.4);
+    border-radius: var(--radius-md);
+    padding: var(--space-2) var(--space-4);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    cursor: pointer;
+    transition: all var(--transition-normal);
+    outline: none;
+}
+
+.sort-prediction-btn:hover:not(:disabled) {
+    background: linear-gradient(135deg, rgba(139, 92, 246, 0.6) 0%, rgba(99, 102, 241, 0.6) 100%);
+    border-color: rgba(139, 92, 246, 0.7);
+    box-shadow: 0 0 15px rgba(139, 92, 246, 0.4);
+    transform: translateY(-1px);
+}
+
+.sort-prediction-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.sort-prediction-btn .btn-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.sort-prediction-btn .btn-icon svg {
+    width: 16px;
+    height: 16px;
+}
+
+/* Out-of-date AI order (G2): a smaller sibling of the AI-sort button, shown only while stale. */
+.resort-chip {
+    padding: var(--space-1) var(--space-3);
+    font-size: var(--font-size-xs);
+}
+
+/* Prediction Badge */
+.prediction-badge {
+    position: absolute;
+    top: 130px; /* Below info toggle button (80px + 36px height + gap) */
+    right: 16px;
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-size: 14px;
+    font-weight: 700;
+    z-index: 100;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    transition: all 0.3s ease;
+    pointer-events: none;
+    user-select: none;
+}
+
+.prediction-badge.high {
+    background: linear-gradient(135deg, rgba(34, 197, 94, 0.85) 0%, rgba(22, 163, 74, 0.85) 100%);
+    color: white;
+    box-shadow: 0 2px 12px rgba(34, 197, 94, 0.5);
+    border: 1px solid rgba(34, 197, 94, 0.6);
+}
+
+.prediction-badge.medium {
+    background: linear-gradient(135deg, rgba(234, 179, 8, 0.85) 0%, rgba(202, 138, 4, 0.85) 100%);
+    color: white;
+    box-shadow: 0 2px 12px rgba(234, 179, 8, 0.5);
+    border: 1px solid rgba(234, 179, 8, 0.6);
+}
+
+.prediction-badge.low {
+    background: linear-gradient(135deg, rgba(239, 68, 68, 0.85) 0%, rgba(220, 38, 38, 0.85) 100%);
+    color: white;
+    box-shadow: 0 2px 12px rgba(239, 68, 68, 0.5);
+    border: 1px solid rgba(239, 68, 68, 0.6);
+}
+
+/* Compare/tournament badge positioning — anchored to the top-right of each column half of
+   .media-container, so placement no longer depends on the media's rendered height (G2). */
+.media-container.compare-mode .prediction-badge {
+    top: 70px;
+}
+
+#prediction-badge-left {
+    right: calc(50% + 8px);
+}
+
+#prediction-badge-right {
+    right: 16px;
+}
+
+/* Help button */
+.help-btn {
+    background: rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: var(--text-secondary);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-full);
+    width: 36px;
+    height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all var(--transition-normal);
+    outline: none;
+}
+
+.help-btn:hover {
+    background: var(--color-primary-500);
+    border-color: var(--color-primary-400);
+    color: var(--text-inverse);
+    box-shadow: var(--shadow-glow-primary);
+    transform: scale(1.08);
+}
+
+/* Navigation info */
+.navigation-info {
+    position: fixed;
+    top: 60px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--glass-bg);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-lg);
+    font-size: var(--font-size-sm);
+    color: var(--text-inverse);
+    border: 1px solid var(--border-default);
+    display: none;
+    opacity: 0;
+    transition: opacity var(--transition-slow);
+    pointer-events: none;
+    z-index: var(--z-modal);
+}
+
+.navigation-info.show {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+/* Zoom button wrapper — positions popover relative to button */
+.control-btn-wrapper {
+    position: relative;
+}
+
+/* Zoom toggle button — blue/primary matching control-btn pattern */
+.zoom-toggle-btn {
+    background: rgba(0, 120, 212, 0.15);
+    border: 1px solid rgba(0, 120, 212, 0.3);
+}
+
+.zoom-toggle-btn:hover:not(:disabled) {
+    transform: translateY(-3px) scale(1.05);
+    background: var(--color-primary-500);
+    border-color: var(--color-primary-500);
+    box-shadow: var(--shadow-glow-primary);
+}
+
+.zoom-toggle-btn.active {
+    background: rgba(0, 120, 212, 0.3);
+    border-color: var(--color-primary-500);
+    color: var(--color-primary-400);
+}
+
+/* Overlay zoom button in compare mode */
+.overlay-zoom-btn {
+    background: rgba(0, 120, 212, 0.15);
+    border: 1px solid rgba(0, 120, 212, 0.3);
+}
+
+.overlay-zoom-btn:hover:not(:disabled) {
+    transform: translateY(-3px) scale(1.05);
+    background: var(--color-primary-500);
+    box-shadow: var(--shadow-glow-primary);
+}
+
+.control-btn:active:not(:disabled) {
+    transform: scale(0.93);
+    opacity: 0.85;
+    transition-duration: 50ms;
+}
+
+/* Zoom popover — horizontal bar above the button */
+.zoom-popover {
+    position: absolute;
+    bottom: calc(100% + var(--space-2));
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-2);
+    background: var(--glass-bg);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    padding: var(--space-1) var(--space-2);
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--border-default);
+    box-shadow: var(--shadow-md);
+    opacity: 0;
+    visibility: hidden;
+    transition:
+        opacity var(--transition-fast),
+        visibility var(--transition-fast);
+    pointer-events: none;
+    z-index: 10;
+    white-space: nowrap;
+}
+
+.zoom-popover.show {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+}
+
+.zoom-pop-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    background: transparent;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all var(--transition-fast);
+    flex-shrink: 0;
+    padding: 0;
+}
+
+.zoom-pop-btn:hover:not(:disabled) {
+    background: var(--bg-hover);
+    border-color: var(--border-default);
+    color: var(--color-primary-400);
+}
+
+.zoom-pop-btn:active:not(:disabled) {
+    transform: scale(0.95);
+}
+
+.zoom-pop-btn:disabled {
+    opacity: 0.3;
+    cursor: not-allowed;
+}
+
+.zoom-pop-btn svg {
+    width: 14px;
+    height: 14px;
+}
+
+/* Horizontal slider */
+.zoom-slider {
+    width: 120px;
+    height: 4px;
+    -webkit-appearance: none;
+    appearance: none;
+    background: transparent;
+    outline: none;
+    cursor: pointer;
+}
+
+.zoom-slider::-webkit-slider-runnable-track {
+    height: 4px;
+    background: var(--bg-elevated);
+    border-radius: var(--radius-sm);
+}
+
+.zoom-slider::-moz-range-track {
+    height: 4px;
+    background: var(--bg-elevated);
+    border-radius: var(--radius-sm);
+}
+
+.zoom-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    background: var(--color-primary-500);
+    border: 2px solid var(--bg-primary);
+    border-radius: var(--radius-full);
+    cursor: grab;
+    margin-top: -5px;
+}
+
+.zoom-slider::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    background: var(--color-primary-500);
+    border: 2px solid var(--bg-primary);
+    border-radius: var(--radius-full);
+    cursor: grab;
+}
+
+.zoom-value {
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+    color: var(--color-primary-400);
+    text-align: center;
+    user-select: none;
+    white-space: nowrap;
+    min-width: 36px;
+}
+
+/* Zoom cursor styles */
+.media-display.zoomed {
+    cursor: grab;
+}
+
+.media-display.zoomed.panning {
+    cursor: grabbing;
+}
+
+/* Video controls - Glassmorphism */
+.video-controls {
+    position: fixed;
+    bottom: 120px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--glass-bg);
+    backdrop-filter: var(--glass-blur-heavy);
+    -webkit-backdrop-filter: var(--glass-blur-heavy);
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-xl);
+    display: none;
+    align-items: center;
+    gap: var(--space-3);
+    border: 1px solid var(--border-default);
+    z-index: var(--z-sticky);
+    opacity: 0;
+    transition: opacity var(--transition-slow);
+    pointer-events: none;
+    max-width: 500px;
+    min-width: 400px;
+    box-shadow: var(--shadow-lg);
+}
+
+.video-controls.show {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.video-control-btn {
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid var(--border-default);
+    cursor: pointer;
+    color: var(--color-primary-400);
+    transition: all var(--transition-fast);
+    padding: var(--space-2);
+    border-radius: var(--radius-full);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    flex-shrink: 0;
+}
+
+.video-control-btn:hover {
+    background: var(--color-primary-500);
+    border-color: var(--color-primary-400);
+    color: var(--text-inverse);
+    transform: scale(1.1);
+    box-shadow: var(--shadow-glow-primary);
+}
+
+.video-progress-container {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-3);
+    flex: 1;
+}
+
+.progress-slider {
+    flex: 1;
+    min-width: 80px;
+    height: 4px;
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: var(--radius-sm);
+    outline: none;
+    cursor: pointer;
+    appearance: none;
+}
+
+.progress-slider::-webkit-slider-thumb {
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    background: var(--color-primary-500);
+    border-radius: var(--radius-full);
+    cursor: pointer;
+    box-shadow: var(--shadow-sm);
+}
+
+.progress-slider::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    background: var(--color-primary-500);
+    border-radius: var(--radius-full);
+    cursor: pointer;
+    border: none;
+    box-shadow: var(--shadow-sm);
+}
+
+.time-display {
+    font-size: var(--font-size-xs);
+    color: var(--text-secondary);
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.volume-container {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.volume-slider {
+    width: 60px;
+    height: 3px;
+    background: rgba(255, 255, 255, 0.2);
+    border-radius: var(--radius-sm);
+    outline: none;
+    cursor: pointer;
+    appearance: none;
+}
+
+.volume-slider::-webkit-slider-thumb {
+    appearance: none;
+    width: 12px;
+    height: 12px;
+    background: var(--color-primary-500);
+    border-radius: var(--radius-full);
+    cursor: pointer;
+}
+
+.volume-slider::-moz-range-thumb {
+    width: 12px;
+    height: 12px;
+    background: var(--color-primary-500);
+    border-radius: var(--radius-full);
+    cursor: pointer;
+    border: none;
+}
+
+.volume-icon {
+    display: flex;
+    align-items: center;
+    color: var(--text-secondary);
+}
+
+/* Notifications - Glassmorphism with left border accent */
+.notification-container {
+    position: fixed;
+    bottom: var(--space-5);
+    right: var(--space-5);
+    z-index: var(--z-notification);
+    pointer-events: none;
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: flex-end;
+    gap: var(--space-2);
+}
+
+.notification {
+    display: flex;
+    align-items: center;
+    background: var(--glass-bg);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    color: var(--text-primary);
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-md);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
+    box-shadow: var(--shadow-lg);
+    animation: slideInUp 0.3s ease-out;
+    border: 1px solid var(--border-default);
+    border-left: 3px solid var(--color-success);
+    max-width: 300px;
+    max-height: 100px;
+    overflow-y: auto;
+    word-wrap: break-word;
+    line-height: 1.4;
+    pointer-events: auto;
+    user-select: text;
+}
+
+.notification.error {
+    border-left-color: var(--color-danger);
+}
+
+.notification.dislike {
+    border-left-color: var(--color-danger);
+}
+
+.notification.cancel {
+    border-left-color: var(--color-warning);
+}
+
+.notification.info {
+    border-left-color: var(--color-primary-500);
+}
+
+/* Determinate, cancelable sort-progress card (Option C) */
+.notification-progress {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-2);
+    min-width: 260px;
+    max-width: 320px;
+}
+.notification-progress .progress-phase {
+    font-weight: var(--font-weight-medium);
+    color: var(--text-primary);
+}
+.notification-progress .progress-track {
+    height: 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+}
+.notification-progress .progress-fill {
+    height: 100%;
+    width: 0;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--color-primary-500), var(--color-primary-400));
+    box-shadow: 0 0 14px rgba(0, 120, 212, 0.45);
+    transition: width var(--transition-normal);
+}
+.notification-progress.indeterminate .progress-fill {
+    width: 40%;
+    animation: progress-indeterminate 1.2s ease-in-out infinite;
+}
+.notification-progress .progress-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    font-size: var(--font-size-xs);
+    color: var(--text-secondary);
+}
+@keyframes progress-indeterminate {
+    0% {
+        transform: translateX(-120%);
+    }
+    100% {
+        transform: translateX(280%);
+    }
+}
+
+.notification-action {
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-sm);
+    color: var(--text-primary);
+    font-size: var(--font-size-sm);
+    padding: var(--space-1) var(--space-3);
+    margin-left: var(--space-3);
+    cursor: pointer;
+    transition: all var(--transition-fast);
+    white-space: nowrap;
+}
+
+.notification-action:hover {
+    background: var(--color-primary-500);
+    border-color: var(--color-primary-400);
+    color: var(--text-inverse);
+}
+
+/* Notification close button */
+.notification-close {
+    background: none;
+    border: none;
+    color: inherit;
+    font-size: var(--font-size-xl);
+    cursor: pointer;
+    padding: 0 var(--space-1);
+    margin-left: var(--space-3);
+    line-height: 1;
+    opacity: 0.7;
+    transition: opacity var(--transition-fast);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.notification-close:hover {
+    opacity: 1;
+}
+
+/* Folder creation modal */
+.folder-creation-modal,
+.bulk-dislike-modal {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.85);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: var(--z-tooltip);
+}
+
+.folder-creation-content {
+    background: var(--bg-tertiary);
+    border-radius: var(--radius-xl);
+    padding: var(--space-8);
+    max-width: 500px;
+    width: 90%;
+    box-shadow: var(--shadow-lg);
+    border: 1px solid var(--border-default);
+    color: var(--text-primary);
+}
+
+.folder-creation-title {
+    font-size: var(--font-size-2xl);
+    color: var(--color-primary-400);
+    text-align: center;
+    margin-bottom: var(--space-5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    font-weight: var(--font-weight-semibold);
+}
+
+.folder-creation-text {
+    color: var(--text-secondary);
+    margin-bottom: var(--space-5);
+    text-align: center;
+}
+
+.folder-creation-path {
+    background: var(--bg-hover);
+    padding: var(--space-3);
+    border-radius: var(--radius-md);
+    font-family: monospace;
+    font-size: var(--font-size-sm);
+    word-break: break-all;
+    margin-bottom: var(--space-5);
+    color: var(--text-primary);
+}
+
+.folder-creation-actions {
+    display: flex;
+    gap: var(--space-4);
+    justify-content: center;
+}
+
+.folder-creation-btn {
+    border: none;
+    padding: var(--space-3) var(--space-6);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    font-weight: var(--font-weight-semibold);
+    font-size: var(--font-size-base);
+    transition: all var(--transition-normal);
+}
+
+.folder-creation-btn-create {
+    background: var(--color-success);
+    color: var(--text-inverse);
+}
+
+.folder-creation-btn-create:hover {
+    background: var(--color-success-hover);
+    box-shadow: var(--shadow-glow-success);
+}
+
+.folder-creation-btn-cancel {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+    border: 1px solid var(--border-default);
+}
+
+.folder-creation-btn-cancel:hover {
+    background: var(--bg-elevated);
+    border-color: var(--border-strong);
+}
+
+/* Like-or-skip bulk dislike (G2): the folder-creation shell above, with a danger confirm. */
+.bulk-dislike-btn-confirm {
+    background: var(--color-danger);
+    color: var(--text-inverse);
+}
+
+.bulk-dislike-btn-confirm:hover,
+.bulk-dislike-btn-confirm:focus-visible {
+    box-shadow: var(--shadow-glow-danger);
+}
+
+/* Compare mode controls */
+.compare-controls {
+    position: fixed;
+    bottom: 30px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: none;
+    gap: var(--space-10);
+    z-index: var(--z-dropdown);
+    opacity: 0;
+    transition: opacity var(--transition-slow);
+    pointer-events: none;
+}
+
+.compare-controls.show {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.left-media-controls,
+.right-media-controls {
+    display: flex;
+    gap: var(--space-4);
+}
+
+/* Side-by-side media display */
+.media-container.compare-mode {
+    display: flex;
+    flex-direction: row;
+    gap: var(--space-3);
+    padding: var(--space-3);
+}
+
+.media-wrapper {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    position: relative;
+    overflow: hidden;
+    border-radius: var(--radius-md);
+    background: rgba(0, 0, 0, 0.3);
+    cursor: pointer;
+    transition: all var(--transition-slow);
+}
+
+.media-wrapper:hover {
+    background: rgba(0, 0, 0, 0.5);
+    box-shadow: var(--shadow-glow-primary);
+}
+
+.media-wrapper .media-display {
+    max-width: 100%;
+    max-height: calc(100vh - 40px);
+    width: auto;
+    height: auto;
+    object-fit: contain;
+}
+
+/* G2 finding 1 (PR #70 review): native video controls paint INSIDE the video element's own
+   box, anchored to its bottom (~40px tall in Chromium). A max-height video's bottom edge
+   sits exactly 20px above the window bottom. Round-2 review correction: an earlier version of
+   this comment attributed that 20px to "the container's own 20px padding" — false.
+   .media-container.compare-mode's actual padding is --space-3 (12px), not 20px. The 20px
+   falls out purely from the pre-existing calc(100vh - 40px) ceiling above, via the formula
+   below — and that formula is padding-independent, which is exactly what makes it robust to
+   the real padding not being 20px. Moving the bar cannot fix the collision: media is
+   vertically CENTRED in a content box of height (100vh - 2P), where P is whatever the
+   container's padding actually is, so a media of rendered height h has
+       bottom_offset(h) = P + ((100vh - 2P) - h) / 2 = 50vh - h / 2
+   — P cancels out entirely. bottom_offset covers [20, 50vh) as h ranges over (0, its max] (the
+   20 comes from the pre-existing 40px ceiling — h_max_original = 100vh - 40 — not from P) —
+   some band of heights collides with a bar at ANY fixed position. The fix instead reserves the
+   strip the bar occupies: requiring bottom_offset(h) >= R, where R = the bar's own bottom
+   offset + 48px button height + 10px breathing room, solves to h <= 100vh - 2R (NOT
+   100vh - (20 + R) — mind the factor of 2: the gaps above AND below the centred media shrink
+   together, so freeing up R more space below costs 2R off the max height, not R). Compare:
+   R = 30 + 48 + 10 = 88 -> max-height: calc(100vh - 176px). Tournament: R = 96 + 48 + 10 = 154
+   -> calc(100vh - 308px). Applied to ALL media, not just <video> — a `:has(video)` scope would
+   out-specificity the tournament rule below it and break the tournament bar offset (see the
+   comment above .media-container.tournament-mode .compare-overlay-bar); uniform costs nothing
+   since both real use and the committed evidence fixtures (64x4, 320x240) sit far below either
+   ceiling.
+   TRAP 1 (source order): tournament mode leaves the compare-mode class set too
+   (showTournamentPairFast never removes it), so both rules below can match the same element at
+   once. They have EQUAL specificity — the tournament rule MUST stay after the compare rule in
+   source order or tournament media would get the smaller (compare) reserve, same reasoning as
+   the .compare-overlay-bar bottom-offset pair below.
+   TRAP 2 (fullscreen — missed in round 1, fixed in round 2): ".media-wrapper.fullscreen
+   .media-display" (below, "Fullscreen mode") sets max-height: 100vh at specificity (0,3,0).
+   Without :not(.fullscreen) on the wrapper here, these two rules would be (0,4,0) — higher —
+   so a fullscreened video would stay clamped to this reserve (pointless there: the bar itself
+   is hidden in fullscreen, see .media-container:has(.media-wrapper.fullscreen)
+   .compare-overlay-bar) instead of filling the viewport. :not(.fullscreen) removes a
+   fullscreen wrapper's media from these rules entirely, so the fullscreen rule is the only one
+   left matching and wins outright. :not()'s specificity equals its argument's (one class), so
+   both rules below are now (0,5,0) — still equal to EACH OTHER, so TRAP 1 still holds exactly
+   as stated.
+   Verified by "compare: a max-height media element does not overlap the overlay bar" and
+   "compare: fullscreen escapes the overlay-bar reserve and fills the viewport height", both in
+   tests/e2e/overlay-controls.test.js. */
+.media-container.compare-mode .media-wrapper:not(.fullscreen) .media-display {
+    max-height: calc(100vh - 176px);
+}
+.media-container.tournament-mode .media-wrapper:not(.fullscreen) .media-display {
+    max-height: calc(100vh - 308px);
+}
+
+/* Media overlay controls */
+/* Media overlay controls — G2: these live in #compareOverlayBar's side slots, NOT inside
+   .media-wrapper. That is the whole point of the group: the wrapper is content-sized
+   (.media-container is align-items:center) and overflow:hidden, so anything inside it is
+   clipped on short media. */
+.media-overlay-controls {
+    display: flex;
+    gap: 15px;
+    opacity: 0.35;
+    transition: opacity 0.3s ease;
+    pointer-events: auto;
+}
+
+.media-overlay-controls:hover {
+    opacity: 1;
+}
+
+/* A fullscreen side covers the viewport (z-index 1500), so this is about not leaving a
+   half-visible artefact rather than about click-through. Behavioural parity with the old
+   .media-wrapper.fullscreen rule should not depend on stacking order. */
+.media-container:has(.media-wrapper.fullscreen) .compare-overlay-bar {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.overlay-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 48px;
+    height: 48px;
+    border: none;
+    border-radius: var(--radius-lg);
+    cursor: pointer;
+    transition: all var(--transition-normal);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    box-shadow: var(--shadow-md);
+    color: var(--text-inverse);
+}
+
+.overlay-btn [data-lucide],
+.overlay-btn svg {
+    width: 24px;
+    height: 24px;
+}
+
+.overlay-btn:hover:not(:disabled) {
+    transform: translateY(-3px) scale(1.05);
+}
+
+.overlay-like-btn {
+    background: var(--color-success-muted);
+    border: 1px solid rgba(63, 185, 80, 0.3);
+}
+
+.overlay-like-btn:hover:not(:disabled) {
+    background: var(--color-success);
+    border-color: var(--color-success);
+    box-shadow: var(--shadow-glow-success);
+}
+
+.overlay-dislike-btn {
+    background: var(--color-danger-muted);
+    border: 1px solid rgba(248, 81, 73, 0.3);
+}
+
+.overlay-dislike-btn:hover:not(:disabled) {
+    background: var(--color-danger);
+    border-color: var(--color-danger);
+    box-shadow: var(--shadow-glow-danger);
+}
+
+.overlay-special-btn {
+    background: var(--color-special-muted);
+    border: 1px solid rgba(137, 87, 229, 0.3);
+}
+
+.overlay-special-btn:hover:not(:disabled) {
+    background: var(--color-special);
+    border-color: var(--color-special);
+    box-shadow: var(--shadow-glow-special);
+}
+
+.overlay-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.overlay-btn:disabled:hover {
+    transform: none;
+    box-shadow: var(--shadow-md);
+}
+
+/* Fullscreen mode */
+.media-wrapper.fullscreen {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1500;
+    background: rgba(0, 0, 0, 0.95);
+    border-radius: 0;
+}
+
+.media-wrapper.fullscreen .media-display {
+    max-width: 100vw;
+    max-height: 100vh;
+}
+
+.fullscreen-indicator {
+    position: absolute;
+    top: var(--space-5);
+    left: var(--space-5);
+    background: rgba(0, 0, 0, 0.8);
+    color: var(--color-success);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    font-size: var(--font-size-xs);
+    font-weight: var(--font-weight-semibold);
+    pointer-events: none;
+    z-index: 1600;
+}
+
+/* Help overlay */
+.help-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.85);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    display: none;
+    justify-content: center;
+    align-items: center;
+    z-index: var(--z-tooltip);
+    animation: fadeIn 0.3s ease-out;
+    overflow-y: auto;
+}
+
+.help-overlay.show {
+    display: flex;
+}
+
+.help-content {
+    background: var(--bg-tertiary);
+    border-radius: var(--radius-xl);
+    padding: var(--space-8);
+    max-width: 600px;
+    width: 90%;
+    max-height: 90vh;
+    overflow-y: auto;
+    box-shadow: var(--shadow-lg);
+    border: 1px solid var(--border-default);
+    position: relative;
+}
+
+.help-close-btn {
+    position: absolute;
+    top: var(--space-4);
+    right: var(--space-4);
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--text-secondary);
+    border: none;
+    border-radius: var(--radius-full);
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all var(--transition-normal);
+    outline: none;
+}
+
+.help-close-btn:hover {
+    background: var(--color-primary-500);
+    color: var(--text-inverse);
+    transform: scale(1.1);
+}
+
+.help-content h3 {
+    text-align: center;
+    margin-bottom: var(--space-6);
+    font-size: var(--font-size-2xl);
+    color: var(--color-primary-400);
+    font-weight: var(--font-weight-semibold);
+}
+
+.shortcut-section {
+    margin-bottom: var(--space-6);
+}
+
+.shortcut-section:last-child {
+    margin-bottom: 0;
+}
+
+.shortcut-section h4 {
+    color: var(--text-inverse);
+    font-size: var(--font-size-lg);
+    margin-bottom: var(--space-4);
+    padding-bottom: var(--space-2);
+    border-bottom: 1px solid var(--border-default);
+    font-weight: var(--font-weight-semibold);
+}
+
+.shortcut-grid {
+    display: grid;
+    gap: var(--space-3);
+}
+
+.shortcut-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+}
+
+.shortcut-item kbd {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    padding: var(--space-2) var(--space-3);
+    font-family: monospace;
+    font-size: var(--font-size-sm);
+    min-width: 40px;
+    text-align: center;
+    color: var(--text-primary);
+}
+
+.shortcut-item span {
+    color: var(--text-secondary);
+    font-size: var(--font-size-base);
+}
+
+/* Editable shortcut keys */
+.shortcut-key {
+    cursor: pointer;
+    border: 1px dashed var(--border-default);
+    transition:
+        border-color 0.15s,
+        background 0.15s;
+}
+
+.shortcut-key:hover {
+    border-color: var(--accent-primary);
+    background: rgba(124, 106, 239, 0.15);
+}
+
+.shortcut-key.listening {
+    border-color: var(--accent-primary);
+    background: rgba(124, 106, 239, 0.25);
+    animation: pulse-border 1s ease-in-out infinite;
+    color: var(--text-secondary);
+    font-style: italic;
+}
+
+@keyframes pulse-border {
+    0%,
+    100% {
+        border-color: var(--accent-primary);
+    }
+    50% {
+        border-color: transparent;
+    }
+}
+
+.shortcut-conflict-warning {
+    color: var(--color-error, #ef4444);
+    font-size: var(--font-size-xs);
+    margin-top: var(--space-1);
+}
+
+/* Settings section in help overlay */
+.settings-section {
+    border-top: 1px solid var(--border-default);
+    padding-top: var(--space-5);
+}
+
+.settings-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.setting-item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    cursor: pointer;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    transition: background var(--transition-fast);
+}
+
+.setting-item:hover {
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.setting-item input[type='checkbox'] {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--color-primary-500);
+    cursor: pointer;
+}
+
+.setting-item span {
+    color: var(--text-secondary);
+    font-size: var(--font-size-sm);
+}
+
+.setting-item input[type='number'] {
+    width: 60px;
+    padding: var(--space-1) var(--space-2);
+    background: rgba(0, 0, 0, 0.3);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-sm);
+    color: var(--text-primary);
+    font-size: var(--font-size-sm);
+    text-align: center;
+    margin-left: auto;
+}
+
+/* Modules section in help overlay (v2 P1a) */
+.modules-section {
+    border-top: 1px solid var(--border-default);
+    padding-top: var(--space-5);
+}
+
+.modules-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.modules-empty {
+    color: var(--text-muted);
+    font-size: var(--font-size-sm);
+}
+
+.module-row {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: background var(--transition-fast);
+}
+
+.module-row:hover {
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.module-row input[type='checkbox'] {
+    width: 18px;
+    height: 18px;
+    margin-top: 2px;
+    accent-color: var(--color-primary-500);
+    cursor: pointer;
+}
+
+.module-row input[type='checkbox']:disabled {
+    cursor: not-allowed;
+}
+
+.module-row-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.module-row-name {
+    color: var(--text-primary);
+    font-size: var(--font-size-sm);
+}
+
+.module-row-description {
+    color: var(--text-secondary);
+    font-size: var(--font-size-xs);
+}
+
+.module-row-status {
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+}
+
+.modules-restart-bar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    margin-top: var(--space-3);
+    color: var(--color-warning);
+    font-size: var(--font-size-sm);
+}
+
+/* `display: flex` above outranks the hidden attribute's own rule, so hidden must be restated */
+.modules-restart-bar[hidden] {
+    display: none;
+}
+
+/* Folder Settings */
+.folder-settings {
+    margin-top: var(--space-5);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--border-default);
+}
+
+.folder-settings h5 {
+    color: var(--color-primary-400);
+    font-size: var(--font-size-xs);
+    margin: 0 0 var(--space-3) 0;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.folder-input-group {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-bottom: var(--space-3);
+}
+
+.folder-input-group label {
+    color: var(--text-secondary);
+    font-size: var(--font-size-sm);
+    min-width: 100px;
+}
+
+.folder-input-group input[type='text'] {
+    flex: 1;
+    min-width: 200px;
+    padding: var(--space-2) var(--space-3);
+    background: rgba(0, 0, 0, 0.3);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-sm);
+    color: var(--text-primary);
+    font-size: var(--font-size-xs);
+    font-family: monospace;
+}
+
+.folder-input-group input[type='text']::placeholder {
+    color: var(--text-muted);
+    font-style: italic;
+}
+
+.folder-btn {
+    padding: var(--space-2) var(--space-3);
+    background: rgba(0, 120, 212, 0.15);
+    border: 1px solid rgba(0, 120, 212, 0.3);
+    border-radius: var(--radius-sm);
+    color: var(--color-primary-400);
+    font-size: var(--font-size-xs);
+    cursor: pointer;
+    transition: all var(--transition-fast);
+    white-space: nowrap;
+}
+
+.folder-btn:hover {
+    background: rgba(0, 120, 212, 0.25);
+    border-color: rgba(0, 120, 212, 0.5);
+}
+
+.folder-btn-clear {
+    background: rgba(248, 81, 73, 0.1);
+    border-color: rgba(248, 81, 73, 0.2);
+    color: var(--color-danger);
+}
+
+.folder-btn-clear:hover {
+    background: rgba(248, 81, 73, 0.2);
+    border-color: rgba(248, 81, 73, 0.4);
+}
+
+.folder-warning {
+    color: var(--color-warning);
+    font-size: var(--font-size-xs);
+    padding: var(--space-3);
+    background: rgba(210, 153, 34, 0.1);
+    border: 1px solid rgba(210, 153, 34, 0.2);
+    border-radius: var(--radius-sm);
+    margin-top: var(--space-2);
+}
+
+.folder-info-text {
+    color: var(--text-muted);
+    font-size: var(--font-size-xs);
+    font-style: italic;
+    margin-top: var(--space-1);
+}
+
+/* Animations */
+@keyframes spin {
+    0% {
+        transform: rotate(0deg);
+    }
+    100% {
+        transform: rotate(360deg);
+    }
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: scale(0.9);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+@keyframes slideInLeft {
+    from {
+        opacity: 0;
+        transform: translateX(-20px);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+@keyframes slideInUp {
+    from {
+        opacity: 0;
+        transform: translateY(20px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes slideOutDown {
+    from {
+        opacity: 1;
+        transform: translateY(0);
+    }
+    to {
+        opacity: 0;
+        transform: translateY(20px);
+    }
+}
+
+/* Responsive design */
+@media (max-width: 768px) {
+    .header {
+        padding: 8px 15px;
+        min-height: 45px;
+    }
+
+    .header-controls {
+        gap: 6px;
+    }
+
+    .title {
+        font-size: 14px;
+    }
+
+    .folder-info {
+        font-size: 11px;
+        max-width: 200px;
+    }
+
+    .info-toggle-btn {
+        top: 70px;
+        right: 15px;
+        width: 32px;
+        height: 32px;
+        font-size: 16px;
+    }
+
+    .file-info-panel {
+        top: 110px;
+        right: 15px;
+        max-width: 260px;
+        min-width: 180px;
+    }
+
+    .controls {
+        gap: 10px;
+        bottom: 20px;
+    }
+
+    .control-btn {
+        padding: 8px 12px;
+        min-width: 70px;
+    }
+
+    .btn-icon {
+        font-size: 18px;
+    }
+
+    .btn-label {
+        font-size: 10px;
+    }
+
+    .video-controls {
+        bottom: 120px;
+        padding: 10px 15px;
+        max-width: 320px;
+    }
+
+    .navigation-info {
+        top: 15px;
+    }
+
+    .nav-arrow {
+        width: 40px;
+        height: 40px;
+        font-size: 16px;
+    }
+
+    .nav-prev {
+        left: 15px;
+    }
+
+    .nav-next {
+        right: 15px;
+    }
+
+    .notification-container {
+        right: 15px;
+        bottom: 15px;
+    }
+
+    .notification {
+        max-width: 250px;
+        font-size: 11px;
+        padding: 8px 12px;
+    }
+
+    .help-content {
+        padding: 20px;
+        margin: 20px;
+    }
+}
+
+/* ============================================================ */
+/* Tournament Mode                                              */
+/* ============================================================ */
+
+/* 3-way mode selector (replaces binary viewModeBtn) */
+.mode-selector {
+    display: inline-flex;
+    border: 1px solid var(--border-color, #444);
+    border-radius: 6px;
+    overflow: hidden;
+    margin-right: 8px;
+}
+.mode-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    background: transparent;
+    color: var(--text-color, #ddd);
+    border: none;
+    cursor: pointer;
+    font-size: 13px;
+}
+.mode-btn:hover {
+    background: rgba(255, 255, 255, 0.05);
+}
+.mode-btn.active {
+    background: var(--accent-color, #4a9eff);
+    color: white;
+}
+.mode-btn i {
+    width: 14px;
+    height: 14px;
+}
+
+/* Tournament pair-display overlay (lives inside .media-container) */
+.tournament-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    pointer-events: none;
+    z-index: 10;
+}
+.tournament-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 16px;
+    background: rgba(0, 0, 0, 0.65);
+    color: white;
+    font-size: 13px;
+    gap: 16px;
+    /* Push below the main app header (.header is position: fixed, min-height ~50px) so
+       the hover-revealed menu doesn't cover the tournament progress + pause button. */
+    margin-top: 56px;
+    /* Auto-hide, mirroring .header: hidden at rest to maximise viewing area, revealed by the
+       top edge band (see _setupAutoHide) or by hovering the bar once it is up. The parent
+       .tournament-overlay is pointer-events: none, so `auto` lives in the .show rule. */
+    opacity: 0;
+    transition: opacity var(--transition-slow);
+    pointer-events: none;
+}
+.tournament-header:hover,
+.tournament-header.show {
+    opacity: 1;
+    pointer-events: auto;
+}
+.tournament-progress {
+    font-weight: 500;
+}
+.tournament-tiers {
+    font-family: monospace;
+}
+.tournament-pause {
+    display: flex;
+    align-items: center;
+    padding: 4px 8px;
+    color: #fff;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 6px;
+    cursor: pointer;
+}
+.tournament-pause:hover {
+    background: rgba(255, 255, 255, 0.15);
+    border-color: rgba(255, 255, 255, 0.35);
+}
+.tournament-controls {
+    position: absolute;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 8px;
+    /* Auto-hide on the bottom edge band — see .tournament-header above. */
+    opacity: 0;
+    transition: opacity var(--transition-slow);
+    pointer-events: none;
+}
+.tournament-controls:hover,
+.tournament-controls.show {
+    opacity: 1;
+    pointer-events: auto;
+}
+/* Tournament-mode control buttons override the inherited dark text from .control-btn.
+   The plain Undo button (no like/dislike/special variant) had black text on a
+   dark glass background — unreadable. Use bright text + visible border. */
+.tournament-controls .control-btn {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+}
+.tournament-controls .control-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.15);
+    border-color: rgba(255, 255, 255, 0.35);
+}
+.tournament-controls .control-btn .btn-label {
+    color: #fff;
+}
+
+/* Neutral (undo) variant of the square overlay button used in the compare action bar.
+   The green/red variants (overlay-like-btn / overlay-dislike-btn) are reused for Both Good/Bad. */
+.compare-undo-btn {
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+/* Hide deprecated compare-mode bottom button rows in tournament mode.
+   The overlay controls (.media-overlay-controls — Like/Dislike/Special/Zoom, rendered into
+   #compareOverlayBar's side slots since G2, not per-wrapper) stay visible: their handlers
+   are tournament-aware (Like = "this side wins", Dislike = "other side wins", Special =
+   remove from tournament + move to special folder).
+   Nav arrows + the compare action bar are hidden — manual prev/next would desync the display
+   from the tournament engine's chosen pair (Swiss pairing controls progression, not currentIndex);
+   tournament has its own undo (#tournamentUndoBtn). The fixed top-center navigation-info banner
+   (#navInfo, the media-index counter) is also hidden — it overlaps the centered #tournamentExitBtn,
+   and the pair/games count is already shown in the tournament header (#tournamentProgress). */
+.media-container.tournament-mode .left-media-controls,
+.media-container.tournament-mode .right-media-controls,
+.media-container.tournament-mode .nav-arrows,
+.media-container.tournament-mode .compare-action-bar,
+.media-container.tournament-mode .navigation-info {
+    display: none !important;
+}
+
+/* Modal overlay (config, summary, resume) */
+.modal-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.65);
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.modal {
+    background: var(--bg-color, #222);
+    border: 1px solid var(--border-color, #444);
+    border-radius: 8px;
+    padding: 24px;
+    min-width: 360px;
+    max-width: 520px;
+    color: var(--text-color, #ddd);
+    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.4);
+}
+.modal h3 {
+    margin: 0 0 16px;
+    font-size: 16px;
+}
+.modal-body {
+    margin-bottom: 16px;
+}
+.modal-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+    font-size: 13px;
+    gap: 16px;
+}
+.modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 20px;
+}
+.btn {
+    padding: 8px 16px;
+    background: transparent;
+    border: 1px solid var(--border-color, #444);
+    color: var(--text-color, #ddd);
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 13px;
+}
+.btn.primary {
+    background: var(--accent-color, #4a9eff);
+    border-color: var(--accent-color, #4a9eff);
+    color: white;
+}
+.btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.05);
+}
+.btn.primary:hover:not(:disabled) {
+    opacity: 0.9;
+}
+.btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+/* Tier breakdown bars in summary modal */
+.tier-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+    font-family: monospace;
+    font-size: 13px;
+}
+.tier-row > span:first-child {
+    min-width: 60px;
+}
+.tier-bar {
+    flex: 1;
+    height: 12px;
+    background: rgba(255, 255, 255, 0.1);
+    overflow: hidden;
+    border-radius: 2px;
+}
+.tier-bar-fill {
+    height: 100%;
+    background: var(--accent-color, #4a9eff);
+}
+/* G2: container-anchored bottom row. `1fr auto 1fr` sizes the two side columns evenly around
+   the centre action bar. Absolute 25%/75% positioning would overlap the action bar below
+   ~850px window width (side group ~237px, action bar ~180px) against an app minWidth of 800.
+   Correction (G2 Task 7 fix round 2): explicit `grid-column` on all three children (below) is
+   load-bearing, not decorative — a prior version of this comment claimed hiding
+   #compareActionBar in tournament mode "collapses the centre column so the two 1fr columns
+   become 50% each." That is false: a `display: none` grid item does not occupy a cell at all,
+   so auto-placement slid the right slot into the centre (`auto`) track and left the third
+   (`1fr`) track empty, landing the right group at ~50% instead of ~75%. The committed
+   before/after screenshots (docs/superpowers/specs/assets/) caught this visually — the E2E
+   suite did not, because it only asserts the bar clears the tournament chrome, never where
+   within the bar each group lands. */
+.compare-overlay-bar {
+    position: absolute;
+    bottom: 30px;
+    left: 0;
+    right: 0;
+    display: none;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: var(--space-4);
+    padding: 0 var(--space-4);
+    z-index: 50;
+    pointer-events: none;
+}
+
+.media-container.compare-mode .compare-overlay-bar {
+    display: grid;
+}
+
+/* .tournament-controls sits at bottom:16px and is ~65px tall (column-flex .control-btn:
+   icon over label), so bottom:30px would collide with it. Verified by the
+   "overlay bar clears the tournament chrome" E2E, not by this comment. */
+.media-container.tournament-mode .compare-overlay-bar {
+    bottom: 96px;
+}
+
+.overlay-bar-slot {
+    display: flex;
+    justify-content: center;
+}
+
+/* Pin each child to its own track. #compareActionBar is display:none in tournament mode, and a
+   display:none grid item is skipped by auto-placement entirely — without these, the right slot
+   would auto-place into the centre (auto) track instead of the right (1fr) one, landing the
+   right-hand group at ~50% of the bar instead of ~75%. See the comment above .compare-overlay-bar. */
+.overlay-bar-slot[data-side='left'] {
+    grid-column: 1;
+}
+.overlay-bar-slot[data-side='right'] {
+    grid-column: 3;
+}
+
+/* Positioning now comes from the #compareOverlayBar grid (G2). */
+.compare-action-bar {
+    display: flex;
+    grid-column: 2;
+    gap: var(--space-4);
+    align-items: center;
+    pointer-events: none;
+}
+.compare-action-bar .overlay-btn {
+    pointer-events: auto;
+}
