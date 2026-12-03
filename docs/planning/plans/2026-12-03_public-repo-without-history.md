@@ -3,7 +3,7 @@
 **Task Reference**: none in TODO or WEEKLY (raised in chat, 2026-12-03); GitHub Support ticket #5028989; memory
 `project_repo_private_until_support_ticket`
 **Created**: 2026-12-03
-**Status**: In Progress (Phase 3 waits on the owner)
+**Status**: In Progress (the owner reviews the new repository)
 **Last Updated**: 2026-12-03
 
 ---
@@ -186,15 +186,15 @@ file are in the table above.
       `-u`; the old one pointed at `archive/main` and was removed
 
 #### Phase 3: Create and push (each step with the owner's approval)
-- [ ] Create `GoodAlex223/media-viewer-public`, private and empty (no README, licence or `.gitignore`)
-- [ ] `SKIP=ratchet,e2e git push -u origin main` (`main` only). The ratchet cannot fetch an empty repository and
+- [x] Create `GoodAlex223/media-viewer-public`, private and empty (no README, licence or `.gitignore`)
+- [x] `SKIP=ratchet,e2e git push -u origin main` (`main` only). The ratchet cannot fetch an empty repository and
       fails closed. The E2E gate cannot diff a history unrelated to anything on the remote, so it falls back to a
       full run (seen in the Phase 2 rehearsal). The run would prove nothing new: S's tree is `95b60a08`'s, whose app
       code passed the full suite at `f3855341` (288 passed), and `95b60a08` changed only this plan. The owner decides
       at push time.
-- [ ] Keep the Phase 2 log out of that first push, so it carries exactly S. The log goes up in the next commit,
+- [x] Keep the Phase 2 log out of that first push, so it carries exactly S. The log goes up in the next commit,
       whose push tests both checks normally (Phase 4)
-- [ ] Verify on GitHub: one commit; the only branch is `main`; the removed file returns 404 there; spot-check the file list
+- [x] Verify on GitHub: one commit; the only branch is `main`; the removed file returns 404 there; spot-check the file list
 - [ ] The owner turns on "Keep my email addresses private" (GitHub → Settings → Emails) before the first pull
       request is merged there. A merge made on GitHub (the button or `gh pr merge`) is written by GitHub with the
       account's email, not this checkout's `user.email`: 101 of the old history's merge commits were made that way
@@ -212,7 +212,7 @@ file are in the table above.
 - [ ] BACKLOG 🟡 "Decide on commit-author PII (real name + email in every commit) — accepted risk, revisit before any
       public release": resolve it at close-out. The public repository publishes no commit that carries them, and the
       old history stays private
-- [ ] `gh repo set-default GoodAlex223/media-viewer-public`: with two GitHub remotes, `gh` otherwise asks which
+- [x] `gh repo set-default GoodAlex223/media-viewer-public`: with two GitHub remotes, `gh` otherwise asks which
       repository a command means
 - [ ] Optional, the owner's call: repository settings (issues, wiki), and CI (TODO 🟠 "Run the E2E suite without
       windows…", option 3: hosted runners are free for public repositories)
@@ -298,6 +298,20 @@ file are in the table above.
   header comment), `WEEKLY.md`, the G2 rating-data-tail plan, the commit-ID map's header, `docs/README.md`'s row
   for it, and this plan. The wording lands on the old line first (D2), so the private repository's last commit
   becomes this one, and the snapshot is made again from it. D4 holds from that snapshot on.
+- **2026-12-03, Phase 3 done (up to the owner's review).** The rewording went to the private repository as
+  `61f46a37` (`95b60a08..61f46a37`; `SKIP=ratchet`, since `origin` was the deleted repository, and the E2E gate
+  skipped on its own: docs only), which is now the old line's last commit. The new snapshot S = `5b677c93` was made
+  from it and checked again (equal trees, 1 commit, no parent, noreply identity, the removed file unreachable while
+  the old commit still reaches it, and the tree's leak grep and secret scan clean). The repository was re-created
+  private and empty, and `SKIP=ratchet,e2e git push -u origin main` sent S alone. Checked on GitHub through the API:
+  - private, one branch (`main`), no tags, one commit, whose tree equals the local one;
+  - 478 files, as locally, in a complete (untruncated) listing;
+  - the removed file's blob and the discarded first snapshot `f62f66bb` both return not found, and an old commit
+    from the private repository does too. Control: today's `static.jxl` blob returns its size (6,344), so the
+    lookup can answer;
+  - the commit's author email is the noreply address.
+
+  `gh repo set-default` now names `media-viewer-public`.
 
 ## Key Discoveries
 

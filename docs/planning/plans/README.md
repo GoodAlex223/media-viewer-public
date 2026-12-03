@@ -78,7 +78,7 @@ mv docs/planning/plans/YYYY-MM-DD_task.md docs/archive/plans/
 
 | Plan | Group | Status |
 | --- | --- | --- |
-| [2026-12-03_public-repo-without-history.md](2026-12-03_public-repo-without-history.md) | unscheduled (raised in chat 2026-12-03) | In progress: Phase 3 (create the repository) waits on the owner |
+| [2026-12-03_public-repo-without-history.md](2026-12-03_public-repo-without-history.md) | unscheduled (raised in chat 2026-12-03) | In progress: the owner reviews the private `media-viewer-public` and switches it to public |
 
 <!-- 2026-11-17 (Group G2 closeout): 2026-11-16_g2-compare-special-move-place.md never sat in this table (it ran
      in one short session). Merged `302b28e` via PR #102, moved to docs/archive/plans/ with `git mv`, and indexed
