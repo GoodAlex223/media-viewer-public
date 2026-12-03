@@ -78,7 +78,11 @@ mv docs/planning/plans/YYYY-MM-DD_task.md docs/archive/plans/
 
 | Plan | Group | Status |
 | --- | --- | --- |
-| [2026-12-03_public-repo-without-history.md](2026-12-03_public-repo-without-history.md) | unscheduled (raised in chat 2026-12-03) | In progress: the owner reviews the private `media-viewer-public` and switches it to public |
+| _None currently active_ | — | — |
+
+<!-- 2026-12-03 (public-repo plan closeout, no PR): 2026-12-03_public-repo-without-history.md left this table on
+     archive. Done without a PR (public root `5b677c93`), moved to docs/archive/plans/ with `git mv`, and indexed in
+     docs/README.md as "Public Repo Without History Plan" in the same commit. No spec: the plan carried the design. -->
 
 <!-- 2026-11-17 (Group G2 closeout): 2026-11-16_g2-compare-special-move-place.md never sat in this table (it ran
      in one short session). Merged `302b28e` via PR #102, moved to docs/archive/plans/ with `git mv`, and indexed

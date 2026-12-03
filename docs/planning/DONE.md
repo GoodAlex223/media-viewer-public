@@ -2,7 +2,8 @@
 
 Completed tasks with implementation details and learnings.
 
-**Last Updated**: 2026-11-22 <!-- Group G2: The rating-data tail (🟤 🏆, Cleanup Week #6, Nov 23–27, run Nov 19–22). MERGED 2026-11-22 via PR #104 (merge c1fe162) after five review rounds (13 → 13 → 8 → 5 → 0) and an owner-ruled change after the close-out; a history rewrite ran in the middle. -->
+**Last Updated**: 2026-12-03 <!-- The public repository without history (raised in chat, no WEEKLY group): done 2026-12-03 without a PR; the public root commit is 5b677c93. -->
+<!-- Previous: Group G2: The rating-data tail (🟤 🏆, Cleanup Week #6, Nov 23–27, run Nov 19–22). MERGED 2026-11-22 via PR #104 (merge c1fe162) after five review rounds (13 → 13 → 8 → 5 → 0) and an owner-ruled change after the close-out; a history rewrite ran in the middle. -->
 <!-- Previous: Group G3: Weekly Reviews (2026-11-17 run, ⚪ Overhead, Nov 16–20, run Nov 17). MERGED 2026-11-17 via PR #103 (merge 6a1685a) after two review rounds (7 → 0 findings) in the run's own session after a /compact. Codex trial dropped (free tier); two trials for Cleanup Week #6; three hand-offs. -->
 <!-- Previous: Group G2: Compare special move keeps its place (🔵 🟤, Nov 16–20, run Nov 16–17). MERGED 2026-11-17 via PR #102 (merge 302b28e) after four review rounds (3 + 5 held back → 0 + 2 → 1 + 1 → 0) and a close-out that confirmed or accepted every response row; the user folded in the odd-count skip and the pair-undo jump. -->
 <!-- Previous: The run-media-viewer project skill (spun off from G1, no WEEKLY group). MERGED 2026-11-15 via PR #101 (merge d9c0781) after three review rounds (15 → 3 → 0 findings) and an expanded close-out that confirmed or accepted every response row. -->
@@ -43,6 +44,25 @@ Completed tasks with implementation details and learnings.
 ---
 
 <!-- Organize by month, newest first. -->
+
+## 2026-12 (December)
+
+### 2026-12-03 — The public repository without history (raised in chat) — **Done, no PR** (public root `5b677c93`)
+
+**Origin**: the owner, in chat, after GitHub Support had not answered ticket #5028989 in two weeks. No WEEKLY group and no TODO item, so there is nothing to check off there.
+**Plan**: [archive/plans/2026-12-03_public-repo-without-history.md](../archive/plans/2026-12-03_public-repo-without-history.md)
+
+**Summary**: Work continues in the public `GoodAlex223/media-viewer-public`. Its first commit, `5b677c93`, holds the same files as the private `media-viewer`'s last commit, `61f46a37`, and none of its history. The private repository keeps the history, PRs #1–#104 and the open ticket. If Support clears the old references, the public work can move back through a join commit that keeps every commit ID; that was rehearsed on throwaway copies, and BACKLOG 🟡 [2026-12-03] carries it.
+
+**Key changes**:
+- A privacy audit before publishing found no secrets. It replaced with placeholders the real name and personal email address (6 docs), the profile path (1 archived plan) and the owner's folder names (245 times in 20 files, and 2 screenshots, re-taken).
+- `README.md`'s clone URL was fixed. `PROJECT.md` § Repository and a note in `docs/README.md` say which repository old commit IDs and PR numbers belong to, and that public PRs are cited by merge commit.
+- The notes about the 2026-11-19 history rewrite now say only that history was rewritten. A first copy, pushed before that rewording, was discarded with its repository.
+- This checkout: `origin` = the public repository, `archive` = the private one, and a repository-local noreply identity. The owner reviewed the repository and asked Claude to make it public, a one-time request.
+
+**Numbers**: units 3,423 (unchanged); the full E2E run before the private push gave 288 passed, 7 skipped; the recent-folders E2E 23. `media-viewer.js` untouched (11,674 lines, the ceiling).
+
+**Learnings** (memory): a privacy audit reads the write-ups of past exposures, not only names and paths; a merge made on GitHub uses the account's email; the pre-push hook also runs on pushes to scratch repositories.
 
 ## 2026-11 (November)
 

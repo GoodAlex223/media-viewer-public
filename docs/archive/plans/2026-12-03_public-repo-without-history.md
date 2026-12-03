@@ -3,7 +3,7 @@
 **Task Reference**: none in TODO or WEEKLY (raised in chat, 2026-12-03); GitHub Support ticket #5028989; memory
 `project_repo_private_until_support_ticket`
 **Created**: 2026-12-03
-**Status**: In Progress (the owner reviews the new repository)
+**Status**: Complete (2026-12-03). Phase 5 is a contingency, carried by BACKLOG 🟡 [2026-12-03]
 **Last Updated**: 2026-12-03
 
 ---
@@ -28,14 +28,14 @@ GitHub Docs (read 2026-12-03): on GitHub Free, Standard support is not available
 security and abuse issues, with no stated response time. So the wait has no end date.
 
 **Success Criteria**:
-- [ ] `media-viewer-public` is public and has one branch, `main`, whose root commit has the same tree as the old
+- [x] `media-viewer-public` is public and has one branch, `main`, whose root commit has the same tree as the old
       repository's last commit.
-- [ ] The public repository serves neither the removed file nor any pre-snapshot commit (404), and its files passed the
+- [x] The public repository serves neither the removed file nor any pre-snapshot commit (404), and its files passed the
       Phase 1 audit.
-- [ ] This checkout pushes to the public repository (`origin`) and still reads the old history (`archive`). Both
+- [x] This checkout pushes to the public repository (`origin`) and still reads the old history (`archive`). Both
       pre-push checks work against the new `origin`.
-- [ ] The docs say which repository old commit IDs and PR numbers belong to, and how public-repository PRs are cited.
-- [ ] The move-back procedure (Phase 5) is written down, and its join commit was rehearsed on a throwaway copy.
+- [x] The docs say which repository old commit IDs and PR numbers belong to, and how public-repository PRs are cited.
+- [x] The move-back procedure (Phase 5) is written down, and its join commit was rehearsed on a throwaway copy.
 
 ---
 
@@ -195,27 +195,31 @@ file are in the table above.
 - [x] Keep the Phase 2 log out of that first push, so it carries exactly S. The log goes up in the next commit,
       whose push tests both checks normally (Phase 4)
 - [x] Verify on GitHub: one commit; the only branch is `main`; the removed file returns 404 there; spot-check the file list
-- [ ] The owner turns on "Keep my email addresses private" (GitHub → Settings → Emails) before the first pull
+- [x] Decided (owner, 2026-12-03): the setting stays off, after the review. So a merge made on GitHub will carry the personal address in the public history. Was: the owner turns on "Keep my email addresses private" (GitHub → Settings → Emails) before the first pull
       request is merged there. A merge made on GitHub (the button or `gh pr merge`) is written by GitHub with the
       account's email, not this checkout's `user.email`: 101 of the old history's merge commits were made that way
       and carry the personal address (counted 2026-12-03). Reading the setting needs the `user` scope, which `gh`
       lacks, so the owner checks it.
-- [ ] Leave "Block command line pushes that expose my email" off for now. It refuses a push whose new commits carry
+- [x] Leave "Block command line pushes that expose my email" off for now (it stays off). It refuses a push whose new commits carry
       the personal address, and this PC's global `user.email` is still that address: the Phase 1 commits
       (`0a51ecf4`, `f3855341`) carry it, and so would other projects' commits. It is safe once the global setting
       is the noreply address too, which is the owner's call, since it changes every project on this PC
-- [ ] The owner looks it over and switches it to public
+- [x] The owner looks it over and switches it to public. The owner reviewed it ("It is ok", 2026-12-03), then asked
+      Claude to switch it, a one-time request: the standing rule that the owner changes visibility stays. Switched
+      with `gh repo edit --visibility public` after a last check (3 commits, all noreply, only `main`, no tags).
+      Checked without a login: the repository's API and page return 200, and the private `media-viewer` 404
 
 #### Phase 4: After publishing
 - [x] The next push runs both checks normally: `5b677c93..134bd4fc`, the ratchet measured 11,674 lines (at the ceiling) and the E2E gate skipped (docs only)
 - [x] Memory: repository identity, remotes, D5; update `project_repo_private_until_support_ticket`
-- [ ] BACKLOG 🟡 "Decide on commit-author PII (real name + email in every commit) — accepted risk, revisit before any
+- [x] BACKLOG 🟡 "Decide on commit-author PII (real name + email in every commit) — accepted risk, revisit before any
       public release": resolve it at close-out. The public repository publishes no commit that carries them, and the
-      old history stays private
+      old history stays private (resolved in the close-out commit)
 - [x] `gh repo set-default GoodAlex223/media-viewer-public`: with two GitHub remotes, `gh` otherwise asks which
       repository a command means
-- [ ] Optional, the owner's call: repository settings (issues, wiki), and CI (TODO 🟠 "Run the E2E suite without
-      windows…", option 3: hosted runners are free for public repositories)
+- [x] Optional, the owner's call: repository settings (issues, wiki), and CI (TODO 🟠 "Run the E2E suite without
+      windows…", option 3: hosted runners are free for public repositories). Handed to the owner at close-out;
+      nothing changed here, and the CI option stays with its TODO entry
 
 #### Phase 5: Move back (only if Support purges)
 1. Verify in the old repository: the removed file returns 404, PRs #42–#103 no longer list pre-rewrite commit IDs, and
@@ -315,6 +319,13 @@ file are in the table above.
 
 ## Key Discoveries
 
+- A privacy audit has to read the write-ups of past exposures, not only names, emails and paths. Notes that said
+  which file had been removed, and what it was, would have told a reader with an old copy where to look. A
+  follow-up commit cannot take such a note back once pushed, since GitHub keeps a replaced commit reachable by its
+  ID, so the first copy's repository was deleted and re-created.
+- A merge made on GitHub is written with the account's email, whatever the checkout's `user.email` says.
+- The Husky pre-push hook runs on a push to any remote, a scratch bare repository included, and the E2E gate falls
+  back to a full run on a history it cannot diff.
 - `README.md`'s clone URL names `media_viewer`, which returns 404 (the repository is `media-viewer`). It predates this
   task; Phase 1 fixes it.
 - The 2026-11-19 rewrite's `filter-repo/` output folder in the scratch mirror is empty, so the first changed commit
@@ -322,6 +333,21 @@ file are in the table above.
 
 ## Future Improvements
 
-- 🟤 `scripts/check-secrets.js` knows five token shapes (AWS, GitHub, Slack, Google, private keys). The app downloads
+- Extracted to BACKLOG 🟤 [2026-12-03] at close-out. 🟤 `scripts/check-secrets.js` knows five token shapes (AWS, GitHub, Slack, Google, private keys). The app downloads
   its CLIP model from Hugging Face, and the project uses Anthropic tools, yet neither token shape is in the list
   (`hf_…`, `sk-ant-…`). The audit's wider grep found none, so this is a gap, not a leak.
+
+## Close-out
+
+| Artifact | Done / N/A + reason |
+|---|---|
+| `BACKLOG.md` | Done: 🟡 "Decide on commit-author PII…" resolved; 🟤 [2026-12-03] the secret-scanner token shapes; 🟡 [2026-12-03] the Support-ticket watch, which carries Phase 5 |
+| `TODO.md` | N/A: the task was never in TODO (raised in chat), and it spawned no actionable TODO item |
+| `DONE.md` | Done: the 2026-12-03 entry |
+| `WEEKLY.md` | N/A: no WEEKLY group; the task was unscheduled and raised in chat |
+| `docs/README.md` | Done: under Archived Plans. No spec: the plan carried the design |
+| `docs/archive/plans/` | Done: moved with `git mv` |
+
+Cited commit IDs: those on the old line (`402dce16`, `c66d2890`, `0a51ecf4`, `f3855341`, `95b60a08`, `61f46a37`,
+`576e2bf9`) are ancestors of `archive/main`; `5b677c93`, `134bd4fc` and `3a95ee08` are ancestors of `main`; `f62f66bb`
+was the discarded first snapshot and is in neither, by design.
