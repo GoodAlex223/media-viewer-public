@@ -18,7 +18,24 @@ import {
 } from './helpers/electron-app.js';
 
 const STATE_FILE = '.e2e_module_state.json';
-const HOST_KEYS = ['files', 'folder', 'log', 'module', 'settings', 'store', 'ui'];
+// P1a's seven groups and the eight v2 P1b added (plan Task 5).
+const HOST_KEYS = [
+    'actions',
+    'files',
+    'folder',
+    'log',
+    'media',
+    'module',
+    'order',
+    'path',
+    'progress',
+    'render',
+    'services',
+    'settings',
+    'sorting',
+    'store',
+    'ui',
+];
 
 async function waitForIdle(page) {
     await page.waitForFunction(
@@ -117,7 +134,7 @@ test.describe('v2 P1a: the module host', () => {
         await closeModules(page);
     });
 
-    test('an empty module activates and gets the seven host groups', async () => {
+    test('an empty module activates and gets the fifteen host groups', async () => {
         ({ electronApp, page } = await launchApp({
             moduleRoot: MODULE_FIXTURES_DIR,
             modulesEnabled: { 'e2e-empty': true },

@@ -1,0 +1,13 @@
+{
+    "id": "sort-probe",
+    "name": "Sort probe",
+    "version": "1.0.0",
+    "apiVersion": 1,
+    "description": "Exercises every P1b host group (tests/e2e/p1b-host.test.js).",
+    "entry": "ui/index.js",
+    "defaultEnabled": false,
+    "uses": [{ "name": "features", "optional": false }],
+    "contributes": { "sortSlot": true },
+    "folderFiles": [{ "name": ".probe_cache.json", "kind": "cache", "maxBytes": 134217728 }],
+    "legacySettingsKeys": ["probeLegacyKey"]
+}

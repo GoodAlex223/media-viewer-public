@@ -268,7 +268,12 @@ media_viewer/
 │   │   ├── module-host.js     #   Loads modules, gives each a host, runs folder visits
 │   │   ├── host-api.js        #   The host API's types (the one core file a module may import)
 │   │   ├── modules-panel.js   #   F1's Modules section
-│   │   └── notifications.js   #   The notification system
+│   │   ├── notifications.js   #   The notification system
+│   │   ├── sorting.js         #   v2 P1b: the one sort run either sort owns, and the sort perf line
+│   │   ├── progress.js        #   v2 P1b: the progress card (sort card or progress text, one element)
+│   │   ├── order.js           #   v2 P1b: the order commit, Restore Order, the will-change signal
+│   │   ├── media.js           #   v2 P1b: the hash JPEG XL queue and media pass-throughs
+│   │   └── features-service.js #  v2 P1b: core's features service for modules (until P4a)
 │   ├── fullscreen.js, zoom.js, tournament.js, tournament-engine.js, ml-training.js
 │   ├── feature-cache-store.js, coalescing-saver.js, like-or-skip.js, recent-folders.js
 │   ├── similarity-sort.js, media-url.js, perceptual-hash.js, main-thread-hash.js
@@ -320,8 +325,8 @@ media_viewer/
 The app is growing into a core plus modules. P1a built the host; P1b moves the first feature (similarity) onto it. Design: [v2 modules spec](superpowers/specs/2026-10-22-v2-modules-design.md).
 
 - **Roots.** Main reads `modules/<id>/module.json` in the app folder as data. An E2E launch adds `tests/e2e/fixtures/modules/` as a second root, only when both `MV_E2E_STATE_DIR` and `MV_E2E_MODULE_ROOT` are set.
-- **Registry** (`main/module-registry.js`). Validates each manifest strictly: unknown keys are refused, and keys for later phases must be empty. It resolves `requires`/`optional` in dependency order. A cycle, a duplicate id or a folder file two modules declare makes every module involved invalid. The toggles live in `userData/modules.json` and take effect on restart. The names of today's per-folder files are reserved for core.
-- **Host** (`core/module-host.js`). Imports each enabled module and calls `activate(host)`, within 5 s for the import and activation together. A module that throws or hangs fails alone, and its dependents are blocked. Each module gets a frozen host: `module`, `log`, `settings`, `ui`, `folder`, `files`, `store`.
+- **Registry** (`main/module-registry.js`). Validates each manifest strictly: unknown keys are refused, and keys for later phases must be empty. P1b gives four keys their meaning: `uses` (core's services: `features`), `contributes` (`sortSlot`, one module at most), `workers` (files under `workers/`) and `legacySettingsKeys` (bare `localStorage` keys a module keeps under their old names, never one of core's `CORE_SETTINGS_KEYS`, one owner each). It resolves `requires`/`optional` in dependency order. A cycle, a duplicate id or a folder file two modules declare makes every module involved invalid. The toggles live in `userData/modules.json` and take effect on restart. The names of today's per-folder files are reserved for core.
+- **Host** (`core/module-host.js`). Imports each enabled module and calls `activate(host)`, within 5 s for the import and activation together. A module that throws or hangs fails alone, and its dependents are blocked. Each module gets a frozen host: P1a's `module`, `log`, `settings`, `ui`, `folder`, `files`, `store`, and P1b's `sorting`, `order`, `actions`, `progress`, `render`, `media`, `path`, `services`. Each P1b group is a thin call into a core file: the one sort run (`core/sorting.js`), the order commit and its signals (`core/order.js`), the progress card (`core/progress.js`), the hash JXL queue (`core/media.js`) and core's `features` (`core/features-service.js`). A disposed module's calls refuse with no effect, except what its run's `finally` gives back; its listeners are dropped.
 - **Folder files.** `host.store.folderFile(name)` reaches only names the module declared, through `folder-file-*` channels that check the owner and the name in main. A read is `ok`, `absent` or `unreadable`, and a failed read is never `absent`. Each call is checked against its folder visit at the call: a save asked for while the visit is live (including in `onVisitEnd`) reaches that folder, and a later one is refused. One module's calls on one name run in the order they were made, reads included (main orders them ahead of the IPC guard's async checks), and a write takes plain JSON only.
 - **Boundaries.**
   - Rule M-1: main never `require`s a module's code. Lint bans a computed `require()`/`import()` in main code, and `tests/module-boundary.test.js` scans the literal ones.
@@ -331,10 +336,10 @@ The app is growing into a core plus modules. P1a built the host; P1b moves the f
 
 ### Adding a new module
 
-1. Create `modules/<id>/module.json` (the P1a manifest: `id`, `name`, `version`, `apiVersion: 1`, `entry: "ui/index.js"`, `defaultEnabled`, and optionally `description`, `requires`, `optional`, `folderFiles`) and `modules/<id>/ui/index.js` exporting `activate(host)`.
+1. Create `modules/<id>/module.json` (the manifest: `id`, `name`, `version`, `apiVersion: 1`, `entry: "ui/index.js"`, `defaultEnabled`, and optionally `description`, `requires`, `optional`, `folderFiles`, and since P1b `uses`, `contributes`, `workers`, `legacySettingsKeys`) and `modules/<id>/ui/index.js` exporting `activate(host)`.
 2. Reach the app only through `host` (types: `core/host-api.js`).
 3. Add its unit tests under `tests/`, and an E2E case through a fixture module if it needs the real host.
 
 ---
 
-*Last Updated: 2026-11-12*
+*Last Updated: 2026-12-04*

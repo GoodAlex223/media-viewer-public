@@ -29,7 +29,7 @@ Project-specific configuration. Universal rules are in [CLAUDE.md](CLAUDE.md).
 | Entry Point | `main.js` | Electron main process |
 | Security Bridge | `preload.js` | IPC context bridge |
 | Core UI | `media-viewer.js` | Renderer process, most UI logic |
-| Core renderer code (v2) | `core/` | Module host, host API types, F1's Modules section, notifications |
+| Core renderer code (v2) | `core/` | Module host, host API types, F1's Modules section, notifications; the sort run, progress card, order commit, hash JXL queue and features service (P1b) |
 | Main code in folders (v2) | `main/` | Module registry, per-folder module files, module IPC |
 | Modules (v2) | `modules/<id>/` | First-party modules (none until P1b) |
 | Sorting | `sorting-worker.js` | Web Worker for sorting algorithms |

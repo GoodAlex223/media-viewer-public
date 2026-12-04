@@ -5,9 +5,11 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 const path = require('path');
+const realFs = require('fs');
 const {
     SUPPORTED_API_VERSIONS,
     CORE_RESERVED_FOLDER_FILES,
+    CORE_SETTINGS_KEYS,
     validateManifest,
     createModuleRegistry,
 } = require('../main/module-registry.js');
@@ -269,7 +271,7 @@ describe('validateManifest', () => {
         ['uses', { uses: [{ name: 'features' }] }],
         ['contributes', { contributes: { panels: ['x'] } }],
         ['permissions', { permissions: { network: true } }],
-        ['legacySettingsKeys', { legacySettingsKeys: ['x'] }],
+        ['legacySettingsKeys', { legacySettingsKeys: ['enableClipFeatures'] }],
         ['bogus', { bogus: true }],
     ])('refuses a bad %s', (key, change, folderName) => {
         const m = { ...manifest('alpha'), ...change };
@@ -329,6 +331,10 @@ describe('resolution', () => {
                 requires: [],
                 optional: [],
                 folderFiles: [],
+                uses: [],
+                contributes: {},
+                workers: [],
+                legacySettingsKeys: [],
             },
         ]);
         expect(JSON.stringify(list)).not.toContain(path.sep === '\\' ? '\\\\' : APP);
@@ -675,5 +681,196 @@ describe('folderFileDecl, isActive and moduleDir', () => {
         expect(registry.moduleDir('off')).toBe(path.join(APP, 'off'));
         expect(registry.moduleDir('bad')).toBeNull();
         expect(registry.moduleDir('nope')).toBeNull();
+    });
+});
+
+// v2 P1b (plan Task 5): the four keys P1b gives a meaning, widened from "later" (C6) together with their tests.
+describe('P1b manifest keys: uses, contributes, workers, legacySettingsKeys', () => {
+    const text = (m) => JSON.stringify(m);
+    const errorsOf = (m) => {
+        const result = validateManifest(text(m), { folderName: m.id });
+        expect(result.ok).toBe(false);
+        return result.errors.join('\n');
+    };
+    const full = (extra = {}) =>
+        manifest('alpha', {
+            uses: [{ name: 'features', optional: false }],
+            contributes: { sortSlot: true },
+            workers: ['workers/sort.js', 'workers/sub/hash.js'],
+            legacySettingsKeys: ['sortAlgorithm', 'sortKValue'],
+            ...extra,
+        });
+
+    it('accepts each in its valid shape and keeps it on the manifest', () => {
+        const result = validateManifest(text(full()), { folderName: 'alpha' });
+        expect(result.ok).toBe(true);
+        expect(result.manifest).toMatchObject({
+            uses: [{ name: 'features', optional: false }],
+            contributes: { sortSlot: true },
+            workers: ['workers/sort.js', 'workers/sub/hash.js'],
+            legacySettingsKeys: ['sortAlgorithm', 'sortKValue'],
+        });
+    });
+
+    it('fills each with its empty value when left out', () => {
+        const result = validateManifest(text(manifest('alpha')), { folderName: 'alpha' });
+        expect(result.manifest).toMatchObject({ uses: [], contributes: {}, workers: [], legacySettingsKeys: [] });
+    });
+
+    it.each([
+        ['an unknown service', { uses: [{ name: 'magic', optional: false }] }, 'uses: magic is not a service'],
+        ['a use with no optional flag', { uses: [{ name: 'features' }] }, 'uses: each entry is { name, optional }'],
+        ['a use with an extra key', { uses: [{ name: 'features', optional: true, x: 1 }] }, 'uses: unknown key x'],
+        [
+            'a service used twice',
+            {
+                uses: [
+                    { name: 'features', optional: false },
+                    { name: 'features', optional: true },
+                ],
+            },
+            'uses: features is listed twice',
+        ],
+        ['uses that is not a list', { uses: { features: true } }, 'uses: must be a list'],
+        ['an unknown contribution', { contributes: { panels: ['x'] } }, 'contributes: unknown key panels'],
+        ['a sortSlot that is not true', { contributes: { sortSlot: 'yes' } }, 'contributes: sortSlot must be true'],
+        ['contributes that is not an object', { contributes: ['sortSlot'] }, 'contributes: must be an object'],
+        [
+            'a worker outside workers/',
+            { workers: ['ui/sort.js'] },
+            'workers: each is a .js file under workers/, with no empty segment or one starting with a dot',
+        ],
+        [
+            'a worker with a dot segment',
+            { workers: ['workers/../x.js'] },
+            'workers: each is a .js file under workers/, with no empty segment or one starting with a dot',
+        ],
+        [
+            'a hidden worker',
+            { workers: ['workers/.x.js'] },
+            'workers: each is a .js file under workers/, with no empty segment or one starting with a dot',
+        ],
+        [
+            'a worker that is not .js',
+            { workers: ['workers/x.ts'] },
+            'workers: each is a .js file under workers/, with no empty segment or one starting with a dot',
+        ],
+        [
+            'a worker that is not a string',
+            { workers: [1] },
+            'workers: each is a .js file under workers/, with no empty segment or one starting with a dot',
+        ],
+        [
+            'a worker listed twice',
+            { workers: ['workers/a.js', 'workers/a.js'] },
+            'workers: workers/a.js is listed twice',
+        ],
+        ['a legacy key core uses', { legacySettingsKeys: ['enableClipFeatures'] }, 'enableClipFeatures is core'],
+        [
+            'a legacy key in the wrong form',
+            { legacySettingsKeys: ['sort-k'] },
+            'legacySettingsKeys: "sort-k" is not a setting key',
+        ],
+        [
+            'a legacy key starting with a digit',
+            { legacySettingsKeys: ['1sort'] },
+            'legacySettingsKeys: "1sort" is not a setting key',
+        ],
+        [
+            'a legacy key listed twice',
+            { legacySettingsKeys: ['sortKValue', 'sortKValue'] },
+            'sortKValue is listed twice',
+        ],
+    ])('refuses %s', (_label, change, message) => {
+        expect(errorsOf({ ...manifest('alpha'), ...change })).toContain(message);
+    });
+
+    // Every key the renderer and core read or write in localStorage is core's, except the two the similarity module
+    // takes over in P1b's PR 2 as its legacy keys. A new core key must join CORE_SETTINGS_KEYS, or a module could
+    // claim it and write over core's setting.
+    it("CORE_SETTINGS_KEYS holds every key core uses, except the similarity module's two", () => {
+        const files = ['media-viewer.js', ...realFs.readdirSync('core').map((n) => `core/${n}`)];
+        const keys = new Set();
+        for (const file of files) {
+            for (const m of realFs
+                .readFileSync(file, 'utf8')
+                .matchAll(/localStorage\.(?:getItem|setItem|removeItem)\(\s*'([^']+)'/g)) {
+                keys.add(m[1]);
+            }
+        }
+        const moving = ['sortAlgorithm', 'sortKValue'];
+        expect([...keys].filter((k) => !CORE_SETTINGS_KEYS.includes(k) && !moving.includes(k))).toEqual([]);
+        expect(moving.filter((k) => CORE_SETTINGS_KEYS.includes(k))).toEqual([]);
+        expect(CORE_SETTINGS_KEYS.length).toBeGreaterThan(5);
+    });
+});
+
+describe('P1b keys across modules and on disk', () => {
+    const withWorkers = (rootDir, m, workers = m.workers ?? []) => ({
+        ...moduleFiles(rootDir, m),
+        ...Object.fromEntries(
+            workers.map((w) => [path.join(rootDir, m.id, ...w.split('/')), 'self.onmessage = null;\n'])
+        ),
+    });
+
+    it('lists each row with its uses, contributes, workers and legacy keys', async () => {
+        const m = manifest('alpha', {
+            uses: [{ name: 'features', optional: false }],
+            contributes: { sortSlot: true },
+            workers: ['workers/sort.js'],
+            legacySettingsKeys: ['sortKValue'],
+        });
+        const registry = await loaded({ files: withWorkers(APP, m) });
+        expect(row(registry, 'alpha')).toMatchObject({
+            status: 'enabled',
+            uses: [{ name: 'features', optional: false }],
+            contributes: { sortSlot: true },
+            workers: ['workers/sort.js'],
+            legacySettingsKeys: ['sortKValue'],
+        });
+    });
+
+    it('refuses a module whose declared worker is not there', async () => {
+        const m = manifest('alpha', { workers: ['workers/sort.js'] });
+        const registry = await loaded({ files: moduleFiles(APP, m) });
+        expect(row(registry, 'alpha')).toMatchObject({ status: 'invalid' });
+        expect(row(registry, 'alpha').reason).toContain('workers: workers/sort.js is not a file');
+    });
+
+    it('refuses a module whose worker file is a link', async () => {
+        const m = manifest('alpha', { workers: ['workers/sort.js'] });
+        const w = path.join(APP, 'alpha', 'workers', 'sort.js');
+        const registry = await loaded({
+            files: withWorkers(APP, m),
+            links: { [w]: path.resolve('/elsewhere/sort.js') },
+        });
+        expect(row(registry, 'alpha').reason).toContain('workers: workers/sort.js is a link');
+    });
+
+    // C15: no outcome depends on read order, so every claimant is invalid.
+    it('invalidates every module that claims the sort slot when two do', async () => {
+        const registry = await loaded({
+            files: {
+                ...moduleFiles(APP, manifest('alpha', { contributes: { sortSlot: true } })),
+                ...moduleFiles(APP, manifest('beta', { contributes: { sortSlot: true } })),
+            },
+        });
+        for (const id of ['alpha', 'beta']) {
+            expect(row(registry, id)).toMatchObject({ status: 'invalid' });
+            expect(row(registry, id).reason).toContain('contributes: sortSlot is also claimed by');
+        }
+    });
+
+    it('invalidates every module that claims a legacy key another one claims', async () => {
+        const registry = await loaded({
+            files: {
+                ...moduleFiles(APP, manifest('alpha', { legacySettingsKeys: ['sortKValue'] })),
+                ...moduleFiles(APP, manifest('beta', { legacySettingsKeys: ['sortKValue', 'other'] })),
+            },
+        });
+        for (const id of ['alpha', 'beta']) {
+            expect(row(registry, id)).toMatchObject({ status: 'invalid' });
+            expect(row(registry, id).reason).toContain('legacySettingsKeys: sortKValue is also claimed by');
+        }
     });
 });

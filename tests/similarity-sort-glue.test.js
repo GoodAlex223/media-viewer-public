@@ -7,6 +7,10 @@ import * as HashPool from '../hash-pool.js';
 import * as HashParity from '../hash-parity.js';
 import * as MainThreadHash from '../main-thread-hash.js';
 import { fakeHashPool } from './hash-pool-harness.js';
+import { fieldSortState, viewerOrder, stubModuleHost } from './feature-cache-harness.js';
+import * as Order from '../core/order.js';
+import { stoppedSignal } from '../core/media.js';
+import { SortState } from '../core/sorting.js';
 import { Notifier } from '../core/notifications.js';
 
 const require = createRequire(import.meta.url);
@@ -17,9 +21,11 @@ const source = fs.readFileSync(path.join(__dirname, '..', 'media-viewer.js'), 'u
 // media-viewer.js imports the module as a namespace. An extracted method runs in the global scope, so
 // it resolves `SimilaritySort` through the global object.
 globalThis.SimilaritySort = SimilaritySort;
+globalThis.Order = Order;
 globalThis.HashPool = HashPool;
 globalThis.HashParity = HashParity;
 globalThis.MainThreadHash = MainThreadHash;
+globalThis.stoppedSignal = stoppedSignal;
 
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 
@@ -80,6 +86,12 @@ const names = (files) => files.map((f) => f.name);
 function similarityCtx(overrides = {}) {
     const label = { textContent: '' };
     return {
+        get sorting() {
+            return fieldSortState(this);
+        },
+        get order() {
+            return (this.__order ??= viewerOrder(this));
+        },
         isTournamentMode: false,
         isPredictionSorting: false,
         isComputingHashes: false,
@@ -106,9 +118,9 @@ function similarityCtx(overrides = {}) {
         _endSimilarityRunState: extract('_endSimilarityRunState'),
         _hashThroughPool: extract('_hashThroughPool'),
         _reportHashCanaryFailure: vi.fn(),
+        _sortRunningNotice: extract('_sortRunningNotice'),
         // Both Restore Order handlers delegate to the shared protocol (PR #85 #21): the real one, by default.
         _restoreOriginalOrder: extract('_restoreOriginalOrder'),
-        _originalOrderOverLive: extract('_originalOrderOverLive'),
         showMedia: vi.fn(async () => {}),
         showNotification: vi.fn(),
         updateSortPredictionButton: vi.fn(),
@@ -124,6 +136,45 @@ function similarityCtx(overrides = {}) {
         ...overrides,
     };
 }
+
+// PR #1 review #1: one sort runs at a time, whichever owner holds it. A module's run (here the E2E fixture's id) made
+// SortState.begin throw inside both sorts' starts: the AI sort's flag stayed set for the session, and the similarity
+// sort cleared the module's card and showed an error.
+describe('One sort at a time, whichever owner holds it (PR #1 review #1)', () => {
+    const moduleRun = () => {
+        const sorting = new SortState();
+        const controller = new AbortController();
+        sorting.begin('sort-probe', controller);
+        return { sorting, controller };
+    };
+
+    it("the AI sort refuses with a notice, sets no flag and leaves the module's run alone", async () => {
+        const { sorting, controller } = moduleRun();
+        const ctx = similarityCtx({ sorting, mediaFiles: media('a', 'b'), _refuseIfNeedsRegrant: vi.fn(() => false) });
+        await extract('handleSortByPrediction').call(ctx);
+        expect(ctx.showNotification.mock.calls).toEqual([['⏳ A sort is in progress', 'info']]);
+        expect(ctx.isPredictionSorting).toBe(false);
+        expect(ctx._invalidateSimilarityRun).not.toHaveBeenCalled();
+        expect([sorting.owner, sorting.controller, controller.signal.aborted]).toEqual([
+            'sort-probe',
+            controller,
+            false,
+        ]);
+    });
+
+    it("the similarity sort refuses with a notice and leaves the module's run and card alone", async () => {
+        const { sorting, controller } = moduleRun();
+        const ctx = similarityCtx({ sorting, mediaFiles: media('a', 'b'), clearProgressNotification: vi.fn() });
+        await extract('handleSortBySimilarity').call(ctx, false);
+        expect(ctx.showNotification.mock.calls).toEqual([['⏳ A sort is in progress', 'info']]);
+        expect(ctx.clearProgressNotification).not.toHaveBeenCalled();
+        expect([sorting.owner, sorting.controller, controller.signal.aborted]).toEqual([
+            'sort-probe',
+            controller,
+            false,
+        ]);
+    });
+});
 
 // On screen: [c, a, d]. b was moved since the sort; d was restored by an undo and is absent from the snapshot.
 const screenState = () => ({
@@ -1245,7 +1296,7 @@ describe('_applySimilarityOrder (spec § 8, A4)', () => {
     // user who navigated meanwhile is not moved to index 0 under their hands. Show passes no mark.
     it('declines (acted) with its stats when the user acted since the mark (#3)', async () => {
         const ctx = applyCtx({ moveHistory: [], isCompareMode: false });
-        const mark = SimilaritySort.takeUserMark(ctx);
+        const mark = Order.takeUserMark(ctx);
         ctx._waitForRenderIdle = vi.fn(async () => {
             ctx.currentIndex = 3; // Next, during the wait
             return true;
@@ -1265,7 +1316,7 @@ describe('_applySimilarityOrder (spec § 8, A4)', () => {
     // emptied list ends quietly instead of offering Show over the empty screen.
     it("an emptied list declines 'empty' even though the user acted since the mark", async () => {
         const ctx = applyCtx({ moveHistory: [], isCompareMode: false });
-        const mark = SimilaritySort.takeUserMark(ctx);
+        const mark = Order.takeUserMark(ctx);
         ctx._waitForRenderIdle = vi.fn(async () => {
             ctx.mediaFiles.splice(0); // every file moved away during the wait
             ctx.moveHistory.push({}, {}, {}, {});
@@ -1350,16 +1401,12 @@ describe('the offer and Show (spec D3, my call 2, A7)', () => {
                 committedPaths: [],
             })),
             clearProgressNotification: vi.fn(),
+            progressCard: { clearIfOrphaned: vi.fn() },
             _similarityOffer: { entry, element: { remove: vi.fn() } },
             ...overrides,
         });
         return { ctx, entry };
     }
-
-    // The shared progress element in its two forms (#14): updateSortProgress's card carries
-    // `notification-progress`; updateProgressNotification's text form (ML scoring, extraction) never does.
-    const textCard = () => ({ parentNode: {}, classList: { contains: () => false } });
-    const sortCard = () => ({ parentNode: {}, classList: { contains: (c) => c === 'notification-progress' } });
 
     it('a new offer replaces an earlier one', () => {
         const first = { remove: vi.fn() };
@@ -1536,69 +1583,32 @@ describe('the offer and Show (spec D3, my call 2, A7)', () => {
         expect(ctx.showNotification).not.toHaveBeenCalled();
     });
 
-    // P1: Show runs outside any run; after its apply it clears the card unless a sort started meanwhile.
+    // P1: Show runs outside any run; after its apply it asks the card to clear an orphaned sort card. Which card that is
+    // (not while a sort runs, never a text-form card, a card its placement re-created after scoring's clear, #14, M8)
+    // is the card's rule since v2 P1b: tests/progress-card.test.js, clearIfOrphaned.
     it.each([
-        ['after an applied order', async () => ({ applied: true, stats: {}, committedPaths: [] }), true],
+        ['after an applied order', async () => ({ applied: true, stats: {}, committedPaths: [] })],
         [
             'after a throw',
             async () => {
                 throw new Error('boom');
             },
-            true,
         ],
-        [
-            'not when a similarity sort started meanwhile',
-            async function () {
-                this.isComputingHashes = true;
-                return { applied: true, stats: {}, committedPaths: [] };
-            },
-            false,
-        ],
-        [
-            'not when an AI sort started meanwhile',
-            async function () {
-                this.isPredictionSorting = true;
-                return { applied: true, stats: {}, committedPaths: [] };
-            },
-            false,
-        ],
-    ])('Show clears the card %s', async (_l, applyImpl, clears) => {
-        const { ctx } = showCtx({ progressNotification: sortCard() }); // the card its placement drew
+    ])('Show clears an orphaned card %s', async (_l, applyImpl) => {
+        const { ctx } = showCtx();
         const seq = [];
         ctx._applySimilarityOrder = vi.fn(async function (...args) {
             seq.push('apply');
             return applyImpl.apply(this, args);
         });
-        ctx.clearProgressNotification = vi.fn(() => seq.push('clear'));
+        ctx.progressCard.clearIfOrphaned = vi.fn(() => seq.push('clearIfOrphaned'));
         const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
         try {
             await onShow.call(ctx);
         } finally {
             errorSpy.mockRestore();
         }
-        expect(seq).toEqual(clears ? ['apply', 'clear'] : ['apply']);
-    });
-
-    // M8: a card on screen before Show (another owner's) is not Show's to clear. #14: owned by form, so a text-form
-    // card (ML scoring's, the extraction's) survives.
-    it('a text-form card that existed before Show survives it', async () => {
-        const { ctx } = showCtx({ progressNotification: textCard() });
-        await onShow.call(ctx);
-        expect(ctx._applySimilarityOrder).toHaveBeenCalledOnce();
-        expect(ctx.clearProgressNotification).not.toHaveBeenCalled();
-    });
-
-    // PR #85 review #14: a snapshot taken before Show's awaits misjudged this. Scoring's unconditional clear lands
-    // during the placement, the placement re-creates a sort card ("Placing new files…", Cancel hidden), and with
-    // no sort running nobody else will ever clear it.
-    it('a sort card its placement re-created after scoring cleared the text card is cleared by Show (#14)', async () => {
-        const { ctx } = showCtx({ progressNotification: textCard() });
-        ctx._applySimilarityOrder = vi.fn(async () => {
-            ctx.progressNotification = sortCard();
-            return { applied: true, stats: { cached: 4, added: 0, removed: 0 }, committedPaths: [] };
-        });
-        await onShow.call(ctx);
-        expect(ctx.clearProgressNotification).toHaveBeenCalledOnce();
+        expect(seq).toEqual(['apply', 'clearIfOrphaned']);
     });
 
     // PR #85 review #13: a folder switch during the render throws in the old folder; its warning must not land in
@@ -2312,6 +2322,7 @@ describe('how a run ends (my call 3)', () => {
     // #4: removeFileFromList drops the moved file's hash, and the undo did not put it back.
     it("a rate and its undo during the run keep the file's hash for the sort (#4)", async () => {
         const ctx = runCtx({
+            moduleHost: stubModuleHost(),
             predictionScores: new Map(),
             featureCache: new Map(),
             jxlFrameCache: new Map(),
@@ -2541,64 +2552,6 @@ describe('showNotification: sticky (spec D3)', () => {
         const options = { sticky: true };
         expect(extract('showNotification').call(ctx, 'm', 'warning', options)).toBe(element);
         expect(ctx.notifier.show).toHaveBeenCalledWith('m', 'warning', options);
-    });
-});
-
-// M7: a card drawn by Show's placement (no sort flag set) has no abort to reach, so it shows no Cancel.
-describe('updateSortProgress: Cancel only while a sort can be cancelled (M7)', () => {
-    const updateSortProgress = extract('updateSortProgress');
-    let savedDocument;
-
-    // The few DOM pieces updateSortProgress touches: the card, its static markup's parts and the container.
-    function card() {
-        const parts = {};
-        const part = () => ({ textContent: '', style: {}, hidden: false, addEventListener() {} });
-        return {
-            className: '',
-            parentNode: null,
-            classList: { add() {}, remove() {} },
-            set innerHTML(_html) {
-                for (const cls of ['progress-phase', 'progress-fill', 'progress-counts', 'progress-cancel']) {
-                    parts[`.${cls}`] = part();
-                }
-            },
-            querySelector: (selector) => parts[selector] ?? null,
-        };
-    }
-
-    beforeEach(() => {
-        savedDocument = globalThis.document;
-        globalThis.document = { createElement: () => card() };
-    });
-    afterEach(() => {
-        globalThis.document = savedDocument;
-    });
-
-    it('hides Cancel on a card drawn with neither sort flag set, and shows it while a sort runs', () => {
-        const ctx = {
-            isComputingHashes: false,
-            isPredictionSorting: false,
-            progressNotification: null,
-            notificationContainer: {
-                appendChild(child) {
-                    child.parentNode = this;
-                },
-            },
-            computeSortProgressView: extract('computeSortProgressView'),
-        };
-        updateSortProgress.call(ctx, { phase: 'Placing new files', current: 1, total: 2 });
-        const cancel = ctx.progressNotification.querySelector('.progress-cancel');
-        expect(cancel.hidden).toBe(true);
-
-        ctx.isComputingHashes = true;
-        updateSortProgress.call(ctx, { phase: 'Computing hashes', current: 1, total: 2 });
-        expect(ctx.progressNotification.querySelector('.progress-cancel')).toBe(cancel); // the same card
-        expect(cancel.hidden).toBe(false);
-
-        ctx.isComputingHashes = false;
-        ctx.isPredictionSorting = true;
-        updateSortProgress.call(ctx, { phase: 'Sorting…' });
-        expect(cancel.hidden).toBe(false);
     });
 });
 
@@ -3051,117 +3004,18 @@ describe("a placement's pool stops with its entry (PR #87 review #10)", () => {
     });
 });
 
-describe('JXL decodes for hashing run one at a time (PR #87 review #1)', () => {
-    const decodeForHash = extract('_decodeJxlForHash');
-    const flush = () => new Promise((r) => setTimeout(r, 0));
-
-    function jxlCtx() {
-        const pending = [];
-        return {
-            pending,
-            _hashJxlTail: Promise.resolve(),
-            decodeJxl: vi.fn(
-                (p) =>
-                    new Promise((resolve, reject) => {
-                        pending.push({ p, resolve: () => resolve({ frames: [{ pngBytes: p }] }), reject });
-                    })
-            ),
-        };
-    }
-
-    it('a decode starts only when the one before it settled, and a failed one does not stall the queue', async () => {
-        const ctx = jxlCtx();
-        const a = decodeForHash.call(ctx, '/f/a.jxl');
-        const b = decodeForHash.call(ctx, '/f/b.jxl');
-        const c = decodeForHash.call(ctx, '/f/c.jxl');
-        a.catch(() => {});
-        await flush();
-        expect(ctx.decodeJxl.mock.calls.map((x) => x[0])).toEqual(['/f/a.jxl']);
-        ctx.pending[0].reject(new Error('JXL decode timeout'));
-        await flush();
-        expect(ctx.decodeJxl.mock.calls.map((x) => x[0])).toEqual(['/f/a.jxl', '/f/b.jxl']);
-        ctx.pending[1].resolve();
-        expect((await b).frames[0].pngBytes).toBe('/f/b.jxl');
-        await flush();
-        ctx.pending[2].resolve();
-        await c;
-        await expect(a).rejects.toThrow('JXL decode timeout');
-        expect(ctx.decodeJxl).toHaveBeenCalledTimes(3);
-    });
-
-    it("a stopped run's queued decode skips its turn", async () => {
-        const ctx = jxlCtx();
+// The queue itself is core's since v2 P1b (core/media.js, tests/media-service.test.js); the renderer's hash routes reach it
+// through _decodeJxlForHash.
+describe('JXL decodes for hashing go through the one queue (PR #87 review #1)', () => {
+    it("_decodeJxlForHash hands the queue a view over the run's isStopped", async () => {
         let stopped = false;
-        const a = decodeForHash.call(ctx, '/f/a.jxl');
-        const b = decodeForHash.call(ctx, '/f/b.jxl', () => stopped);
-        await flush();
-        stopped = true; // the run's Cancel while a decodes
-        ctx.pending[0].resolve();
-        await a;
-        await expect(b).rejects.toThrow('Stopped');
-        expect(ctx.decodeJxl).toHaveBeenCalledOnce();
-    });
-
-    // Bounded like the main route: a decode that never settles must not hold the queue for the session.
-    it("a decode that never settles gives up its turn after the main route's timeout", async () => {
-        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-        try {
-            const ctx = jxlCtx();
-            const a = decodeForHash.call(ctx, '/f/a.jxl'); // never settled below
-            const b = decodeForHash.call(ctx, '/f/b.jxl');
-            a.catch(() => {});
-            await vi.advanceTimersByTimeAsync(MainThreadHash.MAIN_ROUTE_TIMEOUT_MS - 1);
-            expect(ctx.decodeJxl).toHaveBeenCalledOnce();
-            await vi.advanceTimersByTimeAsync(1);
-            await expect(a).rejects.toThrow('JXL decode timeout');
-            expect(ctx.decodeJxl).toHaveBeenCalledTimes(2);
-            ctx.pending[1].resolve();
-            expect((await b).frames[0].pngBytes).toBe('/f/b.jxl');
-            expect(vi.getTimerCount()).toBe(0);
-        } finally {
-            vi.useRealTimers();
-        }
-    });
-
-    // PR #87 round 2 #2: decodeJxl resolves at frame 0, but the worker decodes every frame of an animated JXL before it
-    // takes the next request, so the next decode's own 15 s timer ran during the rest of the stream.
-    it("the next decode waits for the current file's whole stream, not its frame 0", async () => {
-        const ctx = jxlCtx();
-        let finishStream;
-        const whenComplete = new Promise((resolve) => (finishStream = resolve));
-        ctx.decodeJxl.mockImplementationOnce(async (p) => ({ frames: [{ pngBytes: p }], whenComplete }));
-        const a = decodeForHash.call(ctx, '/f/anim.jxl');
-        const b = decodeForHash.call(ctx, '/f/b.jxl');
-        expect((await a).frames[0].pngBytes).toBe('/f/anim.jxl'); // the hash gets its frame 0 at once
-        await flush();
-        expect(ctx.decodeJxl).toHaveBeenCalledOnce(); // b waits while the worker decodes anim's other frames
-        finishStream();
-        await flush();
-        expect(ctx.decodeJxl).toHaveBeenCalledTimes(2);
-        ctx.pending[0].resolve();
-        expect((await b).frames[0].pngBytes).toBe('/f/b.jxl');
-    });
-
-    it('a stream that never ends frees the queue after the bound', async () => {
-        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-        try {
-            const ctx = jxlCtx();
-            ctx.decodeJxl.mockImplementationOnce(async (p) => ({
-                frames: [{ pngBytes: p }],
-                whenComplete: new Promise(() => {}),
-            }));
-            await decodeForHash.call(ctx, '/f/anim.jxl');
-            const b = decodeForHash.call(ctx, '/f/b.jxl');
-            await vi.advanceTimersByTimeAsync(MainThreadHash.MAIN_ROUTE_TIMEOUT_MS - 1);
-            expect(ctx.decodeJxl).toHaveBeenCalledOnce();
-            await vi.advanceTimersByTimeAsync(1);
-            expect(ctx.decodeJxl).toHaveBeenCalledTimes(2);
-            ctx.pending[0].resolve();
-            await b;
-            expect(vi.getTimerCount()).toBe(0);
-        } finally {
-            vi.useRealTimers();
-        }
+        const ctx = { media: { decodeJxlForHash: vi.fn(async () => ({ frames: [] })) } };
+        await extract('_decodeJxlForHash').call(ctx, '/f/a.jxl', () => stopped);
+        const [file, { signal }] = ctx.media.decodeJxlForHash.mock.calls[0];
+        expect(file).toBe('/f/a.jxl');
+        expect(signal.aborted).toBe(false);
+        stopped = true;
+        expect(signal.aborted).toBe(true);
     });
 
     it("the pool's JXL bytes and its main lane both decode through the queue", async () => {

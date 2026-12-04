@@ -44,7 +44,7 @@ media_viewer/
 ├── atomic-write.js      # Main's folder-file writer: unique tmp, fsync, rename (in place for a held-open file), per-target order (B2)
 ├── logger.js            # Session logger: one media-viewer-<YYYY-MM-DD_HH-MM-SS>.log per launch, newest 10 kept, never deleted on quit (no "Session ended" footer = crash/kill) + append-only media-viewer-perf.log. `npm start` → %APPDATA%\media_viewer\logs; E2E (app name "Electron") → %APPDATA%\Electron\logs
 ├── main/                # v2 main-process code: module-registry.js (manifests, resolution, modules.json), folder-files.js (a module's per-folder files), module-ipc.js (.claude/rules/modules.md)
-├── core/                # v2 core renderer code: module-host.js, host-api.js (types), modules-panel.js (F1's Modules section), notifications.js (.claude/rules/core.md)
+├── core/                # v2 core renderer code: module-host.js, host-api.js (types), modules-panel.js (F1's Modules section), notifications.js; P1b: sorting.js, progress.js, order.js, media.js, features-service.js (.claude/rules/core.md)
 ├── modules/             # v2 first-party modules, one folder each (module.json + ui/ + workers/); none until P1b
 ├── preload.js           # Security bridge (contextBridge → window.electronAPI): named, folder-scoped calls only (no generic invoke/readFile/writeFile)
 ├── media-viewer.js      # Renderer: all UI logic (MediaViewer class)
@@ -175,7 +175,7 @@ Entry shape: `- [ ] **Short title** — body with context, cross-refs, affected 
 - Similarity sort (G2 PR 1, [spec](docs/superpowers/specs/2026-10-19-g2-hash-sort-off-renderer-design.md) § 6–8, § 16):
   - Every similarity order (a run, a cache hit, Show) reaches the screen through `_applySimilarityOrder`, which commits synchronously after a render-idle wait or declines and writes nothing — `showMedia()` returns early on `isLoading`, so a mid-render commit leaves the screen and the cursor on different files.
   - A run captures its settings and a snapshot of `mediaFiles` at the press and checks its token (`_assertSimilarityRunLive`) after every `await`; a stale run (a newer run or a folder load moved `_similarityRunGen`) writes nothing to the folder now open.
-  - A run applies directly unless the user acted since the press (`SimilaritySort.userActedSince`), and then offers a sticky "Show"; every order-changing action calls `_invalidateSimilarityRun()`, which dismisses the offer and makes an in-flight Show stale.
+  - A run applies directly unless the user acted since the press (`Order.userActedSince`, `core/order.js`), and then offers a sticky "Show"; every order-changing action signals `this.order.willChange(reason)` before its first await, and its listener `_invalidateSimilarityRun()` dismisses the offer and makes an in-flight Show stale.
   - Restore Order (`_restoreOriginalOrder(kind)`, shared by the similarity button and the AI toggle-off) waits for render idle, then re-checks before its synchronous commit, since another order may have committed during the wait.
   - A run's hash phase and its placements hash through `_hashThroughPool` (`HashPool.hashThroughPool`, spec § 17 B4/B14): each result is stored only after the caller's liveness check, and the pool is terminated in its `finally`. Every gen bump goes through `_bumpSimilarityRunGen`, which aborts the old gen's placement pools. Hash JXL decodes queue one at a time (`_decodeJxlForHash`, B11).
 

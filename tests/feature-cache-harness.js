@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { vi } from 'vitest';
 import { FeatureCacheStore } from '../feature-cache-store.js';
+import { OrderController } from '../core/order.js';
 
 const require = createRequire(import.meta.url);
 const { createFeatureCacheLedger, validateWriteHeader, checkClose } = require('../feature-cache-ledger.js');
@@ -327,6 +328,9 @@ export function makeHost(main, { enableClipFeatures = false } = {}) {
     };
     const host = {
         // Folder and list
+        get order() {
+            return (this.__order ??= viewerOrder(this));
+        },
         mediaFiles: [],
         baseFolderPath: '',
         currentFolderPath: '',
@@ -497,13 +501,66 @@ export function stubFeatureCacheStore(host) {
     };
 }
 
-/** A ModuleHost stand-in (v2 P1a) with no modules: ready at once, visits and deactivation recorded. */
+/**
+ * A `sorting` (core/sorting.js SortState) kept on a glue mock's two plain fields (v2 P1b, plan Task 1): the mocks set
+ * and read `isComputingHashes` and `sortAbortController`, which MediaViewer now reads through getters onto
+ * `this.sorting`. Same rules as SortState: one run at a time, and `end` clears only the run its controller owns.
+ * A mock adds `get sorting() { return fieldSortState(this); }`, so it stays bound to the mock it is read from.
+ */
+export function fieldSortState(ctx) {
+    return {
+        begin(owner, controller) {
+            if (ctx.sortAbortController) throw new Error('a sort is already running');
+            ctx.sortAbortController = controller;
+            if (owner === 'similarity') ctx.isComputingHashes = true;
+        },
+        end(controller) {
+            if (controller && controller === ctx.sortAbortController) {
+                ctx.sortAbortController = null;
+                ctx.isComputingHashes = false;
+            }
+        },
+        isRunning(owner) {
+            const running = this.owner;
+            return running !== null && (owner === undefined || owner === running);
+        },
+        get owner() {
+            return ctx.isComputingHashes ? 'similarity' : ctx.sortAbortController ? 'ai-sort' : null;
+        },
+        get controller() {
+            return ctx.sortAbortController ?? null;
+        },
+        abort() {
+            ctx.sortAbortController?.abort();
+        },
+    };
+}
+
+/**
+ * A real OrderController (core/order.js) on a glue mock (v2 P1b, plan Task 3), with the renderer's one listener: the
+ * will-change signal calls the mock's own _invalidateSimilarityRun, as MediaViewer's constructor wires it. A mock adds
+ * `get order() { return (this.__order ??= viewerOrder(this)); }`.
+ */
+export function viewerOrder(ctx) {
+    const order = new OrderController(ctx);
+    order.onWillChange(() => ctx._invalidateSimilarityRun?.());
+    return order;
+}
+
+/**
+ * A ModuleHost stand-in (v2 P1a) with no modules: ready at once, visits and deactivation recorded; v2 P1b's file hooks
+ * and order announcement recorded, with no module stashing anything.
+ */
 export function stubModuleHost() {
     return {
         ready: Promise.resolve(),
         beginVisit: vi.fn(),
         endVisit: vi.fn(),
         deactivateAll: vi.fn(async () => {}),
+        collectStashes: vi.fn(() => ({})),
+        fileRemoved: vi.fn(),
+        fileRestored: vi.fn(),
+        orderChanged: vi.fn(),
     };
 }
 

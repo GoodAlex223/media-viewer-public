@@ -1,6 +1,7 @@
 // G3 "Rating data that can't go wrong" (spec docs/superpowers/specs/2026-11-02-g3-rating-data-safety-design.md):
 // the MediaViewer methods behind each member, tested by extracting their source.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { stubModuleHost } from './feature-cache-harness.js';
 import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
@@ -231,6 +232,7 @@ describe('member 3: an undo gives a file back what its removal destroyed', () =>
 
     function captureCtx(over = {}) {
         return {
+            moduleHost: stubModuleHost(),
             _bulkPairKeysReferencing: () => [],
             perceptualHashes: new Map(),
             predictionScores: new Map(),
@@ -241,6 +243,7 @@ describe('member 3: an undo gives a file back what its removal destroyed', () =>
 
     function restoreCtx() {
         return {
+            moduleHost: stubModuleHost(),
             bulkRatedPairs: new Set(),
             perceptualHashes: new Map(),
             predictionScores: new Map(),
