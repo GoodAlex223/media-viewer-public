@@ -16,6 +16,7 @@ import { Notifier } from './core/notifications.js';
 import { SortState, formatSortPerf } from './core/sorting.js';
 import { ProgressCard } from './core/progress.js';
 import * as Order from './core/order.js';
+import { MediaService, stoppedSignal } from './core/media.js';
 import { ModuleHost } from './core/module-host.js';
 import { ModulesPanel } from './core/modules-panel.js';
 
@@ -170,6 +171,14 @@ class MediaViewer {
         // run listens until P1b's PR 2 moves it into its module.
         this.order = new Order.OrderController(this);
         this.order.onWillChange(() => this._invalidateSimilarityRun());
+        // The hash JXL queue and the media pass-throughs a module reaches through host.media (core/media.js).
+        this.media = new MediaService({
+            decodeJxl: (p) => this.decodeJxl(p),
+            isJxl: (p) => this.isJxl(p),
+            releaseVideo: (v) => this._releaseVideo(v),
+            toMediaUrl: MediaUrl.toMediaUrl,
+            timeoutMs: MainThreadHash.MAIN_ROUTE_TIMEOUT_MS,
+        });
         // Bumped per similarity run and by _invalidateSimilarityRun (every folder load, both Restore Order paths,
         // Tournament entry, the AI sort's start): a run, or a Show, that sees it move is stale. Each bump also aborts
         // the gen's controller, so a placement's hash pool stops with it (_bumpSimilarityRunGen)
@@ -188,7 +197,6 @@ class MediaViewer {
         this.jxlWorker = null;
         this.jxlFrameCache = new Map(); // filePath -> { frames (grows in place), width, height, animated, numLoops, frameCount, complete, whenComplete }
         this._jxlReqId = 0;
-        this._hashJxlTail = Promise.resolve(); // the queue of hash-initiated JXL decodes (_decodeJxlForHash)
         this._jxlPending = new Map(); // id -> { entry, resolveFirst, rejectFirst, resolveComplete, rejectComplete }
         this._jxlReady = null;
         this._jxlResolveReady = null;
@@ -7842,43 +7850,10 @@ class MediaViewer {
         });
     }
 
-    // Every JXL decode a hash asks for, one at a time app-wide (PR #87 review #1). The JXL worker decodes one request
-    // at a time, and decodeJxl's 15 s frame-0 timer starts at the post, so decodes posted together timed each other
-    // out (8-12 s each at 6000x4000) and the files went unsorted. Queued here, a decode waits outside its timer, as
-    // the one-file-at-a-time loop's did; the main route's hashFile timer, armed before its decode, still counts the
-    // wait (plan Residual "A long animated JXL stalls the hash JXL queue"). `isStopped` lets a stopped run's queued
-    // decode skip its turn.
+    // Every JXL decode a hash asks for, one at a time app-wide (core/media.js, PR #87 review #1). `isStopped` lets a
+    // stopped run's queued decode skip its turn.
     _decodeJxlForHash(filePath, isStopped = null) {
-        // Bounded like the main route: decodeJxl's own timer starts only at its post, after the worker's init and the
-        // file read, so a decode, or a stream, that never settles would otherwise hold the queue for the session.
-        const bounded = (promise) => {
-            let timer;
-            return Promise.race([
-                promise,
-                new Promise((_, reject) => {
-                    timer = setTimeout(
-                        () => reject(new Error('JXL decode timeout')),
-                        MainThreadHash.MAIN_ROUTE_TIMEOUT_MS
-                    );
-                }),
-            ]).finally(() => clearTimeout(timer));
-        };
-        const turn = this._hashJxlTail.then(() => {
-            if (isStopped?.()) {
-                throw new Error('Stopped');
-            }
-            return bounded(this.decodeJxl(filePath));
-        });
-        // The hash has its frame 0 when the turn resolves, but the worker decodes every frame of an animated JXL
-        // before it takes the next request: the queue moves on when the stream completes (round 2 #2), or after 30 s.
-        // A longer stream lets the next request into a worker still streaming (the same Residual).
-        this._hashJxlTail = turn
-            .then((entry) => (entry?.whenComplete ? bounded(entry.whenComplete) : undefined))
-            .then(
-                () => {},
-                () => {}
-            );
-        return turn;
+        return this.media.decodeJxlForHash(filePath, { signal: stoppedSignal(isStopped) });
     }
 
     // The parity diagnostic (G2 PR 2 T6, spec § 9.1, B5): every image on both hash routes, the report to the perf log.

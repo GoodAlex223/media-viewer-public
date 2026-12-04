@@ -9,6 +9,7 @@ import * as MainThreadHash from '../main-thread-hash.js';
 import { fakeHashPool } from './hash-pool-harness.js';
 import { fieldSortState, viewerOrder } from './feature-cache-harness.js';
 import * as Order from '../core/order.js';
+import { stoppedSignal } from '../core/media.js';
 import { Notifier } from '../core/notifications.js';
 
 const require = createRequire(import.meta.url);
@@ -23,6 +24,7 @@ globalThis.Order = Order;
 globalThis.HashPool = HashPool;
 globalThis.HashParity = HashParity;
 globalThis.MainThreadHash = MainThreadHash;
+globalThis.stoppedSignal = stoppedSignal;
 
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 
@@ -2960,117 +2962,18 @@ describe("a placement's pool stops with its entry (PR #87 review #10)", () => {
     });
 });
 
-describe('JXL decodes for hashing run one at a time (PR #87 review #1)', () => {
-    const decodeForHash = extract('_decodeJxlForHash');
-    const flush = () => new Promise((r) => setTimeout(r, 0));
-
-    function jxlCtx() {
-        const pending = [];
-        return {
-            pending,
-            _hashJxlTail: Promise.resolve(),
-            decodeJxl: vi.fn(
-                (p) =>
-                    new Promise((resolve, reject) => {
-                        pending.push({ p, resolve: () => resolve({ frames: [{ pngBytes: p }] }), reject });
-                    })
-            ),
-        };
-    }
-
-    it('a decode starts only when the one before it settled, and a failed one does not stall the queue', async () => {
-        const ctx = jxlCtx();
-        const a = decodeForHash.call(ctx, '/f/a.jxl');
-        const b = decodeForHash.call(ctx, '/f/b.jxl');
-        const c = decodeForHash.call(ctx, '/f/c.jxl');
-        a.catch(() => {});
-        await flush();
-        expect(ctx.decodeJxl.mock.calls.map((x) => x[0])).toEqual(['/f/a.jxl']);
-        ctx.pending[0].reject(new Error('JXL decode timeout'));
-        await flush();
-        expect(ctx.decodeJxl.mock.calls.map((x) => x[0])).toEqual(['/f/a.jxl', '/f/b.jxl']);
-        ctx.pending[1].resolve();
-        expect((await b).frames[0].pngBytes).toBe('/f/b.jxl');
-        await flush();
-        ctx.pending[2].resolve();
-        await c;
-        await expect(a).rejects.toThrow('JXL decode timeout');
-        expect(ctx.decodeJxl).toHaveBeenCalledTimes(3);
-    });
-
-    it("a stopped run's queued decode skips its turn", async () => {
-        const ctx = jxlCtx();
+// The queue itself is core's since v2 P1b (core/media.js, tests/media-service.test.js); the renderer's hash routes reach it
+// through _decodeJxlForHash.
+describe('JXL decodes for hashing go through the one queue (PR #87 review #1)', () => {
+    it("_decodeJxlForHash hands the queue a view over the run's isStopped", async () => {
         let stopped = false;
-        const a = decodeForHash.call(ctx, '/f/a.jxl');
-        const b = decodeForHash.call(ctx, '/f/b.jxl', () => stopped);
-        await flush();
-        stopped = true; // the run's Cancel while a decodes
-        ctx.pending[0].resolve();
-        await a;
-        await expect(b).rejects.toThrow('Stopped');
-        expect(ctx.decodeJxl).toHaveBeenCalledOnce();
-    });
-
-    // Bounded like the main route: a decode that never settles must not hold the queue for the session.
-    it("a decode that never settles gives up its turn after the main route's timeout", async () => {
-        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-        try {
-            const ctx = jxlCtx();
-            const a = decodeForHash.call(ctx, '/f/a.jxl'); // never settled below
-            const b = decodeForHash.call(ctx, '/f/b.jxl');
-            a.catch(() => {});
-            await vi.advanceTimersByTimeAsync(MainThreadHash.MAIN_ROUTE_TIMEOUT_MS - 1);
-            expect(ctx.decodeJxl).toHaveBeenCalledOnce();
-            await vi.advanceTimersByTimeAsync(1);
-            await expect(a).rejects.toThrow('JXL decode timeout');
-            expect(ctx.decodeJxl).toHaveBeenCalledTimes(2);
-            ctx.pending[1].resolve();
-            expect((await b).frames[0].pngBytes).toBe('/f/b.jxl');
-            expect(vi.getTimerCount()).toBe(0);
-        } finally {
-            vi.useRealTimers();
-        }
-    });
-
-    // PR #87 round 2 #2: decodeJxl resolves at frame 0, but the worker decodes every frame of an animated JXL before it
-    // takes the next request, so the next decode's own 15 s timer ran during the rest of the stream.
-    it("the next decode waits for the current file's whole stream, not its frame 0", async () => {
-        const ctx = jxlCtx();
-        let finishStream;
-        const whenComplete = new Promise((resolve) => (finishStream = resolve));
-        ctx.decodeJxl.mockImplementationOnce(async (p) => ({ frames: [{ pngBytes: p }], whenComplete }));
-        const a = decodeForHash.call(ctx, '/f/anim.jxl');
-        const b = decodeForHash.call(ctx, '/f/b.jxl');
-        expect((await a).frames[0].pngBytes).toBe('/f/anim.jxl'); // the hash gets its frame 0 at once
-        await flush();
-        expect(ctx.decodeJxl).toHaveBeenCalledOnce(); // b waits while the worker decodes anim's other frames
-        finishStream();
-        await flush();
-        expect(ctx.decodeJxl).toHaveBeenCalledTimes(2);
-        ctx.pending[0].resolve();
-        expect((await b).frames[0].pngBytes).toBe('/f/b.jxl');
-    });
-
-    it('a stream that never ends frees the queue after the bound', async () => {
-        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-        try {
-            const ctx = jxlCtx();
-            ctx.decodeJxl.mockImplementationOnce(async (p) => ({
-                frames: [{ pngBytes: p }],
-                whenComplete: new Promise(() => {}),
-            }));
-            await decodeForHash.call(ctx, '/f/anim.jxl');
-            const b = decodeForHash.call(ctx, '/f/b.jxl');
-            await vi.advanceTimersByTimeAsync(MainThreadHash.MAIN_ROUTE_TIMEOUT_MS - 1);
-            expect(ctx.decodeJxl).toHaveBeenCalledOnce();
-            await vi.advanceTimersByTimeAsync(1);
-            expect(ctx.decodeJxl).toHaveBeenCalledTimes(2);
-            ctx.pending[0].resolve();
-            await b;
-            expect(vi.getTimerCount()).toBe(0);
-        } finally {
-            vi.useRealTimers();
-        }
+        const ctx = { media: { decodeJxlForHash: vi.fn(async () => ({ frames: [] })) } };
+        await extract('_decodeJxlForHash').call(ctx, '/f/a.jxl', () => stopped);
+        const [file, { signal }] = ctx.media.decodeJxlForHash.mock.calls[0];
+        expect(file).toBe('/f/a.jxl');
+        expect(signal.aborted).toBe(false);
+        stopped = true;
+        expect(signal.aborted).toBe(true);
     });
 
     it("the pool's JXL bytes and its main lane both decode through the queue", async () => {
