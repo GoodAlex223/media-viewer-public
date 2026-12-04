@@ -1818,6 +1818,7 @@ describe('handleSortByPrediction lifecycle', () => {
             isTournamentMode: false,
             isMlEnabled: true,
             _refuseIfNeedsRegrant: () => false,
+            _sortRunningNotice: extractMethod('_sortRunningNotice'),
             _onOrderChanged: vi.fn(),
             isSortedByPrediction: false,
             mlWorker: {},

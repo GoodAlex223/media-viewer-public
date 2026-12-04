@@ -150,6 +150,7 @@ export class ModuleHost {
             }
         } catch (err) {
             record.disposed = true;
+            this._dropContributions(record);
             const reason = messageOf(err);
             this._outcomes.set(row.id, { state: 'failed', reason });
             this._log(`module:${row.id}`, `Module ${row.id} failed to start: ${reason}`);
@@ -210,6 +211,9 @@ export class ModuleHost {
         const active = this._active.splice(0).reverse();
         for (const { record, exported } of active) {
             record.disposed = true;
+            // The sorters only: the app closes after this, and emptying the header would take the sort controls
+            // off screen during the quit's save.
+            this._dropContributions(record, { emptySlot: false });
             if (typeof exported.deactivate !== 'function') {
                 continue;
             }
@@ -238,13 +242,38 @@ export class ModuleHost {
         return [...this._sorters.values()].map((s) => ({ ...s }));
     }
 
-    /** Each module's stash for a file about to leave the list, by module id; only defined stashes (plan D5). */
+    // A disposed module's marks on the app (PR #1 review #10): its sorters leave the list, and, for a module that failed
+    // to start, the header slot it claimed is emptied, so it leaves no dead button behind.
+    _dropContributions(record, { emptySlot = true } = {}) {
+        for (const [sorterId, sorter] of this._sorters) {
+            if (sorter.module === record.id) {
+                this._sorters.delete(sorterId);
+            }
+        }
+        if (emptySlot && record.claimsSortSlot) {
+            try {
+                this._groups.ui?.sortSlot()?.replaceChildren?.();
+            } catch (err) {
+                this._log(`module:${record.id}`, `its sort controls could not be removed: ${messageOf(err)}`);
+            }
+        }
+    }
+
+    /**
+     * Each module's stash for a file about to leave the list, by module id; only defined stashes (plan D5). Keyed with no
+     * prototype, since a module id may be 'constructor' (PR #1 review #6). A stash is returned synchronously: a promise
+     * is not kept, and its rejection is logged.
+     */
     collectStashes(path) {
-        const out = {};
+        const out = Object.create(null);
         for (const [record, fn] of this._handlers('fileRemoved')) {
             try {
                 const stash = fn(path);
-                if (stash !== undefined && !(record.id in out)) {
+                if (stash && typeof stash.then === 'function') {
+                    stash.then(undefined, (err) =>
+                        this._log(`module:${record.id}`, `onFileRemoved failed: ${messageOf(err)}`)
+                    );
+                } else if (stash !== undefined && !Object.hasOwn(out, record.id)) {
                     out[record.id] = stash;
                 }
             } catch (err) {
@@ -262,7 +291,8 @@ export class ModuleHost {
     /** A file came back (an undo): each module gets its own stash from `stashes`, or undefined. */
     fileRestored(path, stashes) {
         for (const [record, fn] of this._handlers('fileRestored')) {
-            this._callHandler(record, 'onFileRestored', () => fn(path, stashes?.[record.id]));
+            const stash = stashes && Object.hasOwn(stashes, record.id) ? stashes[record.id] : undefined;
+            this._callHandler(record, 'onFileRestored', () => fn(path, stash));
         }
     }
 
@@ -326,6 +356,7 @@ export class ModuleHost {
                 embeddingsToggled: new Set(),
             },
             host: null,
+            claimsSortSlot: Boolean(row.contributes?.sortSlot),
         };
         this._records.push(record);
         const declared = new Set((row.folderFiles || []).map((f) => f.name));
@@ -444,22 +475,29 @@ export class ModuleHost {
             }),
             settings: Object.freeze({
                 get: (key, fallback) => {
-                    if (legacy.has(key)) {
-                        const raw = this.storage.getItem(key);
-                        return raw === null ? fallback : raw;
-                    }
-                    const k = settingKey(key);
+                    const isLegacy = legacy.has(key);
+                    const k = isLegacy ? key : settingKey(key);
                     try {
                         const raw = this.storage.getItem(k);
-                        return raw === null ? fallback : JSON.parse(raw);
+                        if (raw === null) {
+                            return fallback;
+                        }
+                        return isLegacy ? raw : JSON.parse(raw);
                     } catch (_err) {
                         return fallback;
                     }
                 },
+                // A legacy key holds text, as core reads it: null or undefined removes it, since core reads the text
+                // "undefined" back as a value (PR #1 review #8).
                 set: (key, value) => {
-                    const k = legacy.has(key) ? key : settingKey(key);
+                    const isLegacy = legacy.has(key);
+                    const k = isLegacy ? key : settingKey(key);
                     try {
-                        this.storage.setItem(k, legacy.has(key) ? String(value) : JSON.stringify(value));
+                        if (isLegacy && (value === null || value === undefined)) {
+                            this.storage.removeItem(k);
+                        } else {
+                            this.storage.setItem(k, isLegacy ? String(value) : JSON.stringify(value));
+                        }
                     } catch (err) {
                         this._log(`module:${id}`, `setting ${key} could not be saved: ${messageOf(err)}`);
                     }
@@ -481,14 +519,15 @@ export class ModuleHost {
                     const element = this.notify(String(message), NOTIFY_LEVELS.has(level) ? level : 'info', options);
                     return Object.freeze({ close: () => element?.remove?.() });
                 },
-                // The header's sort controls go here (plan D6), for the one module whose manifest claims the slot.
+                // The header's sort controls go here (plan D6), for the one module whose manifest claims the slot. Null
+                // once the module is disposed: the slot was emptied then (PR #1 review #10).
                 sortSlot: () => {
-                    if (!row.contributes?.sortSlot) {
+                    if (!record.claimsSortSlot) {
                         throw new Error(`${id}: sortSlot is not in module.json's contributes`);
                     }
-                    return group('ui').sortSlot();
+                    return record.disposed ? null : group('ui').sortSlot();
                 },
-                icons: (root) => group('ui').icons(root),
+                icons: live((root) => group('ui').icons(root), undefined),
                 confirm: live((message) => group('ui').confirm(String(message)), false),
             }),
             folder: Object.freeze({
@@ -538,8 +577,13 @@ export class ModuleHost {
                     (paths, { kind, mark = null, isLive } = {}) => group('order').commit(paths, { kind, mark, isLive }),
                     Promise.resolve({ applied: false, reason: 'stale' })
                 ),
-                // P1b knows one module order kind, 'similarity' (core/order.js commit refuses any other).
-                restore: live(() => group('order').restore('similarity'), Promise.resolve()),
+                // P1b knows one module order kind, 'similarity' (core/order.js commit refuses any other). Refused while
+                // any run is on, before core's restore signals will-change, which aborts a computing similarity run;
+                // core's own callers refuse first too (PR #1 review #3).
+                restore: live(
+                    () => (group('sorting').isRunning() ? Promise.resolve() : group('order').restore('similarity')),
+                    Promise.resolve()
+                ),
                 mark: () => group('order').mark(),
                 current: () => group('order').current(),
                 onWillChange: on('willChange'),
@@ -562,6 +606,9 @@ export class ModuleHost {
                     if (purpose !== 'hash') {
                         throw new Error(`${id}: media.decodeJxl: purpose must be 'hash'`);
                     }
+                    if (record.disposed) {
+                        return Promise.reject(new Error(`${id}: module is not active`));
+                    }
                     return group('media').decodeJxlForHash(path, { signal });
                 },
                 toUrl: (path) => group('media').toUrl(path),
@@ -583,7 +630,7 @@ export class ModuleHost {
                         enabled: () => features.enabled(),
                         clipVector: (path) => features.clipVector(path),
                         needsExtraction: () => features.needsExtraction(),
-                        extract: ({ signal } = {}) => features.extract({ signal }),
+                        extract: live(({ signal } = {}) => features.extract({ signal }), undefined),
                         onEmbeddingsToggled: on('embeddingsToggled'),
                     });
                 },

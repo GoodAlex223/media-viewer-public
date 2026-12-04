@@ -24,6 +24,7 @@ export class FeaturesService {
         return this._enabled();
     }
 
+    // Core's own vector, not a copy: read-only to a module (core/host-api.js, PR #1 review #11).
     clipVector(path) {
         return this._clipVector(path);
     }

@@ -63,6 +63,20 @@ describe('takeUserMark / userActedSince', () => {
         const e = {};
         expect(acted(viewer({ moveHistory: [e] }), viewer({ moveHistory: [e] }))).toBe(false);
     });
+
+    // PR #1 review #5: a module keeps its mark (host.order.mark()), and undo reads the history entry, so a mark holds a
+    // stand-in for the entry, never the entry, and cannot be changed.
+    it('a mark is frozen and holds no history entry, while identity still decides', () => {
+        const e = { originalPath: '/f/x', moduleStashes: {} };
+        const v = viewer({ moveHistory: [e] });
+        const mark = Order.takeUserMark(v);
+        expect(Object.isFrozen(mark)).toBe(true);
+        expect(mark.historyTop).not.toBe(e);
+        expect(Object.values(mark)).not.toContain(e);
+        expect(Order.userActedSince(mark, Order.takeUserMark(v))).toBe(false);
+        expect(Order.userActedSince(mark, Order.takeUserMark(viewer({ moveHistory: [{ ...e }] })))).toBe(true);
+        expect(Order.takeUserMark(viewer()).historyTop).toBe(null);
+    });
 });
 
 /** A viewer with what OrderController reads and calls; every await-free check passes by default. */
@@ -202,6 +216,25 @@ describe('OrderController.commit', () => {
         expectNothingWritten(v, before);
     });
 
+    // PR #1 review #9: a missing isLive once failed only after the render-idle wait, as "isLive is not a function".
+    it.each([[undefined], ['yes']])('refuses isLive %o at the call, before the wait', async (isLive) => {
+        const v = fakeViewer();
+        await expect(new Order.OrderController(v).commit(['/f/c'], { kind: 'similarity', isLive })).rejects.toThrow(
+            'order.commit: isLive must be a function'
+        );
+        expect(v._waitForRenderIdle).not.toHaveBeenCalled();
+    });
+
+    // PR #1 review #4: a module's files.onOrderChanged listener reads host.files.current(), so the cursor is final
+    // when the order is announced.
+    it('the cursor is at 0 when the order is announced', async () => {
+        const v = fakeViewer();
+        const seen = [];
+        v._onOrderChanged = vi.fn(() => seen.push(v.currentIndex));
+        await new Order.OrderController(v).commit(['/f/c', '/f/a', '/f/b'], { kind: 'similarity', isLive: live });
+        expect(seen).toEqual([0]);
+    });
+
     // Today's order of checks: stale first; an emptied list ends quietly before 'acted' (F1); 'acted' before an
     // unsettled render.
     it('checks stale before anything else, empty before acted, and acted before an unsettled render', async () => {
@@ -334,6 +367,18 @@ describe('OrderController.restore', () => {
         expect(v._waitForRenderIdle).not.toHaveBeenCalled();
     });
 
+    it.each([
+        ['similarity', 3],
+        ['prediction', 0],
+    ])('%s: the cursor and the pair are final when the order is announced (PR #1 review #4)', async (kind, pair) => {
+        const flag = kind === 'similarity' ? 'isSortedBySimilarity' : 'isSortedByPrediction';
+        const v = fakeViewer({ mediaFiles: f('c', 'a'), originalMediaFiles: f('a', 'c'), [flag]: true });
+        const seen = [];
+        v._onOrderChanged = vi.fn(() => seen.push([v.currentIndex, v.mlComparePairIndex]));
+        await new Order.OrderController(v).restore(kind);
+        expect(seen).toEqual([[0, pair]]);
+    });
+
     it('restores nothing when another order committed during the wait', async () => {
         const v = fakeViewer({ mediaFiles: f('c', 'a'), originalMediaFiles: f('a', 'c'), isSortedBySimilarity: true });
         v._waitForRenderIdle = vi.fn(async () => {
@@ -364,6 +409,14 @@ describe('OrderController.restoreForTournament', () => {
         expect([v.isSortedBySimilarity, v.isSortedByPrediction]).toEqual([false, false]);
         expect([v.currentIndex, v.mlComparePairIndex]).toEqual([0, 0]);
         expect(v.label.textContent).toBe('Sort by Similarity');
+    });
+
+    it('the cursor and the pair are at 0 when the order is announced (PR #1 review #4)', () => {
+        const v = fakeViewer({ mediaFiles: f('c', 'a'), originalMediaFiles: f('a', 'c'), isSortedBySimilarity: true });
+        const seen = [];
+        v._onOrderChanged = vi.fn(() => seen.push([v.currentIndex, v.mlComparePairIndex]));
+        new Order.OrderController(v).restoreForTournament();
+        expect(seen).toEqual([[0, 0]]);
     });
 
     it('leaves an unsorted list as it is', () => {

@@ -6,7 +6,7 @@
 **Created**: 2026-12-04
 **Status**: Approved 2026-12-04 ("Looks right"), executing natively
 **Last Updated**: 2026-12-04
-**Branches**: PR 1 `g1-v2-p1b-host`, PR 2 `g1-v2-p1b-similarity` (each from `main` after G2's merge)
+**Branches**: PR 1 `g1-v2-p1b-host` (from `main` at `8fa0586`; pushed before G2 by the user's ruling of 2026-12-04, § 4), PR 2 `g1-v2-p1b-similarity` (from `main` after PR 1's merge)
 
 **Goal:** the similarity sort runs as the first real module, `modules/similarity/`, and the user notices nothing.
 
@@ -415,7 +415,7 @@ Design § 7. On `main` after G2's merge (or today's `main` if G2 slips; the log 
 - Test: `tests/caches.test.js` in `tests/modules/similarity/` for the read rules above
 
 - [ ] **Step 1: Write the cache-read tests**: `does not parse` → empty and the next save writes; `unreadable: not permitted` → empty, not merged, the save's failure warns once per run; values that are not `0`/`1` strings or longer than 4,096 are dropped; a read whose visit ended loads nothing. FAIL.
-- [ ] **Step 2: Delete and rewire**; `npm run lint`; `npx vitest run`. Expected: only the glue tests Task 11 rewires fail.
+- [ ] **Step 2: Delete and rewire**; `npm run lint`; `npx vitest run`. Expected: only the glue tests Task 11 rewires fail. **PR #1 review #1 (carried here):** core's "a sort is running" refusals read `this.sorting.isRunning()`, any owner, not `isRunning('similarity')`, per design § 4's table: the bulk dislike (`dislikeSkippedFiles`), its undo (`handleCancel`'s `skipBatch` branch), `switchMode`'s Tournament entry, and the Tournament prompt's Accept and Start. PR 1 fixed only the two sort starts, where another owner's run made `sorting.begin` throw. Add one glue test per site with a module-owned run.
 - [ ] **Step 3: Measure** `wc -l media-viewer.js` and the combined count; log both.
 - [ ] **Step 4: Commit** `refactor(renderer): the similarity sort leaves media-viewer.js`
 

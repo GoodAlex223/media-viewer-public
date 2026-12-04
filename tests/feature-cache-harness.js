@@ -521,8 +521,11 @@ export function fieldSortState(ctx) {
             }
         },
         isRunning(owner) {
-            const running = ctx.isComputingHashes ? 'similarity' : ctx.sortAbortController ? 'ai-sort' : null;
+            const running = this.owner;
             return running !== null && (owner === undefined || owner === running);
+        },
+        get owner() {
+            return ctx.isComputingHashes ? 'similarity' : ctx.sortAbortController ? 'ai-sort' : null;
         },
         get controller() {
             return ctx.sortAbortController ?? null;

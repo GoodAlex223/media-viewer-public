@@ -49,6 +49,7 @@ function memStorage() {
         map,
         getItem: (k) => (map.has(k) ? map.get(k) : null),
         setItem: (k, v) => map.set(k, String(v)),
+        removeItem: (k) => map.delete(k),
     };
 }
 
@@ -694,8 +695,8 @@ describe('deactivateAll', () => {
 });
 
 // v2 P1b (plan Task 5, § 3.1): the groups a module needs to run a sort. Each maps to a dep MediaViewer supplies; a
-// disposed module's calls refuse with no effect, except the ones a run's finally makes to give back what it held
-// (endRun, the progress card's clears); a disposed module's listeners are dropped.
+// disposed module's calls that act refuse with no effect, by the list in core/host-api.js (what still answers: reads,
+// logging, P1a's notify and settings.set, and what a run's finally gives back); its listeners are dropped.
 function p1bGroups() {
     const fire = { willChange: [], toggled: [] };
     const slot = { id: 'sortSlot' };
@@ -793,6 +794,9 @@ describe('P1b host groups (§ 3.1)', () => {
             committedPaths: ['C:\\f\\b.mp4'],
         });
         expect(groups.order.commit).toHaveBeenCalledWith(['C:\\f\\b.mp4'], { kind: 'similarity', mark, isLive });
+        await h.order.restore();
+        expect(groups.order.restore).not.toHaveBeenCalled(); // refused while a run is on (PR #1 review #3)
+        groups.sorting.isRunning.mockReturnValue(false);
         await h.order.restore();
         // P1b knows one module order kind, 'similarity' (core/order.js).
         expect(groups.order.restore).toHaveBeenCalledWith('similarity');
@@ -979,6 +983,132 @@ describe('P1b host groups (§ 3.1)', () => {
         expect(groups.sorting.end).toHaveBeenCalledWith(c);
         expect(groups.progress.clear).toHaveBeenCalledOnce();
         expect(groups.progress.clearIfOrphaned).toHaveBeenCalledOnce();
+    });
+
+    // PR #1 review #2: the contract says a disposed module's calls that act refuse with no effect. These P1b calls once
+    // still reached core. What still answers is pinned too: reads, logging and P1a's notify and settings.set (a module is
+    // disposed before its deactivate runs), and what a run's finally gives back.
+    it("a disposed module's P1b calls that act refuse: the decode, the extraction, the icons and the slot", async () => {
+        const a = capturing();
+        const { host, groups, api } = await p1bHost([sortRow('a')], { a });
+        const features = a.host.services.use('features');
+        await host.deactivateAll();
+
+        await expect(a.host.media.decodeJxl('C:\\f\\a.jxl', { purpose: 'hash' })).rejects.toThrow(
+            'a: module is not active'
+        );
+        expect(groups.media.decodeJxlForHash).not.toHaveBeenCalled();
+        expect(await features.extract({ signal: null })).toBeUndefined();
+        expect(groups.features.extract).not.toHaveBeenCalled();
+        a.host.ui.icons({});
+        expect(groups.ui.icons).not.toHaveBeenCalled();
+        expect(a.host.ui.sortSlot()).toBe(null);
+        expect(groups.ui.sortSlot).not.toHaveBeenCalled();
+
+        expect(features.enabled()).toBe(true);
+        a.host.sorting.logRun({ label: 'Similarity sort', start: 0, outcome: 'stopped', phases: [] });
+        expect(groups.sorting.logRun).toHaveBeenCalledOnce();
+        a.host.log.error('late');
+        expect(api.logError).toHaveBeenCalledWith(expect.objectContaining({ source: 'module:a' }));
+    });
+
+    // PR #1 review #3: Restore Order's will-change signal aborts a similarity run that is computing. Core's own callers
+    // refuse first; a module's restore is refused here, before any signal.
+    it("order.restore refuses while a run is on, before core's restore signals", async () => {
+        const a = capturing();
+        const { groups } = await p1bHost([sortRow('a')], { a });
+        groups.sorting.isRunning.mockReturnValue(true);
+        await a.host.order.restore();
+        expect(groups.order.restore).not.toHaveBeenCalled();
+    });
+
+    // PR #1 review #6: a module id may be any name the registry's id rule accepts, and 'constructor' is one.
+    it('a module named like an Object.prototype member keeps its own stash, and only its own', async () => {
+        const a = capturing();
+        const b = capturing();
+        const { host } = await p1bHost([row('constructor'), row('b')], { constructor: a, b });
+        const seen = vi.fn();
+        a.host.files.onFileRemoved(() => ({ hash: '01' }));
+        a.host.files.onFileRestored(seen);
+        const stashes = host.collectStashes('C:\\f\\a.jpg');
+        expect(Object.hasOwn(stashes, 'constructor')).toBe(true);
+        expect(stashes.constructor).toEqual({ hash: '01' });
+        host.fileRestored('C:\\f\\a.jpg', { b: { other: true } });
+        expect(seen).toHaveBeenLastCalledWith('C:\\f\\a.jpg', undefined);
+    });
+
+    it('a stash returned as a promise is not kept, and its rejection is logged (PR #1 review #6)', async () => {
+        const a = capturing();
+        const { host, api } = await p1bHost([row('a')], { a });
+        a.host.files.onFileRemoved(async () => {
+            throw new Error('async boom');
+        });
+        expect(host.collectStashes('C:\\f\\a.jpg')).toEqual({});
+        await new Promise((r) => setTimeout(r, 0));
+        expect(api.logError).toHaveBeenCalledWith(
+            expect.objectContaining({ source: 'module:a', message: expect.stringContaining('async boom') })
+        );
+    });
+
+    // PR #1 review #8: core reads K back with `savedK || '500'`, which takes the text "undefined" as a value.
+    it('a legacy setting set to undefined or null is removed, and a failed legacy read gives the fallback', async () => {
+        const storage = memStorage();
+        storage.setItem('sortKValue', '500');
+        const mod = capturing();
+        await p1bHost([sortRow('sim')], { sim: mod }, { storage });
+        mod.host.settings.set('sortKValue', undefined);
+        expect(storage.map.has('sortKValue')).toBe(false);
+        storage.setItem('sortKValue', '500');
+        mod.host.settings.set('sortKValue', null);
+        expect(storage.map.has('sortKValue')).toBe(false);
+        storage.getItem = () => {
+            throw new Error('storage unavailable');
+        };
+        expect(mod.host.settings.get('sortKValue', 'fallback')).toBe('fallback');
+    });
+
+    // PR #1 review #10: a module that fails after its setup left its sorter listed and a dead button in the header.
+    it('a module that fails after its setup loses its sorters and empties the slot it claimed', async () => {
+        const g = p1bGroups();
+        g.slot.replaceChildren = vi.fn();
+        const host = new ModuleHost({
+            api: fakeApi(listOf([sortRow('sim'), row('other')])),
+            notify: vi.fn(),
+            getFiles: () => FILES,
+            importModule: async (entryPath) =>
+                ({
+                    sim: {
+                        activate: (h) => {
+                            h.sorting.registerSorter({ id: 'vptree', label: 'VP-Tree' });
+                            h.ui.sortSlot();
+                            throw new Error('setup failed');
+                        },
+                    },
+                    other: {
+                        activate: (h) => {
+                            h.sorting.registerSorter({ id: 'other-sort', label: 'Other' });
+                            throw new Error('also failed');
+                        },
+                    },
+                })[entryPath.split('/')[1]],
+            storage: memStorage(),
+            ...g.groups,
+        });
+        await host.start();
+        expect(host.outcome('sim').state).toBe('failed');
+        expect(host.sorters()).toEqual([]);
+        expect(g.slot.replaceChildren).toHaveBeenCalledOnce(); // only for the claimant
+    });
+
+    // The app closes after deactivateAll: the sort controls stay on screen through the quit's save.
+    it('deactivateAll drops the sorters and leaves the slot as it is (PR #1 review #10)', async () => {
+        const mod = capturing();
+        const { host, slot } = await p1bHost([sortRow('sim')], { sim: mod });
+        slot.replaceChildren = vi.fn();
+        mod.host.sorting.registerSorter({ id: 'vptree', label: 'VP-Tree' });
+        await host.deactivateAll();
+        expect(host.sorters()).toEqual([]);
+        expect(slot.replaceChildren).not.toHaveBeenCalled();
     });
 
     it('a host built without the P1b groups still runs P1a modules, and says which group is missing', async () => {

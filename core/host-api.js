@@ -37,25 +37,34 @@
  * @typedef {Readonly<{ enabled: () => boolean, clipVector: (path: string) => (Float32Array | undefined),
  *     needsExtraction: () => boolean, extract: (options?: { signal?: AbortSignal }) => Promise<void>,
  *     onEmbeddingsToggled: (fn: (enabled: boolean) => void) => () => void }>} FeaturesService
- *     onEmbeddingsToggled runs synchronously, before the CLIP toggle's own async work.
+ *     onEmbeddingsToggled runs synchronously, before the CLIP toggle's own async work. clipVector returns core's own
+ *     vector, not a copy (a copy per file would cost a CLIP sort 2 KB a file): read it, never write it. ML training and
+ *     the feature-cache save read the same array (PR #1 review #11).
  */
 
 /**
- * A module's calls refuse with no effect once it is disposed (deactivated, or failed), except what a run's finally gives
- * back: sorting.endRun, progress.clear and progress.clearIfOrphaned. Its listeners are dropped. A throwing listener is
- * logged with the module's id.
+ * Once a module is disposed (deactivated, or failed), its listeners are dropped and its calls that act refuse with no
+ * effect: refuseStart answers true, beginRun throws, apply declines 'stale', and restore, refuseIfBusy (true),
+ * progress.update, render.show, confirm (false), icons, extract and sortSlot (null) do nothing; decodeJxl rejects.
+ * Still answered: reads (the file list and cursor, isRunning, settings.get, clipVector and the like); logging (log.*,
+ * sorting.logRun); P1a's ui.notify and settings.set, since a module is disposed before its deactivate is called and may
+ * still save or report there; and what a run's finally gives back: sorting.endRun, progress.clear and
+ * progress.clearIfOrphaned (PR #1 review #2). A module that fails to start also loses its sorters and the sort slot's
+ * content. A throwing listener is logged with the module's id.
  * @typedef {object} Host
  * @property {Readonly<{ id: string, version: string }>} module
  * @property {Readonly<{ error: (msg: string, detail?: string) => void, perf: (line: string) => void }>} log
  * @property {Readonly<{ get: (key: string, fallback?: any) => any, set: (key: string, value: any) => void }>} settings
  *     Kept in localStorage under module.<id>.<key>, as JSON. A key is 1–64 of A–Z a–z 0–9 _ . -
  *     A key in module.json's legacySettingsKeys is read and written raw under its own name (a string, no prefix, no
- *     JSON), so an existing user's setting carries over (v2 spec § 13).
+ *     JSON), so an existing user's setting carries over (v2 spec § 13); set(key, null or undefined) removes it. A read
+ *     that fails gives the fallback.
  * @property {Readonly<{ notify: (message: string, level?: 'info' | 'success' | 'warning' | 'error',
  *     options?: { sticky?: boolean, action?: { label: string, run: () => void } }) => { close: () => void },
- *     sortSlot: () => HTMLElement, icons: (root: HTMLElement) => void, confirm: (message: string) => boolean }>} ui
- *     sortSlot: the header's sort controls go here; only for the module whose contributes claims sortSlot. icons: the
- *     vendored Lucide icons under root.
+ *     sortSlot: () => (HTMLElement | null), icons: (root: HTMLElement) => void,
+ *     confirm: (message: string) => boolean }>} ui
+ *     sortSlot: the header's sort controls go here; only for the module whose contributes claims sortSlot; null once
+ *     the module is disposed. icons: the vendored Lucide icons under root.
  * @property {Readonly<{ current: () => ({ path: string, name: string } | null),
  *     onLoaded: (fn: (visit: Visit, files: ReadonlyArray<FileEntry>) => void) => () => void,
  *     onVisitEnd: (fn: (visit: Visit) => void) => () => void }>} folder
@@ -63,9 +72,11 @@
  *     count: () => number, onOrderChanged: (fn: (kind: string) => void) => () => void,
  *     onFileRemoved: (fn: (path: string) => any) => () => void,
  *     onFileRestored: (fn: (path: string, stash: any) => void) => () => void }>} files
- *     count takes no snapshot. onFileRemoved's return value is the module's stash for an undo, and the hook must be
- *     idempotent: a move calls it twice (before the removal, for the stash, then from the removal). onFileRestored
- *     gets the module's own stash, or undefined.
+ *     count takes no snapshot. onFileRemoved's return value is the module's stash for an undo, returned synchronously
+ *     (a promise is not kept), and the hook must be idempotent: a move calls it twice (before the removal, for the
+ *     stash, then from the removal). onFileRestored gets the module's own stash, or undefined. onOrderChanged runs once
+ *     the new order and the cursor are in place (files.current() reads the new one); a folder load's 'folder' comes
+ *     before that folder's onLoaded, while folder.current() is still null (PR #1 review #4).
  * @property {Readonly<{ folderFile: (name: string) => {
  *     read: (visit: Visit) => Promise<ReadResult>,
  *     write: (visit: Visit, value: any) => Promise<{ success: true } | { success: false, error: string }>,
@@ -78,14 +89,16 @@
  *     isRunning: () => boolean, logRun: (perf: { label: string, start: number, outcome: string, files: number,
  *     phases: Array<[string, number, string?]> }) => void }>} sorting
  *     One sort runs at a time, either sort's. refuseStart: true in Tournament mode (silently), or while another owner's
- *     run is on (with a notice). beginRun throws while any run is active; endRun clears only its own run. logRun writes
- *     the perf-log line in the text every build writes.
+ *     run is on (with a notice). beginRun throws while any run is active, and for anything but an AbortController;
+ *     endRun clears only its own run. logRun writes the perf-log line in the text every build writes.
  * @property {Readonly<{ apply: (paths: string[], options: { kind: string, mark?: UserMark, isLive: () => boolean })
  *     => Promise<ApplyResult>, restore: () => Promise<void>, mark: () => UserMark,
  *     current: () => ('folder' | 'similarity' | 'prediction'),
  *     onWillChange: (fn: (reason: 'folder' | 'restore' | 'tournament' | 'ai-sort') => void) => () => void }>} order
- *     apply waits for an in-flight render, then commits with no await between its checks and the write, or declines.
- *     onWillChange runs synchronously, before the change's first await.
+ *     apply waits for an in-flight render, then commits with no await between its checks and the write, or declines; a
+ *     missing isLive throws at the call. restore does nothing while any run is on (its will-change signal would end a
+ *     computing run). mark is frozen and holds no history entry. onWillChange runs synchronously, before the change's
+ *     first await.
  * @property {Readonly<{ isBusy: () => boolean, refuseIfBusy: (options?: { folderLoad?: boolean }) => boolean }>} actions
  *     refuseIfBusy posts today's notice and returns true while a file action (or, with folderLoad, a folder load) runs.
  * @property {Readonly<{ update: (view: { phase: string, current?: number, total?: number }) => void,

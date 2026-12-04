@@ -10,6 +10,7 @@ import { fakeHashPool } from './hash-pool-harness.js';
 import { fieldSortState, viewerOrder, stubModuleHost } from './feature-cache-harness.js';
 import * as Order from '../core/order.js';
 import { stoppedSignal } from '../core/media.js';
+import { SortState } from '../core/sorting.js';
 import { Notifier } from '../core/notifications.js';
 
 const require = createRequire(import.meta.url);
@@ -117,6 +118,7 @@ function similarityCtx(overrides = {}) {
         _endSimilarityRunState: extract('_endSimilarityRunState'),
         _hashThroughPool: extract('_hashThroughPool'),
         _reportHashCanaryFailure: vi.fn(),
+        _sortRunningNotice: extract('_sortRunningNotice'),
         // Both Restore Order handlers delegate to the shared protocol (PR #85 #21): the real one, by default.
         _restoreOriginalOrder: extract('_restoreOriginalOrder'),
         showMedia: vi.fn(async () => {}),
@@ -134,6 +136,45 @@ function similarityCtx(overrides = {}) {
         ...overrides,
     };
 }
+
+// PR #1 review #1: one sort runs at a time, whichever owner holds it. A module's run (here the E2E fixture's id) made
+// SortState.begin throw inside both sorts' starts: the AI sort's flag stayed set for the session, and the similarity
+// sort cleared the module's card and showed an error.
+describe('One sort at a time, whichever owner holds it (PR #1 review #1)', () => {
+    const moduleRun = () => {
+        const sorting = new SortState();
+        const controller = new AbortController();
+        sorting.begin('sort-probe', controller);
+        return { sorting, controller };
+    };
+
+    it("the AI sort refuses with a notice, sets no flag and leaves the module's run alone", async () => {
+        const { sorting, controller } = moduleRun();
+        const ctx = similarityCtx({ sorting, mediaFiles: media('a', 'b'), _refuseIfNeedsRegrant: vi.fn(() => false) });
+        await extract('handleSortByPrediction').call(ctx);
+        expect(ctx.showNotification.mock.calls).toEqual([['⏳ A sort is in progress', 'info']]);
+        expect(ctx.isPredictionSorting).toBe(false);
+        expect(ctx._invalidateSimilarityRun).not.toHaveBeenCalled();
+        expect([sorting.owner, sorting.controller, controller.signal.aborted]).toEqual([
+            'sort-probe',
+            controller,
+            false,
+        ]);
+    });
+
+    it("the similarity sort refuses with a notice and leaves the module's run and card alone", async () => {
+        const { sorting, controller } = moduleRun();
+        const ctx = similarityCtx({ sorting, mediaFiles: media('a', 'b'), clearProgressNotification: vi.fn() });
+        await extract('handleSortBySimilarity').call(ctx, false);
+        expect(ctx.showNotification.mock.calls).toEqual([['⏳ A sort is in progress', 'info']]);
+        expect(ctx.clearProgressNotification).not.toHaveBeenCalled();
+        expect([sorting.owner, sorting.controller, controller.signal.aborted]).toEqual([
+            'sort-probe',
+            controller,
+            false,
+        ]);
+    });
+});
 
 // On screen: [c, a, d]. b was moved since the sort; d was restored by an undo and is absent from the snapshot.
 const screenState = () => ({

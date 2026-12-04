@@ -7,8 +7,15 @@ export class SortState {
     #controller = null;
 
     // owner: 'similarity' | 'ai-sort' (a module's id, from P1b's host). Throws while any run is active: each caller
-    // checks isRunning() first, so a throw here is a missed check, never a user's press.
+    // checks isRunning() first, so a throw here is a missed check, never a user's press. A run without a real
+    // controller is refused at the call (PR #1 review #9): no end() could clear it.
     begin(owner, controller) {
+        if (typeof owner !== 'string' || owner === '') {
+            throw new TypeError('sorting.begin: owner must be a non-empty string');
+        }
+        if (!(controller instanceof AbortController)) {
+            throw new TypeError('sorting.begin: controller must be an AbortController');
+        }
         if (this.#controller) {
             throw new Error('a sort is already running');
         }

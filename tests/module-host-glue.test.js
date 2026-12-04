@@ -128,7 +128,13 @@ describe('announcements', () => {
 
 describe("a module's sort start (host.sorting.refuseStart)", () => {
     const refuse = extract('_refuseSortStart');
-    const ctx = (o = {}) => ({ isTournamentMode: false, sorting: new SortState(), showNotification: vi.fn(), ...o });
+    const ctx = (o = {}) => ({
+        isTournamentMode: false,
+        sorting: new SortState(),
+        showNotification: vi.fn(),
+        _sortRunningNotice: extract('_sortRunningNotice'),
+        ...o,
+    });
 
     it('refuses silently in Tournament mode, before any other check', () => {
         const c = ctx({ isTournamentMode: true });
@@ -142,6 +148,18 @@ describe("a module's sort start (host.sorting.refuseStart)", () => {
         c.sorting.begin('ai-sort', new AbortController());
         expect(refuse.call(c, 'similarity')).toBe(true);
         expect(c.showNotification.mock.calls).toEqual([['⏳ Prediction sort in progress', 'info']]);
+    });
+
+    // PR #1 review #12: a run held by a module other than the similarity sort was announced as "Similarity".
+    it.each([
+        ['sort-probe', 'similarity', '⏳ A sort is in progress'],
+        ['constructor', 'similarity', '⏳ A sort is in progress'],
+        ['similarity', 'sort-probe', '⏳ Similarity sort in progress'],
+    ])("names the run's owner (%s, refusing %s)", (running, owner, notice) => {
+        const c = ctx();
+        c.sorting.begin(running, new AbortController());
+        expect(refuse.call(c, owner)).toBe(true);
+        expect(c.showNotification.mock.calls).toEqual([[notice, 'info']]);
     });
 
     it('lets the owner through when nothing runs, or when the run is its own (its press is the Cancel)', () => {

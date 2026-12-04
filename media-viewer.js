@@ -802,9 +802,6 @@ class MediaViewer {
         return { list, plural: names.length > 1 };
     }
 
-    // A file action holds _fileOpInFlight (G1): refuse a reorder, mode switch, folder change or other list
-    // change now, or the screen and the cursor end up on different files when it finishes (G2 review).
-    // Refuses only — it takes no guard, so a caller stays outside the "no guarded method calls another" rule.
     // The Settings CLIP toggle. Announced first (v2 P1b), with the new value already set, so a module reverts its CLIP
     // state before the model reset's async tail and before the CLIP sort cache is deleted (Review Focus 4).
     async _onClipToggleChanged(checked) {
@@ -898,13 +895,22 @@ class MediaViewer {
             return true;
         }
         if (this.sorting.isRunning() && this.sorting.owner !== owner) {
-            const running = this.sorting.owner === 'ai-sort' ? 'Prediction' : 'Similarity';
-            this.showNotification(`⏳ ${running} sort in progress`, 'info');
+            this.showNotification(this._sortRunningNotice(), 'info');
             return true;
         }
         return false;
     }
 
+    // A press refused while a sort runs names the run's owner; another module's run is "a sort" (PR #1 review #12).
+    _sortRunningNotice() {
+        const owner = this.sorting.owner;
+        const name = owner === 'ai-sort' ? 'Prediction sort' : owner === 'similarity' ? 'Similarity sort' : 'A sort is';
+        return `⏳ ${name} in progress`;
+    }
+
+    // A file action holds _fileOpInFlight (G1): refuse a reorder, mode switch, folder change or other list
+    // change now, or the screen and the cursor end up on different files when it finishes (G2 review).
+    // Refuses only — it takes no guard, so a caller stays outside the "no guarded method calls another" rule.
     _refuseIfFileOpInFlight() {
         if (!this._fileOpInFlight) {
             return false;
@@ -7176,8 +7182,8 @@ class MediaViewer {
     // - 'tournament': Tournament entry, and again at the modal's Start or Continue (PR #85 review #7).
     //   isTournamentMode is set only at Start, after the config modal, so the apply's tournament check alone would
     //   let Show commit behind the modal (F2).
-    // Only 'folder' is reachable while a run computes (the others refuse while isComputingHashes), so for them this
-    // only bumps the gen and dismisses the offer.
+    // Only 'folder' is reachable while a run computes (the others refuse while one runs, a module's restore too: PR #1
+    // review #3), so for them this only bumps the gen and dismisses the offer.
     _invalidateSimilarityRun() {
         this._bumpSimilarityRunGen();
         this._dismissSimilarityOffer();
@@ -7218,14 +7224,14 @@ class MediaViewer {
             return;
         }
 
-        if (this.isComputingHashes) {
-            this.showNotification('⏳ Hash computation already in progress', 'info');
-            return;
-        }
-
         // A file action (G1 guard) is moving files: a reorder now would leave the screen and the cursor on
         // different files when it finishes (G2 review). Below the Cancel branch above, which stays live.
         if (this._refuseIfFileOpInFlight()) {
+            return;
+        }
+        // Another module's run: one sort runs at a time, and this run's start would throw (PR #1 review #1).
+        if (this.sorting.isRunning()) {
+            this.showNotification(this._sortRunningNotice(), 'info');
             return;
         }
 
@@ -9654,9 +9660,9 @@ class MediaViewer {
         if (this._refuseIfFileOpInFlight() || this._refuseIfFolderLoadInFlight()) {
             return;
         }
-        // Mutual exclusion with the similarity sort — both share this.sortAbortController.
-        if (this.isComputingHashes) {
-            this.showNotification('⏳ Similarity sort in progress', 'info');
+        // One sort at a time, whoever runs it: sorting.begin below throws on another owner's run (PR #1 review #1).
+        if (this.sorting.isRunning()) {
+            this.showNotification(this._sortRunningNotice(), 'info');
             return;
         }
         if (!this.isMlEnabled) {
@@ -9675,13 +9681,14 @@ class MediaViewer {
         // here — no worker, no CLIP lease, no training — rather than train on a failed scan.
         if (this._refuseIfNeedsRegrant(['like', 'dislike'], 'sort')) return;
 
+        // The run before any flag: no await since the refusal above, and a throw would leave nothing set (review #1).
+        const sortController = new AbortController();
+        this.sorting.begin('ai-sort', sortController);
         this.isPredictionSorting = true;
         // The AI order replaces a pending similarity order (G2 PR 1, A9), and a Show whose apply is in flight goes
         // stale: otherwise one could commit after this sort finished, over its order and its originalMediaFiles (F2).
         this.order.willChange('ai-sort');
         this.updateSortPredictionButton(); // the re-sort chip hides while a sort runs
-        const sortController = new AbortController();
-        this.sorting.begin('ai-sort', sortController);
         const runId = ++this.sortRunId;
         const signal = sortController.signal;
         // Live until a cancel, a newer sort or a folder load. Checked after every phase, not only the signal: a folder

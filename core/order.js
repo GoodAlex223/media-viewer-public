@@ -33,17 +33,33 @@ export function alignToLive(orderedPaths, liveFiles) {
     return out;
 }
 
-/** A snapshot of everything a user action moves, compared later by `userActedSince`. */
+// A history entry's stand-in in a mark: one frozen token per entry, so `userActedSince` still compares the top entry
+// by identity, and a mark never hands out the entry itself. A module keeps its mark (host.order.mark()), and undo
+// reads the entry (PR #1 review #5).
+const entryTokens = new WeakMap();
+function entryToken(entry) {
+    if (entry === null || typeof entry !== 'object') {
+        return entry;
+    }
+    let token = entryTokens.get(entry);
+    if (token === undefined) {
+        token = Object.freeze({});
+        entryTokens.set(entry, token);
+    }
+    return token;
+}
+
+/** A frozen snapshot of everything a user action moves, compared later by `userActedSince`. */
 export function takeUserMark(viewer) {
     const history = viewer.moveHistory;
-    return {
+    return Object.freeze({
         currentPath: viewer.mediaFiles[viewer.currentIndex]?.path ?? null,
         currentIndex: viewer.currentIndex,
         pairIndex: viewer.mlComparePairIndex,
         historyLength: history.length,
-        historyTop: history.length > 0 ? history[history.length - 1] : null,
+        historyTop: history.length > 0 ? entryToken(history[history.length - 1]) : null,
         mode: viewer.isTournamentMode ? 'tournament' : viewer.isCompareMode ? 'compare' : 'single',
-    };
+    });
 }
 
 /** True when any field of the two marks differs. */
@@ -117,6 +133,10 @@ export class OrderController {
         if (kind !== 'similarity') {
             throw new Error(`order.commit: unknown kind ${kind}`);
         }
+        // At the call, not after the wait (PR #1 review #9).
+        if (typeof isLive !== 'function') {
+            throw new TypeError('order.commit: isLive must be a function');
+        }
         const v = this.viewer;
         const renderSettled = await v._waitForRenderIdle();
 
@@ -162,8 +182,9 @@ export class OrderController {
         // computed is kept (appended).
         v.mediaFiles = alignToLive(paths, v.mediaFiles);
         v.isSortedBySimilarity = true;
-        v._onOrderChanged('other');
+        // The cursor first: a module's files.onOrderChanged listener reads it (PR #1 review #4).
         v.currentIndex = 0;
+        v._onOrderChanged('other');
         return { applied: true, committedPaths: v.mediaFiles.map((f) => f.path) };
     }
 
@@ -210,11 +231,12 @@ export class OrderController {
         } else {
             v.isSortedBySimilarity = false;
         }
-        v._onOrderChanged('other');
+        // The cursor first: a module's files.onOrderChanged listener reads it (PR #1 review #4).
         if (prediction) {
             v.mlComparePairIndex = 0;
         }
         v.currentIndex = 0;
+        v._onOrderChanged('other');
         await v.showMedia();
         if (prediction) {
             v.updateSortPredictionButton();
@@ -238,9 +260,9 @@ export class OrderController {
         }
         v.isSortedBySimilarity = false;
         v.isSortedByPrediction = false;
-        v._onOrderChanged('other');
         v.mlComparePairIndex = 0;
         v.currentIndex = 0;
+        v._onOrderChanged('other'); // after the cursor (PR #1 review #4)
         const simLabel = v.sortSimilarityBtn?.querySelector('.btn-label');
         if (simLabel) simLabel.textContent = 'Sort by Similarity';
     }

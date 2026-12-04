@@ -73,6 +73,21 @@ describe('SortState', () => {
     it('abort with nothing running does nothing', () => {
         expect(() => new SortState().abort()).not.toThrow();
     });
+
+    // PR #1 review #9: begin with no controller once left isRunning() true and no end could clear it.
+    it.each([
+        ['no controller', 'similarity', undefined],
+        ['null', 'similarity', null],
+        ['a plain object', 'similarity', { abort() {} }],
+        ['an empty owner', '', 'controller'],
+        ['an owner that is not a string', 7, 'controller'],
+    ])('begin with %s throws at the call and starts no run', (_label, owner, controller) => {
+        const s = new SortState();
+        const c = controller === 'controller' ? new AbortController() : controller;
+        expect(() => s.begin(owner, c)).toThrow(TypeError);
+        expect(s.isRunning()).toBe(false);
+        expect(s.owner).toBe(null);
+    });
 });
 
 describe('formatSortPerf', () => {
