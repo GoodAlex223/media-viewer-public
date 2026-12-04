@@ -209,7 +209,7 @@ Design § 7. On `main` after G2's merge (or today's `main` if G2 slips; the log 
 - [ ] **Step 0: Branch and record.** Create `g1-v2-p1b-host` from that `main`; commit the design and this plan, each linked from `docs/README.md` (the pre-commit index check refuses an unlinked spec): `docs(plan): v2 P1b design and plan`.
 - [ ] **Step 1: Pin the baseline build.** `git worktree add ..\mv-baseline <sha>` (copy, no junctions), `npm ci` there. Record `<sha>` in the log.
 - [ ] **Step 2: Profile copy.** Copy `%APPDATA%\media_viewer` to the research folder; every run sets `MV_USER_DATA_DIR` to a fresh copy of it.
-- [ ] **Step 3: Write the harness** in the research folder (not the repo): it launches a checkout's Electron through `tests/e2e/helpers/electron-app.js`, grants and loads a folder, accepts the >1,000-file `confirm`, and reports, per run: launch → first media element loaded (ms); 20 Next steps (median ms from keypress to the new media's `load`); a forced re-sort (Shift+click on `#sortSimilarityBtn`) read from the run's `Similarity sort:` perf line; after a relaunch, a plain press on a folder with a saved order (the cache-hit apply) from the same line. It acts through the UI only (clicks and keys), so the same harness drives both builds.
+- [ ] **Step 3: Write the harness** in the research folder (not the repo): it launches a checkout's Electron through one shared launcher, a frozen copy of the baseline's `tests/e2e/helpers/` launch code with the checkout as a parameter (G2 changes the repo's copy, which would launch the two builds differently; each run records `visibilityState` and `hasFocus()`, and Task 13 compares only runs where both builds match), grants and loads a folder, accepts the >1,000-file `confirm`, and reports, per run: launch → first media element loaded (ms); 20 Next steps (median ms from keypress to the new media's `load`); a forced re-sort (Shift+click on `#sortSimilarityBtn`) read from the run's `Similarity sort:` perf line; after a relaunch, a plain press on a folder with a saved order (the cache-hit apply) from the same line. It acts through the UI only (clicks and keys), so the same harness drives both builds.
 - [ ] **Step 4: Check what a load writes.** List the 6,745-file folder's dot-files before and after one launch with no sort. Expected: no new file. If `.feature_cache.json` appears, stop and tell the user.
 - [ ] **Step 5: Noise floor.** Three baseline-vs-baseline pairs on the 6,745-file folder. Record each measure's spread; the bar is the larger of 10% and that spread (design § 7).
 - [ ] **Step 6: The orders.** On the 6,745-file folder, one sort each for vptree and mst; copy `.sort_cache.json` out after each. On a copy of a 128-file folder in the scratchpad: simple (below its K cap), and clip with CLIP on. Keep the four `sortedPaths` lists in the research folder.
@@ -468,6 +468,34 @@ Brainstorm, design and builder check in one session (design approved "Looks righ
 ### 2026-12-04 — PHASE: Execution starts (Task 0)
 
 The user approved the plan ("Looks right") and chose native execution. G2 has not merged; WEEKLY allows G1's first phase locally with no push before it. Task 0 therefore runs on today's `main` (`8fa0586`). G2 changes only the push checks and the E2E window options, not the app, so the baseline build is the one PR 1 starts from. `g1-v2-p1b-host` merges `main` after G2, before its first push.
+
+### 2026-12-04 — Task 0: the baseline (build `8fa0586`, pinned worktree)
+
+Harness, raw results and the folders' names live in `%APPDATA%\media_viewer\research\2026-12-04-p1b-timing\`, outside git. Every run used a fresh copy of the user's profile (`MV_USER_DATA_DIR`), which carries the user's own sort settings: vptree, K = 45,710.
+
+- **Launch.** Both builds start through one frozen copy of the baseline's E2E launch code, with the checkout as a parameter. G2 changes the repo's copy, and a side agent noted that the two builds would otherwise be launched, and possibly throttled, differently. Every run records `visibilityState` and `hasFocus()`; all baseline runs read `visible` and focused.
+- **Writes.** Loading the 6,745-file folder wrote no file. A sort writes only `.hash_cache.json` and `.sort_cache.json`. Feature extraction starts only from a CLIP sort or the AI sort.
+- **Noise floor** (Step 5): three baseline-vs-baseline pairs on the 6,745-file folder.
+
+  | Measure | Median | Largest in-pair spread | Bar |
+  |---|---|---|---|
+  | Launch to renderer ready | 1,125 ms | 11.1% | 11.1% |
+  | Folder load to first media loaded | 1,788 ms | 19.9% | 19.9% |
+  | Next, keypress to media loaded (median of 20) | 177 ms | 2.4% | 10% |
+  | Forced re-sort, total | 69,888 ms | 4.3% | 10% |
+  | Cache-hit apply, total | 122 ms | 26.2% | 26.2% |
+
+  The forced re-sort is almost all the sort phase (about 70 s at K = 45,710). The cold vptree sort of the same folder took 207 s (hash 124 s, sort 83 s); it overlapped a unit run, so it is not a comparison number.
+- **Orders** (Step 6): vptree and mst on the 6,745-file folder (6,743 media files), simple and CLIP on a 128-file copy. vptree is deterministic: a second baseline run gave the same 6,743 paths in the same order.
+- **Cold scale run, stepping** (Step 7): one cold vptree sort of the 31,913-file folder (31,910 media files), Next every 3 s from the press to the perf line. Total 1,150 s: hash 238 s, save 3 s, sort 909 s, outcome `offered` (the stepping counts as acting). The hash cache came to 10.8 MB, the sort cache 2.6 MB.
+
+  | Steps | Count | Median | 95th pct | Longest |
+  |---|---|---|---|---|
+  | All | 382 | 171 ms | 217 ms | 273 ms |
+  | During hashing | 80 | 159 ms | 228 ms | 273 ms |
+  | During the sort | 302 | 173 ms | 210 ms | 237 ms |
+
+  Main's write of a hash-cache save (its tmp's first event to the rename, from a folder watcher) took 5 ms median, 42 ms at most. Four steps overlapped one: 159, 236, 171 and 188 ms. The two cache files the run created were deleted afterwards, after a check that both postdated its start.
 
 ## 5. Key Discoveries
 
