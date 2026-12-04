@@ -7,7 +7,7 @@ import * as HashPool from '../hash-pool.js';
 import * as HashParity from '../hash-parity.js';
 import * as MainThreadHash from '../main-thread-hash.js';
 import { fakeHashPool } from './hash-pool-harness.js';
-import { fieldSortState, viewerOrder } from './feature-cache-harness.js';
+import { fieldSortState, viewerOrder, stubModuleHost } from './feature-cache-harness.js';
 import * as Order from '../core/order.js';
 import { stoppedSignal } from '../core/media.js';
 import { Notifier } from '../core/notifications.js';
@@ -2281,6 +2281,7 @@ describe('how a run ends (my call 3)', () => {
     // #4: removeFileFromList drops the moved file's hash, and the undo did not put it back.
     it("a rate and its undo during the run keep the file's hash for the sort (#4)", async () => {
         const ctx = runCtx({
+            moduleHost: stubModuleHost(),
             predictionScores: new Map(),
             featureCache: new Map(),
             jxlFrameCache: new Map(),

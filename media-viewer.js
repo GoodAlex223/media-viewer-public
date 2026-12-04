@@ -17,6 +17,7 @@ import { SortState, formatSortPerf } from './core/sorting.js';
 import { ProgressCard } from './core/progress.js';
 import * as Order from './core/order.js';
 import { MediaService, stoppedSignal } from './core/media.js';
+import { FeaturesService } from './core/features-service.js';
 import { ModuleHost } from './core/module-host.js';
 import { ModulesPanel } from './core/modules-panel.js';
 
@@ -178,6 +179,13 @@ class MediaViewer {
             releaseVideo: (v) => this._releaseVideo(v),
             toMediaUrl: MediaUrl.toMediaUrl,
             timeoutMs: MainThreadHash.MAIN_ROUTE_TIMEOUT_MS,
+        });
+        // Core's `features` service for modules (core/features-service.js) until the features module (P4a).
+        this.features = new FeaturesService({
+            enabled: () => this.enableClipFeatures,
+            clipVector: (p) => this.clipCache.get(p),
+            needsExtraction: () => this.clipVectorsNeedExtraction(),
+            extract: (options) => this.kickoffBackgroundExtractionIfEnabled(options),
         });
         // Bumped per similarity run and by _invalidateSimilarityRun (every folder load, both Restore Order paths,
         // Tournament entry, the AI sort's start): a run, or a Show, that sees it move is stale. Each bump also aborts
@@ -430,6 +438,7 @@ class MediaViewer {
             api: window.electronAPI,
             notify: (...args) => this.showNotification(...args),
             getFiles: () => this.mediaFiles,
+            ...this._moduleHostGroups(),
         });
         this.modules = this.moduleHost.testApis; // each active module's testApi (E2E)
         // F1's Modules section (core/modules-panel.js): rows once the host is ready; Restart runs the close flow.
@@ -795,6 +804,106 @@ class MediaViewer {
     // A file action holds _fileOpInFlight (G1): refuse a reorder, mode switch, folder change or other list
     // change now, or the screen and the cursor end up on different files when it finishes (G2 review).
     // Refuses only — it takes no guard, so a caller stays outside the "no guarded method calls another" rule.
+    // The Settings CLIP toggle. Announced first (v2 P1b), with the new value already set, so a module reverts its CLIP
+    // state before the model reset's async tail and before the CLIP sort cache is deleted (Review Focus 4).
+    async _onClipToggleChanged(checked) {
+        this.enableClipFeatures = checked;
+        localStorage.setItem('enableClipFeatures', String(checked));
+        this.features.emitEmbeddingsToggled(checked);
+        this.resetMlModel();
+
+        if (!checked) {
+            // Cancel any pending 30s CLIP unload — Group E pattern (4918aa7)
+            // requires every code path that changes CLIP state to clear the timer.
+            if (this.clipUnloadTimer !== null) {
+                clearTimeout(this.clipUnloadTimer);
+                this.clipUnloadTimer = null;
+            }
+            // Revert sortAlgorithm + dropdown synchronously first so the UI reflects
+            // the new state instantly (no transient where dropdown shows CLIP but
+            // CLIP is disabled). Then await the cache deletion IPC.
+            if (this.sortAlgorithm === 'clip') {
+                this.sortAlgorithm = 'vptree';
+                localStorage.setItem('sortAlgorithm', 'vptree');
+                if (this.sortAlgorithmSelect) {
+                    this.sortAlgorithmSelect.value = 'vptree';
+                }
+            }
+            // Persisted 'clip' sort cache may now reference files without vectors
+            // or vectors from a model version that won't load again — drop it.
+            try {
+                await this.deleteSortCache('clip');
+            } catch (_e) {
+                // Best-effort cleanup — deleteSortCache already shows a notification
+                // on failure. Explicit catch makes the contract obvious.
+            }
+        }
+        // Toggle-on is intentionally lazy (Group P3): enabling CLIP only advertises the
+        // capability; vectors are produced on first use of an AI feature, not on toggle.
+    }
+
+    // The P1b host groups (core/module-host.js, plan Task 5, § 3.1): plain functions onto core.
+    _moduleHostGroups() {
+        return {
+            sorting: {
+                refuseStart: (owner) => this._refuseSortStart(owner),
+                begin: (owner, controller) => this.sorting.begin(owner, controller),
+                end: (controller) => this.sorting.end(controller),
+                isRunning: () => this.sorting.isRunning(),
+                logRun: (perf) => this._logSortPerf(perf),
+            },
+            order: {
+                commit: (paths, options) => this.order.commit(paths, options),
+                restore: (kind) => this.order.restore(kind),
+                mark: () => Order.takeUserMark(this),
+                current: () => this.order.current(),
+                onWillChange: (fn) => this.order.onWillChange(fn),
+            },
+            files: {
+                current: () => {
+                    const f = this.mediaFiles[this.currentIndex];
+                    return f ? { path: f.path, index: this.currentIndex } : null;
+                },
+            },
+            progress: {
+                update: (view) => this.updateSortProgress(view),
+                clear: () => this.clearProgressNotification(),
+                clearIfOrphaned: () => this.progressCard.clearIfOrphaned(),
+            },
+            media: this.media,
+            features: this.features,
+            render: { show: () => this.showMedia() },
+            ui: {
+                sortSlot: () => document.getElementById('sortSlot'),
+                icons: (root) => lucide.createIcons({ root }),
+                confirm: (message) => window.confirm(message),
+            },
+            path: {
+                join: (...parts) => window.electronAPI.path.join(...parts),
+                basename: (p) => window.electronAPI.path.basename(p),
+            },
+            actions: {
+                isBusy: () => this._fileOpInFlight || this._folderLoadInFlight,
+                refuseIfBusy: ({ folderLoad }) =>
+                    this._refuseIfFileOpInFlight() || (folderLoad && this._refuseIfFolderLoadInFlight()),
+            },
+        };
+    }
+
+    // A module's sort start, in the order the similarity sort refuses today: silently in Tournament mode, then with a
+    // notice while another owner's run is on. The owner's own run passes: its press is that run's Cancel.
+    _refuseSortStart(owner) {
+        if (this.isTournamentMode) {
+            return true;
+        }
+        if (this.sorting.isRunning() && this.sorting.owner !== owner) {
+            const running = this.sorting.owner === 'ai-sort' ? 'Prediction' : 'Similarity';
+            this.showNotification(`⏳ ${running} sort in progress`, 'info');
+            return true;
+        }
+        return false;
+    }
+
     _refuseIfFileOpInFlight() {
         if (!this._fileOpInFlight) {
             return false;
@@ -1456,6 +1565,7 @@ class MediaViewer {
         // A removed/moved file can never re-pair — drop any rated-pair key that references it.
         for (const key of this._bulkPairKeysReferencing(removedName)) this.bulkRatedPairs.delete(key);
         this.likeOrSkip.forget(filePath); // a rated or moved file is no longer a skip (G2)
+        this.moduleHost.fileRemoved(filePath); // each module drops its own state for it (v2 P1b D5)
 
         if (this.currentIndex >= this.mediaFiles.length) {
             this.currentIndex = Math.max(0, this.mediaFiles.length - 1);
@@ -1505,6 +1615,7 @@ class MediaViewer {
         this._pendingStaleMark = null;
         this.updateDislikeSkippedButton();
         this._updateResortChip();
+        this.moduleHost.orderChanged(kind); // a module's label may follow the order on screen (v2 P1b D4)
     }
 
     getMediaIndex(path) {
@@ -1575,11 +1686,13 @@ class MediaViewer {
         const perceptualHash = this.perceptualHashes.get(file.path);
         const score = this.predictionScores.get(file.path);
         const bulkBucket = this.bulkRated.get(file.name);
+        const moduleStashes = this.moduleHost.collectStashes(file.path); // each module's own state for it (v2 P1b D5)
         return {
             ...(prunedPairKeys.length > 0 ? { prunedPairKeys } : {}),
             ...(perceptualHash !== undefined ? { perceptualHash } : {}), // PR #85 review #4
             ...(score !== undefined ? { score } : {}),
             ...(bulkBucket ? { bulkBucket } : {}),
+            ...(Object.keys(moduleStashes).length > 0 ? { moduleStashes } : {}),
         };
     }
 
@@ -1604,6 +1717,8 @@ class MediaViewer {
             this.bulkRated.set(entry.fileName, entry.bulkBucket);
             if (!deferBulkSave) this.saveBulkRatedFile();
         }
+        // Each module's stash, the same way (v2 P1b D5).
+        this.moduleHost.fileRestored(entry.originalPath, entry.moduleStashes);
         if (!entry.mlFeatures) return;
         const features = entry.mlFeatures;
         const path = entry.originalPath;
@@ -2445,40 +2560,7 @@ class MediaViewer {
         const clipToggle = document.getElementById('clipFeaturesToggle');
         if (clipToggle) {
             clipToggle.checked = this.enableClipFeatures;
-            clipToggle.addEventListener('change', async () => {
-                this.enableClipFeatures = clipToggle.checked;
-                localStorage.setItem('enableClipFeatures', String(clipToggle.checked));
-                this.resetMlModel();
-
-                if (!clipToggle.checked) {
-                    // Cancel any pending 30s CLIP unload — Group E pattern (4918aa7)
-                    // requires every code path that changes CLIP state to clear the timer.
-                    if (this.clipUnloadTimer !== null) {
-                        clearTimeout(this.clipUnloadTimer);
-                        this.clipUnloadTimer = null;
-                    }
-                    // Revert sortAlgorithm + dropdown synchronously first so the UI reflects
-                    // the new state instantly (no transient where dropdown shows CLIP but
-                    // CLIP is disabled). Then await the cache deletion IPC.
-                    if (this.sortAlgorithm === 'clip') {
-                        this.sortAlgorithm = 'vptree';
-                        localStorage.setItem('sortAlgorithm', 'vptree');
-                        if (this.sortAlgorithmSelect) {
-                            this.sortAlgorithmSelect.value = 'vptree';
-                        }
-                    }
-                    // Persisted 'clip' sort cache may now reference files without vectors
-                    // or vectors from a model version that won't load again — drop it.
-                    try {
-                        await this.deleteSortCache('clip');
-                    } catch (_e) {
-                        // Best-effort cleanup — deleteSortCache already shows a notification
-                        // on failure. Explicit catch makes the contract obvious.
-                    }
-                }
-                // Toggle-on is intentionally lazy (Group P3): enabling CLIP only advertises the
-                // capability; vectors are produced on first use of an AI feature, not on toggle.
-            });
+            clipToggle.addEventListener('change', () => this._onClipToggleChanged(clipToggle.checked));
         }
 
         // Escape hatch for the fingerprint-keyed model cache (Task 9). If a training-set

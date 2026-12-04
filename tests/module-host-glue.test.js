@@ -1,0 +1,154 @@
+// v2 P1b (plan Task 5): the renderer's side of the host groups, tested by extracting MediaViewer's methods. The file
+// hooks (plan D5): a move collects each module's stash before the removal and an undo hands it back before the features
+// guard; every reorder and the CLIP toggle are announced; a module's sort start is refused in today's order.
+import { describe, it, expect, vi } from 'vitest';
+import { extract } from './feature-cache-harness.js';
+import { SortState } from '../core/sorting.js';
+import * as LikeOrSkip from '../like-or-skip.js';
+
+globalThis.LikeOrSkip = LikeOrSkip;
+
+const file = { name: 'a.jpg', path: '/f/a.jpg' };
+
+describe('the file hooks (plan D5)', () => {
+    const undoCtx = (collectStashes) => ({
+        _bulkPairKeysReferencing: () => [],
+        perceptualHashes: new Map(),
+        predictionScores: new Map(),
+        bulkRated: new Map(),
+        moduleHost: { collectStashes },
+    });
+
+    it('_captureUndoFields adds moduleStashes only when a module stashed something', () => {
+        const capture = extract('_captureUndoFields');
+        expect(
+            capture.call(
+                undoCtx(() => ({})),
+                file
+            )
+        ).toEqual({});
+        const collect = vi.fn(() => ({ sim: { hash: '01' } }));
+        expect(capture.call(undoCtx(collect), file)).toEqual({ moduleStashes: { sim: { hash: '01' } } });
+        expect(collect).toHaveBeenCalledWith('/f/a.jpg');
+    });
+
+    it('removeFileFromList tells the modules the file left', () => {
+        const fileRemoved = vi.fn();
+        const ctx = {
+            mediaFiles: [{ ...file }],
+            currentIndex: 0,
+            predictionScores: new Map(),
+            featureCache: new Map(),
+            clipCache: new Map(),
+            jxlFrameCache: new Map(),
+            featureMetadata: new Map(),
+            perceptualHashes: new Map(),
+            bulkRated: new Map(),
+            _heldBulkRated: new Map(),
+            bulkRatedPairs: new Set(),
+            _bulkPairKeysReferencing: () => [],
+            likeOrSkip: { forget: vi.fn() },
+            saveBulkRatedFile: vi.fn(),
+            moduleHost: { fileRemoved },
+        };
+        expect(extract('removeFileFromList').call(ctx, '/f/a.jpg')).toBe(0);
+        expect(fileRemoved.mock.calls).toEqual([['/f/a.jpg']]);
+    });
+
+    it('restoreFeatureCachesFromHistory hands back the stashes before its features guard', () => {
+        const fileRestored = vi.fn();
+        const ctx = {
+            bulkRatedPairs: new Set(),
+            perceptualHashes: new Map(),
+            predictionScores: new Map(),
+            bulkRated: new Map(),
+            saveBulkRatedFile: vi.fn(),
+            moduleHost: { fileRestored },
+        };
+        const moduleStashes = { sim: { hash: '01' } };
+        // No mlFeatures: the features guard returns early, after the hand-back.
+        extract('restoreFeatureCachesFromHistory').call(ctx, {
+            originalPath: '/f/a.jpg',
+            fileName: 'a.jpg',
+            moduleStashes,
+        });
+        expect(fileRestored.mock.calls).toEqual([['/f/a.jpg', moduleStashes]]);
+    });
+});
+
+describe('announcements', () => {
+    it('_onOrderChanged tells the modules, after the generation moved', () => {
+        let genAtCall = null;
+        const ctx = {
+            _orderGeneration: 4,
+            likeOrSkip: { skippedIn: () => [], deactivate: vi.fn() },
+            moveHistory: [],
+            updateDislikeSkippedButton: vi.fn(),
+            _updateResortChip: vi.fn(),
+            showNotification: vi.fn(),
+            moduleHost: {
+                orderChanged: vi.fn(function () {
+                    genAtCall = ctx._orderGeneration;
+                }),
+            },
+        };
+        extract('_onOrderChanged').call(ctx, 'other');
+        expect(ctx.moduleHost.orderChanged.mock.calls).toEqual([['other']]);
+        expect(genAtCall).toBe(5);
+    });
+
+    // Review Focus 4: the announcement comes first, with the new value already set, before the model reset's async tail
+    // and before the CLIP sort cache is deleted.
+    it('the CLIP toggle announces itself before its async work and before the CLIP sort cache goes', async () => {
+        const seq = [];
+        const ctx = {
+            enableClipFeatures: true,
+            clipUnloadTimer: null,
+            sortAlgorithm: 'clip',
+            sortAlgorithmSelect: { value: 'clip' },
+            features: {
+                emitEmbeddingsToggled: vi.fn((on) => seq.push(`emit:${on}:${ctx.enableClipFeatures}`)),
+            },
+            resetMlModel: vi.fn(() => seq.push('reset')),
+            deleteSortCache: vi.fn(async (alg) => seq.push(`delete:${alg}`)),
+        };
+        const savedStorage = globalThis.localStorage;
+        const store = new Map();
+        globalThis.localStorage = { setItem: (k, v) => store.set(k, v), getItem: (k) => store.get(k) ?? null };
+        try {
+            await extract('_onClipToggleChanged').call(ctx, false);
+        } finally {
+            globalThis.localStorage = savedStorage;
+        }
+        expect(seq).toEqual(['emit:false:false', 'reset', 'delete:clip']);
+        expect(store.get('enableClipFeatures')).toBe('false');
+        expect([ctx.sortAlgorithm, ctx.sortAlgorithmSelect.value]).toEqual(['vptree', 'vptree']);
+    });
+});
+
+describe("a module's sort start (host.sorting.refuseStart)", () => {
+    const refuse = extract('_refuseSortStart');
+    const ctx = (o = {}) => ({ isTournamentMode: false, sorting: new SortState(), showNotification: vi.fn(), ...o });
+
+    it('refuses silently in Tournament mode, before any other check', () => {
+        const c = ctx({ isTournamentMode: true });
+        c.sorting.begin('ai-sort', new AbortController());
+        expect(refuse.call(c, 'similarity')).toBe(true);
+        expect(c.showNotification).not.toHaveBeenCalled();
+    });
+
+    it("refuses while another owner's run is on, with today's notice", () => {
+        const c = ctx();
+        c.sorting.begin('ai-sort', new AbortController());
+        expect(refuse.call(c, 'similarity')).toBe(true);
+        expect(c.showNotification.mock.calls).toEqual([['⏳ Prediction sort in progress', 'info']]);
+    });
+
+    it('lets the owner through when nothing runs, or when the run is its own (its press is the Cancel)', () => {
+        const c = ctx();
+        expect(refuse.call(c, 'similarity')).toBe(false);
+        c.sorting.begin('similarity', new AbortController());
+        expect(refuse.call(c, 'similarity')).toBe(false);
+        expect(c.showNotification).not.toHaveBeenCalled();
+    });
+});

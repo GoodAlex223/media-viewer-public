@@ -79,6 +79,7 @@ describe('_onOrderChanged — the one place a reorder is announced (spec § 4)',
 
     function hookCtx(overrides = {}) {
         return {
+            moduleHost: stubModuleHost(),
             _orderGeneration: 0,
             likeOrSkip: new LikeOrSkip.SkipTracker(),
             mediaFiles: media('a', 'b', 'c'),
@@ -189,6 +190,7 @@ describe('removeFileFromList forgets the skip and can defer the bulk-rated save'
 
     function listCtx(overrides = {}) {
         return {
+            moduleHost: stubModuleHost(),
             mediaFiles: media('a', 'b'),
             currentIndex: 0,
             predictionScores: new Map(),
@@ -468,6 +470,7 @@ describe('dislikeSkippedFiles — one guarded batch (spec § 6)', () => {
             bulkRated: new Map(),
             bulkRatedPairs: new Set(),
             _bulkPairKeysReferencing: () => [],
+            moduleHost: stubModuleHost(),
             _captureUndoFields: extract('_captureUndoFields'),
             _tournamentPromptOpen: () => false,
             getCombinedFeatures: () => null,
@@ -803,6 +806,7 @@ describe('_undoSkipBatch — the whole batch back (spec § 7)', () => {
             featureMetadata: new Map(),
             bulkRated: new Map(),
             bulkRatedPairs: new Set(),
+            moduleHost: stubModuleHost(),
             restoreFeatureCachesFromHistory: extract('restoreFeatureCachesFromHistory'),
             featureCacheStore: { markChanged: vi.fn() }, // the restore counts as the visit's change
             _followRestoredFile: extract('_followRestoredFile'),
@@ -1011,6 +1015,7 @@ describe('the out-of-date mark (spec § 8)', () => {
 
     function markCtx(overrides = {}) {
         return {
+            moduleHost: stubModuleHost(),
             _orderGeneration: 0,
             likeOrSkip: new LikeOrSkip.SkipTracker(),
             mediaFiles: media('a'),
@@ -1898,6 +1903,7 @@ describe('a batch and its undo round-trip the per-file caches (G2 final review F
             bulkRated: new Map(),
             bulkRatedPairs: new Set([KEY]),
             _bulkPairKeysReferencing: (name) => (name === 'a' ? [KEY] : []),
+            moduleHost: stubModuleHost(),
             _captureUndoFields: extract('_captureUndoFields'),
             _tournamentPromptOpen: () => false,
             getCombinedFeatures: (p) => (p === '/f/a' ? vector : null),
@@ -2011,6 +2017,7 @@ describe('the batch releases an on-screen video BEFORE the first rename (G2 fina
             bulkRated: new Map(),
             bulkRatedPairs: new Set(),
             _bulkPairKeysReferencing: () => [],
+            moduleHost: stubModuleHost(),
             _captureUndoFields: extract('_captureUndoFields'),
             _tournamentPromptOpen: () => false,
             getCombinedFeatures: () => null,

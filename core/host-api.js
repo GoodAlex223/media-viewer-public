@@ -1,4 +1,4 @@
-// The host API a module's code is given (v2 spec § 7, host API version 1; the P1a part). Types only: a module may
+// The host API a module's code is given (v2 spec § 7, host API version 1; the P1a part and the P1b groups). Types only: a module may
 // import this file for its JSDoc, and it is the one file outside its own folder a module may import
 // (mv/module-imports). The host itself is built in core/module-host.js.
 
@@ -20,17 +20,52 @@
  */
 
 /**
+ * The user's mark at a moment: what a user action moves (cursor, file on screen, history, mode). core/order.js.
+ * @typedef {Readonly<object>} UserMark
+ */
+
+/**
+ * Why an order did not reach the screen. stale: the caller's isLive turned false; tournament: Tournament mode; busy: a
+ * file action, a folder load or an unsettled render (offer "Show" instead); empty: no files; acted: the user acted
+ * since the mark.
+ * @typedef {{ applied: true, committedPaths: string[] } | { applied: false, reason: 'stale' | 'tournament' | 'busy'
+ *     | 'empty' | 'acted' }} ApplyResult
+ */
+
+/**
+ * Core's features while they are still core's (P4a moves them to the features module): host.services.use('features').
+ * @typedef {Readonly<{ enabled: () => boolean, clipVector: (path: string) => (Float32Array | undefined),
+ *     needsExtraction: () => boolean, extract: (options?: { signal?: AbortSignal }) => Promise<void>,
+ *     onEmbeddingsToggled: (fn: (enabled: boolean) => void) => () => void }>} FeaturesService
+ *     onEmbeddingsToggled runs synchronously, before the CLIP toggle's own async work.
+ */
+
+/**
+ * A module's calls refuse with no effect once it is disposed (deactivated, or failed), except what a run's finally gives
+ * back: sorting.endRun, progress.clear and progress.clearIfOrphaned. Its listeners are dropped. A throwing listener is
+ * logged with the module's id.
  * @typedef {object} Host
  * @property {Readonly<{ id: string, version: string }>} module
  * @property {Readonly<{ error: (msg: string, detail?: string) => void, perf: (line: string) => void }>} log
  * @property {Readonly<{ get: (key: string, fallback?: any) => any, set: (key: string, value: any) => void }>} settings
  *     Kept in localStorage under module.<id>.<key>, as JSON. A key is 1–64 of A–Z a–z 0–9 _ . -
+ *     A key in module.json's legacySettingsKeys is read and written raw under its own name (a string, no prefix, no
+ *     JSON), so an existing user's setting carries over (v2 spec § 13).
  * @property {Readonly<{ notify: (message: string, level?: 'info' | 'success' | 'warning' | 'error',
- *     options?: { sticky?: boolean, action?: { label: string, run: () => void } }) => { close: () => void } }>} ui
+ *     options?: { sticky?: boolean, action?: { label: string, run: () => void } }) => { close: () => void },
+ *     sortSlot: () => HTMLElement, icons: (root: HTMLElement) => void, confirm: (message: string) => boolean }>} ui
+ *     sortSlot: the header's sort controls go here; only for the module whose contributes claims sortSlot. icons: the
+ *     vendored Lucide icons under root.
  * @property {Readonly<{ current: () => ({ path: string, name: string } | null),
  *     onLoaded: (fn: (visit: Visit, files: ReadonlyArray<FileEntry>) => void) => () => void,
  *     onVisitEnd: (fn: (visit: Visit) => void) => () => void }>} folder
- * @property {Readonly<{ list: () => ReadonlyArray<FileEntry> }>} files
+ * @property {Readonly<{ list: () => ReadonlyArray<FileEntry>, current: () => ({ path: string, index: number } | null),
+ *     count: () => number, onOrderChanged: (fn: (kind: string) => void) => () => void,
+ *     onFileRemoved: (fn: (path: string) => any) => () => void,
+ *     onFileRestored: (fn: (path: string, stash: any) => void) => () => void }>} files
+ *     count takes no snapshot. onFileRemoved's return value is the module's stash for an undo, and the hook must be
+ *     idempotent: a move calls it twice (before the removal, for the stash, then from the removal). onFileRestored
+ *     gets the module's own stash, or undefined.
  * @property {Readonly<{ folderFile: (name: string) => {
  *     read: (visit: Visit) => Promise<ReadResult>,
  *     write: (visit: Visit, value: any) => Promise<{ success: true } | { success: false, error: string }>,
@@ -38,6 +73,32 @@
  *     Only names the module declared in module.json's folderFiles. A write takes plain JSON only (plain objects,
  *     arrays, strings, finite numbers, booleans, null); a Map, a Set, a typed array, a Date, NaN or an undefined
  *     property is refused, since JSON would not give it back. One module's calls on one name run in the order made.
+ * @property {Readonly<{ registerSorter: (sorter: { id: string, label: string }) => void, refuseStart: () => boolean,
+ *     beginRun: (controller: AbortController) => void, endRun: (controller: AbortController) => void,
+ *     isRunning: () => boolean, logRun: (perf: { label: string, start: number, outcome: string, files: number,
+ *     phases: Array<[string, number, string?]> }) => void }>} sorting
+ *     One sort runs at a time, either sort's. refuseStart: true in Tournament mode (silently), or while another owner's
+ *     run is on (with a notice). beginRun throws while any run is active; endRun clears only its own run. logRun writes
+ *     the perf-log line in the text every build writes.
+ * @property {Readonly<{ apply: (paths: string[], options: { kind: string, mark?: UserMark, isLive: () => boolean })
+ *     => Promise<ApplyResult>, restore: () => Promise<void>, mark: () => UserMark,
+ *     current: () => ('folder' | 'similarity' | 'prediction'),
+ *     onWillChange: (fn: (reason: 'folder' | 'restore' | 'tournament' | 'ai-sort') => void) => () => void }>} order
+ *     apply waits for an in-flight render, then commits with no await between its checks and the write, or declines.
+ *     onWillChange runs synchronously, before the change's first await.
+ * @property {Readonly<{ isBusy: () => boolean, refuseIfBusy: (options?: { folderLoad?: boolean }) => boolean }>} actions
+ *     refuseIfBusy posts today's notice and returns true while a file action (or, with folderLoad, a folder load) runs.
+ * @property {Readonly<{ update: (view: { phase: string, current?: number, total?: number }) => void,
+ *     clear: () => void, clearIfOrphaned: () => void }>} progress
+ *     The sort card; its Cancel aborts the active run's controller.
+ * @property {Readonly<{ show: () => Promise<void> }>} render
+ * @property {Readonly<{ decodeJxl: (path: string, options: { purpose: 'hash', signal?: AbortSignal }) => Promise<object>,
+ *     toUrl: (path: string) => string, isJxl: (path: string) => boolean,
+ *     releaseVideo: (video: HTMLVideoElement) => void }>} media
+ *     decodeJxl queues behind every other hash decode, one at a time app-wide, each turn bounded.
+ * @property {Readonly<{ join: (...parts: string[]) => string, basename: (p: string) => string }>} path
+ * @property {Readonly<{ use: (name: 'features') => FeaturesService }>} services
+ *     Only names module.json's uses lists.
  */
 
 /**

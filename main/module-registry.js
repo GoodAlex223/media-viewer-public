@@ -30,21 +30,44 @@ const FOLDER_FILE_RE = /^\.[a-z0-9_-]{1,58}\.json$/;
 const FOLDER_FILE_MAX_BYTES = 268435456;
 const MAX_DEPENDENCIES = 16;
 const MAX_FOLDER_FILES = 8;
+const MAX_WORKERS = 8;
+const MAX_LEGACY_KEYS = 16;
+// v2 P1b: the services core provides to a module's `uses` (a module's own `provides` arrive later), the one
+// contribution a module may claim, and a worker's path (served by the app scheme from the module's workers/).
+const CORE_SERVICES = Object.freeze(['features']);
+const CONTRIBUTION_KEYS = ['sortSlot'];
+const WORKER_RE = /^workers\/[A-Za-z0-9._/-]+\.js$/;
+// A legacy settings key is a bare localStorage key a module keeps reading under its old name (v2 spec § 13), so the
+// user's settings carry over. No dot, so it can never look like a module.<id>. key.
+const LEGACY_KEY_RE = /^[A-Za-z][A-Za-z0-9]{0,63}$/;
+// Every localStorage key core reads or writes (tests/module-registry.test.js pins this list against the renderer and
+// core/): no module may claim one as its legacy key and write over core's setting.
+const CORE_SETTINGS_KEYS = Object.freeze([
+    'autoCloseErrors',
+    'customDislikeFolder',
+    'customLikeFolder',
+    'customShortcuts',
+    'customSpecialFolder',
+    'enableClipFeatures',
+    'featureWorkerCount',
+    'mlPredictionEnabled',
+    'recentFolders',
+    'showPredictionBadges',
+    'showRatingConfirmations',
+]);
 // Keys whose meaning arrives with a later phase: absent or empty until that phase widens this validator (C6).
-const LATER_KEYS = [
-    'uses',
-    'provides',
-    'contributes',
-    'appData',
-    'workers',
-    'styles',
-    'jobs',
-    'tools',
-    'permissions',
-    'legacySettingsKeys',
-];
+const LATER_KEYS = ['provides', 'appData', 'styles', 'jobs', 'tools', 'permissions'];
+const P1B_KEYS = ['uses', 'contributes', 'workers', 'legacySettingsKeys'];
 const REQUIRED_KEYS = ['id', 'name', 'version', 'apiVersion', 'entry', 'defaultEnabled'];
-const KNOWN_KEYS = new Set([...REQUIRED_KEYS, 'description', 'requires', 'optional', 'folderFiles', ...LATER_KEYS]);
+const KNOWN_KEYS = new Set([
+    ...REQUIRED_KEYS,
+    'description',
+    'requires',
+    'optional',
+    'folderFiles',
+    ...P1B_KEYS,
+    ...LATER_KEYS,
+]);
 
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isEmpty = (v) =>
@@ -117,8 +140,110 @@ function checkFolderFiles(value, reserved, errors) {
     return value.filter(isPlainObject).map(({ name, kind, maxBytes }) => ({ name, kind, maxBytes }));
 }
 
+function checkUses(value, errors) {
+    if (value === undefined) {
+        return [];
+    }
+    if (!Array.isArray(value)) {
+        errors.push('uses: must be a list');
+        return [];
+    }
+    if (value.length > MAX_DEPENDENCIES) {
+        errors.push(`uses: at most ${MAX_DEPENDENCIES} services`);
+    }
+    const seen = new Set();
+    const out = [];
+    for (const use of value) {
+        if (!isPlainObject(use) || typeof use.name !== 'string' || typeof use.optional !== 'boolean') {
+            errors.push('uses: each entry is { name, optional }');
+            continue;
+        }
+        const extra = Object.keys(use).filter((k) => !['name', 'optional'].includes(k));
+        if (extra.length) {
+            errors.push(`uses: unknown key ${extra[0]}`);
+        }
+        if (!CORE_SERVICES.includes(use.name)) {
+            errors.push(`uses: ${use.name} is not a service`);
+        } else if (seen.has(use.name)) {
+            errors.push(`uses: ${use.name} is listed twice`);
+        }
+        seen.add(use.name);
+        out.push({ name: use.name, optional: use.optional });
+    }
+    return out;
+}
+
+function checkContributes(value, errors) {
+    if (value === undefined) {
+        return {};
+    }
+    if (!isPlainObject(value)) {
+        errors.push('contributes: must be an object');
+        return {};
+    }
+    for (const key of Object.keys(value)) {
+        if (!CONTRIBUTION_KEYS.includes(key)) {
+            errors.push(`contributes: unknown key ${key}`);
+        }
+    }
+    if ('sortSlot' in value && value.sortSlot !== true) {
+        errors.push('contributes: sortSlot must be true');
+    }
+    return value.sortSlot === true ? { sortSlot: true } : {};
+}
+
+function checkWorkers(value, errors) {
+    if (value === undefined) {
+        return [];
+    }
+    if (!Array.isArray(value)) {
+        errors.push('workers: must be a list');
+        return [];
+    }
+    if (value.length > MAX_WORKERS) {
+        errors.push(`workers: at most ${MAX_WORKERS} files`);
+    }
+    const seen = new Set();
+    for (const w of value) {
+        // As for entry: a string only, and no segment the app scheme will not serve.
+        const segments = typeof w === 'string' ? w.split('/') : null;
+        if (!segments || !WORKER_RE.test(w) || segments.some((seg) => seg === '' || seg.startsWith('.'))) {
+            errors.push('workers: each is a .js file under workers/, with no empty segment or one starting with a dot');
+        } else if (seen.has(w)) {
+            errors.push(`workers: ${w} is listed twice`);
+        }
+        seen.add(w);
+    }
+    return value.filter((w) => typeof w === 'string');
+}
+
+function checkLegacyKeys(value, errors) {
+    if (value === undefined) {
+        return [];
+    }
+    if (!Array.isArray(value)) {
+        errors.push('legacySettingsKeys: must be a list');
+        return [];
+    }
+    if (value.length > MAX_LEGACY_KEYS) {
+        errors.push(`legacySettingsKeys: at most ${MAX_LEGACY_KEYS} keys`);
+    }
+    const seen = new Set();
+    for (const key of value) {
+        if (typeof key !== 'string' || !LEGACY_KEY_RE.test(key)) {
+            errors.push(`legacySettingsKeys: ${JSON.stringify(key)} is not a setting key`);
+        } else if (CORE_SETTINGS_KEYS.includes(key)) {
+            errors.push(`legacySettingsKeys: ${key} is core's setting`);
+        } else if (seen.has(key)) {
+            errors.push(`legacySettingsKeys: ${key} is listed twice`);
+        }
+        seen.add(key);
+    }
+    return value.filter((k) => typeof k === 'string');
+}
+
 /**
- * Validates one module.json's text against the P1a manifest (plan Task 2's table).
+ * Validates one module.json's text against the manifest (P1a plan Task 2's table, widened by v2 P1b Task 5).
  * @param {string} json the file's text (a byte-order mark is stripped)
  * @param {{ folderName: string, reservedFolderFiles?: readonly string[] }} options
  * @returns {{ ok: true, manifest: object } | { ok: false, errors: string[] }}
@@ -196,6 +321,10 @@ function validateManifest(json, { folderName, reservedFolderFiles = CORE_RESERVE
         }
     }
     const folderFiles = checkFolderFiles(m.folderFiles, reservedFolderFiles, errors);
+    const uses = checkUses(m.uses, errors);
+    const contributes = checkContributes(m.contributes, errors);
+    const workers = checkWorkers(m.workers, errors);
+    const legacySettingsKeys = checkLegacyKeys(m.legacySettingsKeys, errors);
 
     if (errors.length) {
         return { ok: false, errors };
@@ -213,6 +342,10 @@ function validateManifest(json, { folderName, reservedFolderFiles = CORE_RESERVE
             requires: [...requires],
             optional: [...optional],
             folderFiles,
+            uses,
+            contributes,
+            workers,
+            legacySettingsKeys,
         },
     };
 }
@@ -404,6 +537,19 @@ function createModuleRegistry({
                 record.errors.push(`entry: ${result.manifest.entry} is a link`);
                 return record;
             }
+            // Each worker the same way (v2 P1b): a file, and not a link, or the app scheme refuses it at the run.
+            for (const w of result.manifest.workers) {
+                const workerPath = path.join(joined, ...w.split('/'));
+                const workerStat = await fs.stat(workerPath).catch(() => null);
+                if (!workerStat || !workerStat.isFile()) {
+                    record.errors.push(`workers: ${w} is not a file`);
+                    return record;
+                }
+                if ((await fs.realpath(workerPath).catch(() => null)) !== workerPath) {
+                    record.errors.push(`workers: ${w} is a link`);
+                    return record;
+                }
+            }
             record.manifest = result.manifest;
         } catch (err) {
             record.errors.push(`module.json: ${err.message}`);
@@ -451,6 +597,24 @@ function createModuleRegistry({
                         r,
                         `folderFiles: ${name} is also declared by ${ownerIds.filter((i) => i !== rowId(r)).join(', ')}`
                     )
+                );
+            }
+        }
+
+        // The sort slot and a legacy settings key each have one owner (v2 P1b), so two claimants are both invalid.
+        const claims = new Map();
+        const claim = (what, r) => claims.set(what, [...(claims.get(what) || []), r]);
+        for (const r of records.filter(isValid)) {
+            if (r.manifest.contributes.sortSlot) {
+                claim('contributes: sortSlot', r);
+            }
+            r.manifest.legacySettingsKeys.forEach((k) => claim(`legacySettingsKeys: ${k}`, r));
+        }
+        for (const [what, owners] of claims) {
+            if (owners.length > 1) {
+                const ownerIds = owners.map(rowId);
+                owners.forEach((r) =>
+                    invalidate(r, `${what} is also claimed by ${ownerIds.filter((i) => i !== rowId(r)).join(', ')}`)
                 );
             }
         }
@@ -572,6 +736,10 @@ function createModuleRegistry({
             requires: m ? [...m.requires] : [],
             optional: m ? [...m.optional] : [],
             folderFiles: m ? m.folderFiles.map((f) => ({ ...f })) : [],
+            uses: m ? m.uses.map((u) => ({ ...u })) : [],
+            contributes: m ? { ...m.contributes } : {},
+            workers: m ? [...m.workers] : [],
+            legacySettingsKeys: m ? [...m.legacySettingsKeys] : [],
         };
     }
 
@@ -631,4 +799,11 @@ function createModuleRegistry({
     return { load, list, setEnabled, moduleDir, folderFileDecl, isActive };
 }
 
-module.exports = { SUPPORTED_API_VERSIONS, CORE_RESERVED_FOLDER_FILES, validateManifest, createModuleRegistry };
+module.exports = {
+    SUPPORTED_API_VERSIONS,
+    CORE_RESERVED_FOLDER_FILES,
+    CORE_SERVICES,
+    CORE_SETTINGS_KEYS,
+    validateManifest,
+    createModuleRegistry,
+};

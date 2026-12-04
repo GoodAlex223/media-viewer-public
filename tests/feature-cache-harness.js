@@ -544,13 +544,20 @@ export function viewerOrder(ctx) {
     return order;
 }
 
-/** A ModuleHost stand-in (v2 P1a) with no modules: ready at once, visits and deactivation recorded. */
+/**
+ * A ModuleHost stand-in (v2 P1a) with no modules: ready at once, visits and deactivation recorded; v2 P1b's file hooks
+ * and order announcement recorded, with no module stashing anything.
+ */
 export function stubModuleHost() {
     return {
         ready: Promise.resolve(),
         beginVisit: vi.fn(),
         endVisit: vi.fn(),
         deactivateAll: vi.fn(async () => {}),
+        collectStashes: vi.fn(() => ({})),
+        fileRemoved: vi.fn(),
+        fileRestored: vi.fn(),
+        orderChanged: vi.fn(),
     };
 }
 

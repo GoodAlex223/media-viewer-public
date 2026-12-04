@@ -354,6 +354,7 @@ describe('formatTimeAgo', () => {
 describe('removeFileFromList', () => {
     function createContext(files, currentIndex) {
         return {
+            moduleHost: stubModuleHost(),
             likeOrSkip: new LikeOrSkip.SkipTracker(),
             mediaFiles: files.map((p) => ({ path: p })),
             currentIndex,
@@ -1252,6 +1253,7 @@ describe('restoreFeatureCachesFromHistory', () => {
 
     function makeCtx() {
         return {
+            moduleHost: stubModuleHost(),
             featureCache: new Map(),
             clipCache: new Map(),
             featureMetadata: new Map(),
@@ -2824,6 +2826,7 @@ describe('handleCancel feature restore', () => {
             showMedia: vi.fn(async () => {}),
             requestPredictionScores: vi.fn(),
             // Helper under test — extracted as a real method so the handler can call it
+            moduleHost: stubModuleHost(),
             restoreFeatureCachesFromHistory: extractMethod('restoreFeatureCachesFromHistory'),
             featureCacheStore: { markChanged: vi.fn() }, // the restore counts as the visit's change
             _followRestoredFile: extractMethod('_followRestoredFile'), // PR #78 review #2
@@ -3743,6 +3746,7 @@ describe('removeFileFromList bulk-rated purge', () => {
 
     function makeCtx() {
         return {
+            moduleHost: stubModuleHost(),
             mediaFiles: [
                 { name: 'a.jpg', path: '/f/a.jpg' },
                 { name: 'b.jpg', path: '/f/b.jpg' },
@@ -3791,6 +3795,7 @@ describe('valid-pairs bounds (G3 Task 3)', () => {
             { leftFile: b, rightFile: c },
         ];
         const ctx = {
+            moduleHost: stubModuleHost(),
             isCompareMode: true,
             isSortedByPrediction: true,
             predictionScores: new Map([
@@ -3829,6 +3834,7 @@ describe('valid-pairs bounds (G3 Task 3)', () => {
             { leftFile: b, rightFile: c },
         ];
         const ctx = {
+            moduleHost: stubModuleHost(),
             isCompareMode: true,
             isSortedByPrediction: true,
             predictionScores: new Map([
@@ -3889,6 +3895,7 @@ describe('valid-pairs bounds (G3 Task 3)', () => {
         const keep = { name: 'keep.jpg', path: '/f/keep.jpg' };
         const other = { name: 'other.jpg', path: '/f/other.jpg' };
         const ctx = {
+            moduleHost: stubModuleHost(),
             mediaFiles: [gone, keep, other],
             currentIndex: 0,
             likeOrSkip: new LikeOrSkip.SkipTracker(),
@@ -3931,6 +3938,7 @@ describe('bulkRatedPairs key capture + restore across undo (G1 T3)', () => {
             bulkRatedPairs: new Set(pairs),
             bulkPairKey,
             _bulkPairKeysReferencing: keysReferencing,
+            moduleHost: stubModuleHost(),
             _captureUndoFields: extractMethod('_captureUndoFields'),
             _tournamentPromptOpen: () => false,
             saveBulkRatedFile: () => {},
@@ -3940,6 +3948,7 @@ describe('bulkRatedPairs key capture + restore across undo (G1 T3)', () => {
 
     function moveCtx(files, pairs, overrides = {}) {
         return {
+            moduleHost: stubModuleHost(),
             ...cacheCtx(files, pairs),
             isLoading: false,
             isMlEnabled: false, // skips feature extraction — not what these tests are about
@@ -3986,6 +3995,7 @@ describe('bulkRatedPairs key capture + restore across undo (G1 T3)', () => {
 
     it('restoreFeatureCachesFromHistory re-adds prunedPairKeys even when the entry has no mlFeatures', () => {
         const ctx = {
+            moduleHost: stubModuleHost(),
             featureCache: new Map(),
             clipCache: new Map(),
             featureMetadata: new Map(),
@@ -3999,6 +4009,7 @@ describe('bulkRatedPairs key capture + restore across undo (G1 T3)', () => {
 
     it('tolerates entries without prunedPairKeys (legacy / nothing pruned)', () => {
         const ctx = {
+            moduleHost: stubModuleHost(),
             featureCache: new Map(),
             clipCache: new Map(),
             featureMetadata: new Map(),
@@ -4144,6 +4155,7 @@ describe('bulkRatedPairs key capture + restore across undo (G1 T3)', () => {
 
     it('restoreFeatureCachesFromHistory restores the perceptual hash at the restored path, even without mlFeatures (#4)', () => {
         const ctx = {
+            moduleHost: stubModuleHost(),
             featureCache: new Map(),
             clipCache: new Map(),
             featureMetadata: new Map(),
@@ -4229,6 +4241,7 @@ describe('handleCancel reinstates bulkRatedPairs keys (G1 T3)', () => {
         updateFolderInfo: () => {},
         showMedia: vi.fn(async () => {}),
         requestPredictionScores: vi.fn(),
+        moduleHost: stubModuleHost(),
         restoreFeatureCachesFromHistory: extractMethod('restoreFeatureCachesFromHistory'),
         featureCacheStore: { markChanged: vi.fn() }, // the restore counts as the visit's change
         _followRestoredFile: extractMethod('_followRestoredFile'), // PR #78 review #2
@@ -8454,6 +8467,7 @@ describe('_fileOpInFlight — one file action at a time (G1)', () => {
             _followRestoredFile: extractMethod('_followRestoredFile'), // PR #78 review #2
             getCombinedFeatures: () => null,
             _bulkPairKeysReferencing: () => [],
+            moduleHost: stubModuleHost(),
             _captureUndoFields: extractMethod('_captureUndoFields'),
             _tournamentPromptOpen: () => false,
             perceptualHashes: new Map(), // the move sites stash a hash from it (PR #85 review #4)
@@ -8638,6 +8652,7 @@ describe('_fileOpInFlight — compare pair moves and bulk rating (G1)', () => {
             areFoldersConfigured: () => true,
             _refuseIfNeedsRegrant: () => false,
             _bulkPairKeysReferencing: () => [],
+            moduleHost: stubModuleHost(),
             _captureUndoFields: extractMethod('_captureUndoFields'),
             _tournamentPromptOpen: () => false,
             perceptualHashes: new Map(), // the move sites stash a hash from it (PR #85 review #4)
@@ -9122,6 +9137,7 @@ describe('a refused folder check is not "missing" (deep review #7)', () => {
             _refuseUngrantedFolder: vi.fn(() => true),
             getCombinedFeatures: () => null,
             _bulkPairKeysReferencing: () => [],
+            moduleHost: stubModuleHost(),
             _captureUndoFields: extractMethod('_captureUndoFields'),
             _tournamentPromptOpen: () => false,
             perceptualHashes: new Map(), // the move sites stash a hash from it (PR #85 review #4)
@@ -9442,6 +9458,7 @@ describe('compare special move keeps its place (G2)', () => {
             _heldBulkRated: new Map(),
             bulkRated: new Map(),
             _bulkPairKeysReferencing: () => [],
+            moduleHost: stubModuleHost(),
             _captureUndoFields: extractMethod('_captureUndoFields'),
             _tournamentPromptOpen: () => false,
             _refuseIfNeedsRegrant: () => false,

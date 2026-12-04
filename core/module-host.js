@@ -10,6 +10,9 @@
 export const ACTIVATION_TIMEOUT_MS = 5000;
 
 const SETTING_KEY = /^[A-Za-z0-9_.-]{1,64}$/;
+const SORTER_ID = /^[a-z][a-z0-9-]{0,39}$/;
+// The groups MediaViewer supplies for P1b (§ 3.1). A host built without one (the P1a tests) throws when a module calls it.
+const P1B_GROUPS = ['sorting', 'order', 'files', 'progress', 'media', 'features', 'render', 'ui', 'path', 'actions'];
 const NOTIFY_LEVELS = new Set(['info', 'success', 'warning', 'error']);
 const READ_STATUSES = new Set(['ok', 'absent', 'unreadable']);
 
@@ -33,6 +36,17 @@ export class ModuleHost {
      * @param {(entryPath: string) => Promise<object>} [deps.importModule]
      * @param {number} [deps.timeoutMs]
      * @param {Storage} [deps.storage]
+     * The P1b groups (plan Task 5), each an object of plain functions MediaViewer supplies:
+     * @param {{ refuseStart, begin, end, isRunning, logRun }} [deps.sorting] core/sorting.js, by owner
+     * @param {{ commit, restore, mark, current, onWillChange }} [deps.order] core/order.js
+     * @param {{ current }} [deps.files] the file on screen: { path, index } | null
+     * @param {{ update, clear, clearIfOrphaned }} [deps.progress] core/progress.js
+     * @param {{ decodeJxlForHash, toUrl, isJxl, releaseVideo }} [deps.media] core/media.js
+     * @param {object} [deps.features] core/features-service.js
+     * @param {{ show }} [deps.render] showMedia()
+     * @param {{ sortSlot, icons, confirm }} [deps.ui]
+     * @param {{ join, basename }} [deps.path] window.electronAPI.path
+     * @param {{ isBusy, refuseIfBusy }} [deps.actions] a file action or a folder load in flight
      */
     constructor({
         api,
@@ -41,6 +55,7 @@ export class ModuleHost {
         importModule = (entryPath) => import(new URL(entryPath, document.baseURI).href),
         timeoutMs = ACTIVATION_TIMEOUT_MS,
         storage = globalThis.localStorage,
+        ...groups
     }) {
         this.api = api;
         this.notify = notify;
@@ -59,6 +74,13 @@ export class ModuleHost {
         this._started = null;
         this._inFlight = new Set(); // store calls whose IPC has not settled
         this.ready = new Promise((resolve) => (this._resolveReady = resolve));
+        this._groups = Object.fromEntries(P1B_GROUPS.map((g) => [g, groups[g] ?? null]));
+        this._sorters = new Map(); // sorter id → { id, label, module }
+        // Core's signals, fanned out to each live module's listeners, synchronously.
+        this._groups.order?.onWillChange?.((reason) => this._fanOut('willChange', 'order.onWillChange', reason));
+        this._groups.features?.onEmbeddingsToggled?.((enabled) =>
+            this._fanOut('embeddingsToggled', 'onEmbeddingsToggled', enabled)
+        );
     }
 
     /** Fetches the list and activates the modules. Idempotent; never rejects; settles `ready`. */
@@ -211,6 +233,50 @@ export class ModuleHost {
         await Promise.allSettled([...this._inFlight]);
     }
 
+    /** The sorters every module registered, in registration order. */
+    sorters() {
+        return [...this._sorters.values()].map((s) => ({ ...s }));
+    }
+
+    /** Each module's stash for a file about to leave the list, by module id; only defined stashes (plan D5). */
+    collectStashes(path) {
+        const out = {};
+        for (const [record, fn] of this._handlers('fileRemoved')) {
+            try {
+                const stash = fn(path);
+                if (stash !== undefined && !(record.id in out)) {
+                    out[record.id] = stash;
+                }
+            } catch (err) {
+                this._log(`module:${record.id}`, `onFileRemoved failed: ${messageOf(err)}`);
+            }
+        }
+        return out;
+    }
+
+    /** A file left the list (a move already collected its stashes; this call's results are dropped). */
+    fileRemoved(path) {
+        this._fanOut('fileRemoved', 'onFileRemoved', path);
+    }
+
+    /** A file came back (an undo): each module gets its own stash from `stashes`, or undefined. */
+    fileRestored(path, stashes) {
+        for (const [record, fn] of this._handlers('fileRestored')) {
+            this._callHandler(record, 'onFileRestored', () => fn(path, stashes?.[record.id]));
+        }
+    }
+
+    /** Core put a new order of the list on screen (MediaViewer._onOrderChanged). */
+    orderChanged(kind) {
+        this._fanOut('orderChanged', 'files.onOrderChanged', kind);
+    }
+
+    _fanOut(kind, where, ...args) {
+        for (const [record, fn] of this._handlers(kind)) {
+            this._callHandler(record, where, () => fn(...args));
+        }
+    }
+
     _handlers(kind) {
         return this._records.filter((r) => !r.disposed).flatMap((r) => [...r.handlers[kind]].map((fn) => [r, fn]));
     }
@@ -247,9 +313,37 @@ export class ModuleHost {
     // One module's record and its frozen host. `disposed` turns every handler and store call off for good.
     _newRecord(row) {
         const id = row.id;
-        const record = { id, disposed: false, handlers: { loaded: new Set(), visitEnd: new Set() }, host: null };
+        const record = {
+            id,
+            disposed: false,
+            handlers: {
+                loaded: new Set(),
+                visitEnd: new Set(),
+                willChange: new Set(),
+                orderChanged: new Set(),
+                fileRemoved: new Set(),
+                fileRestored: new Set(),
+                embeddingsToggled: new Set(),
+            },
+            host: null,
+        };
         this._records.push(record);
         const declared = new Set((row.folderFiles || []).map((f) => f.name));
+        const legacy = new Set(row.legacySettingsKeys || []); // v2 spec § 13: read and written raw, under their own key
+        const uses = new Set((row.uses || []).map((u) => u.name));
+        // A P1b group's dep, or a throw naming it (a host built without it).
+        const group = (name) => {
+            const g = this._groups[name];
+            if (!g) {
+                throw new Error(`${id}: host.${name} is not available in this host`);
+            }
+            return g;
+        };
+        // A call that refuses with no effect once the module is disposed: `refused` is its answer then.
+        const live =
+            (fn, refused) =>
+            (...args) =>
+                record.disposed ? refused : fn(...args);
         const settingKey = (key) => {
             if (typeof key !== 'string' || !SETTING_KEY.test(key)) {
                 throw new Error(`${id}: setting key ${JSON.stringify(key)} must be 1–64 of A–Z a–z 0–9 _ . -`);
@@ -350,6 +444,10 @@ export class ModuleHost {
             }),
             settings: Object.freeze({
                 get: (key, fallback) => {
+                    if (legacy.has(key)) {
+                        const raw = this.storage.getItem(key);
+                        return raw === null ? fallback : raw;
+                    }
                     const k = settingKey(key);
                     try {
                         const raw = this.storage.getItem(k);
@@ -359,9 +457,9 @@ export class ModuleHost {
                     }
                 },
                 set: (key, value) => {
-                    const k = settingKey(key);
+                    const k = legacy.has(key) ? key : settingKey(key);
                     try {
-                        this.storage.setItem(k, JSON.stringify(value));
+                        this.storage.setItem(k, legacy.has(key) ? String(value) : JSON.stringify(value));
                     } catch (err) {
                         this._log(`module:${id}`, `setting ${key} could not be saved: ${messageOf(err)}`);
                     }
@@ -383,6 +481,15 @@ export class ModuleHost {
                     const element = this.notify(String(message), NOTIFY_LEVELS.has(level) ? level : 'info', options);
                     return Object.freeze({ close: () => element?.remove?.() });
                 },
+                // The header's sort controls go here (plan D6), for the one module whose manifest claims the slot.
+                sortSlot: () => {
+                    if (!row.contributes?.sortSlot) {
+                        throw new Error(`${id}: sortSlot is not in module.json's contributes`);
+                    }
+                    return group('ui').sortSlot();
+                },
+                icons: (root) => group('ui').icons(root),
+                confirm: live((message) => group('ui').confirm(String(message)), false),
             }),
             folder: Object.freeze({
                 current: () =>
@@ -390,8 +497,96 @@ export class ModuleHost {
                 onLoaded: on('loaded'),
                 onVisitEnd: on('visitEnd'),
             }),
-            files: Object.freeze({ list: () => this._snapshot() }),
+            files: Object.freeze({
+                list: () => this._snapshot(),
+                current: () => group('files').current(),
+                count: () => (this.getFiles() || []).length,
+                onOrderChanged: on('orderChanged'),
+                onFileRemoved: on('fileRemoved'), // must be idempotent: a move calls it twice (plan D5)
+                onFileRestored: on('fileRestored'),
+            }),
             store: Object.freeze({ folderFile }),
+            // The one sort run (core/sorting.js), owned by this module's id. A run's finally gives back what it held even
+            // after the module is disposed: endRun and the card's clears.
+            sorting: Object.freeze({
+                registerSorter: ({ id: sorterId, label } = {}) => {
+                    if (record.disposed) {
+                        return;
+                    }
+                    if (typeof sorterId !== 'string' || !SORTER_ID.test(sorterId) || typeof label !== 'string') {
+                        throw new Error(`${id}: sorter id ${JSON.stringify(sorterId)} must be lowercase, with a label`);
+                    }
+                    if (this._sorters.has(sorterId)) {
+                        throw new Error(`${id}: sorter ${sorterId} is already registered`);
+                    }
+                    this._sorters.set(sorterId, { id: sorterId, label, module: id });
+                },
+                refuseStart: live(() => group('sorting').refuseStart(id), true),
+                beginRun: (controller) => {
+                    if (record.disposed) {
+                        throw new Error(`${id}: module is not active`);
+                    }
+                    group('sorting').begin(id, controller);
+                },
+                endRun: (controller) => group('sorting').end(controller),
+                isRunning: () => group('sorting').isRunning(),
+                logRun: (perf) => group('sorting').logRun(perf),
+            }),
+            // The order on screen (core/order.js): every order a module puts on screen goes through apply.
+            order: Object.freeze({
+                apply: live(
+                    (paths, { kind, mark = null, isLive } = {}) => group('order').commit(paths, { kind, mark, isLive }),
+                    Promise.resolve({ applied: false, reason: 'stale' })
+                ),
+                restore: live(() => group('order').restore(id), Promise.resolve()),
+                mark: () => group('order').mark(),
+                current: () => group('order').current(),
+                onWillChange: on('willChange'),
+            }),
+            actions: Object.freeze({
+                isBusy: () => group('actions').isBusy(),
+                refuseIfBusy: live(
+                    ({ folderLoad = false } = {}) => group('actions').refuseIfBusy({ folderLoad }),
+                    true
+                ),
+            }),
+            progress: Object.freeze({
+                update: live((view) => group('progress').update(view), undefined),
+                clear: () => group('progress').clear(),
+                clearIfOrphaned: () => group('progress').clearIfOrphaned(),
+            }),
+            render: Object.freeze({ show: live(() => group('render').show(), Promise.resolve()) }),
+            media: Object.freeze({
+                decodeJxl: (path, { purpose, signal = null } = {}) => {
+                    if (purpose !== 'hash') {
+                        throw new Error(`${id}: media.decodeJxl: purpose must be 'hash'`);
+                    }
+                    return group('media').decodeJxlForHash(path, { signal });
+                },
+                toUrl: (path) => group('media').toUrl(path),
+                isJxl: (path) => group('media').isJxl(path),
+                releaseVideo: (video) => group('media').releaseVideo(video),
+            }),
+            path: Object.freeze({
+                join: (...parts) => group('path').join(...parts),
+                basename: (p) => group('path').basename(p),
+            }),
+            // Only the services the manifest's uses names; in P1b, core's features.
+            services: Object.freeze({
+                use: (name) => {
+                    if (!uses.has(name)) {
+                        throw new Error(`${id}: service ${name} is not in module.json's uses`);
+                    }
+                    const features = group('features');
+                    return Object.freeze({
+                        enabled: () => features.enabled(),
+                        clipVector: (path) => features.clipVector(path),
+                        needsExtraction: () => features.needsExtraction(),
+                        extract: ({ signal } = {}) => features.extract({ signal }),
+                        onEmbeddingsToggled: on('embeddingsToggled'),
+                    });
+                },
+            }),
         });
         return record;
     }

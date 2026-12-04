@@ -1,6 +1,7 @@
 // G2 "The rating-data tail" (spec docs/superpowers/specs/2026-11-19-g2-rating-data-tail-design.md): the MediaViewer
 // methods behind each member, tested by extracting their source.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { stubModuleHost } from './feature-cache-harness.js';
 import { createRequire } from 'module';
 import * as CompareQueue from '../compare-queue.js';
 
@@ -75,6 +76,7 @@ describe('member 1: a label stays unless its file left', () => {
 describe('member 1: removeFileFromList and the label maps', () => {
     function makeCtx() {
         const ctx = {
+            moduleHost: stubModuleHost(),
             mediaFiles: [
                 { name: 'a.png', path: '/f/a.png' },
                 { name: 'b.png', path: '/f/b.png' },
