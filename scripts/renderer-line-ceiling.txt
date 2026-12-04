@@ -26,4 +26,8 @@
 # entry's failed-read notice and the folder load's Single highlight.
 # Raised 11,668 -> 11,674 after PR #104's review round 5, with the owner's approval of 2026-11-22 (asked with the number):
 # Tournament entry refuses on a saved-state read error (the owner's ruling), so Start cannot overwrite the save.
-11674
+# Lowered 11,674 -> 11,524 by v2 P1b's PR 1: the sort run, the progress card, the order commit, the hash JXL
+# queue and the features service moved to core/. This file still counts media-viewer.js alone; with core/*.js
+# the count is 13,063 (+680, the new host groups), stated in the PR. PR 1 pushed before G2 widened the count,
+# by the owner's ruling of 2026-12-04; G2's starting value is asked with the count measured that day.
+11524

@@ -21,7 +21,7 @@
 ## Global Constraints
 
 - **Nothing changes for the user** (design § 2): same controls, same element IDs (`#sortSimilarityBtn`, `#sortAlgorithmSelect`, `#sortSettings`, `#sortKValue`), same orders, same offer/Show flow, same notices, same cache names and formats, same `localStorage` keys and values. The one new visible thing is F1's Modules section listing "Similarity" where it read "No modules yet".
-- **Lines.** Each PR shows a net `wc -l media-viewer.js` ≤ 0. After G2, `scripts/renderer-line-ceiling.txt` counts the renderer plus `core/*.js` (12,383 on 2026-12-03, before G2's ruling). PR 1 may need a temporary raise of that ceiling: **ask the user with the measured number before raising it.** PR 2 ends with the combined count at or below its value before PR 1. `modules/**` is not counted.
+- **Lines.** Each PR shows a net `wc -l media-viewer.js` ≤ 0. After G2, `scripts/renderer-line-ceiling.txt` counts the renderer plus `core/*.js` (12,383 on 2026-12-03, before G2's ruling). PR 1 may need a temporary raise of that ceiling: **ask the user with the measured number before raising it.** _(2026-12-04, the user: PR 1 pushes before G2, under the renderer-only ceiling, which it lowers to 11,524; G2's starting value is asked with the count measured that day. § 4, "Task 7".)_ PR 2 ends with the combined count at or below its value before PR 1. `modules/**` is not counted.
 - **Module rules** (`.claude/rules/modules.md`): M-1, M-2, strict manifests (C6), "a failed read is never absent", visits checked at the call (C9).
 - **Perf-log lines keep today's text.** `Similarity sort: outcome=… | load=… | …` is read by the timing harness (Task 0, Task 13) and by humans across builds.
 - **Folder content is untrusted**: hash-cache values must be `0`/`1` strings of at most 4,096 characters, as today (`loadHashCache`).
@@ -366,9 +366,9 @@ Design § 7. On `main` after G2's merge (or today's `main` if G2 slips; the log 
 
 ### Task 7: PR 1 — verify, measure, document, PR
 
-- [ ] **Step 1: Suites.** `npx vitest run` and `npm run test:e2e`; counts in § 4.
-- [ ] **Step 2: Lines.** `wc -l media-viewer.js` ≤ its value at the branch point; the combined count (renderer + `core/*.js`) measured. **Ask the user** for the ceiling with that number; edit `scripts/renderer-line-ceiling.txt` only after the answer.
-- [ ] **Step 3: Docs.** `.claude/rules/core.md` (the five files, one line each, and the delegates); `docs/ARCHITECTURE.md` (core files); `CLAUDE.md`'s Architecture tree; the comment sweep for every moved method name (§ Best Practices).
+- [x] **Step 1: Suites.** `npx vitest run` and `npm run test:e2e`; counts in § 4.
+- [x] **Step 2: Lines.** `wc -l media-viewer.js` ≤ its value at the branch point; the combined count (renderer + `core/*.js`) measured. **Ask the user** for the ceiling with that number; edit `scripts/renderer-line-ceiling.txt` only after the answer. _(2026-12-04: the user chose to push before G2, so the renderer-only ceiling was lowered to 11,524 and no raise was needed; § 4.)_
+- [x] **Step 3: Docs.** `.claude/rules/core.md` (the five files, one line each, and the delegates); `docs/ARCHITECTURE.md` (core files); `CLAUDE.md`'s Architecture tree; the comment sweep for every moved method name (§ Best Practices).
 - [ ] **Step 4: Push, PR** on `GoodAlex223/media-viewer-public`; ask the user before the review session (`/code-review xhigh`, separate chat).
 - [ ] **Step 5: Review rounds, merge** (the user's consent per PR), then PR 2's branch from the merge.
 
@@ -512,6 +512,12 @@ Committed `2ee7940` (sorting), `a4eafd3` (progress card), `d58ad3b` (order), `e4
 Where the time goes (Node, the same object): the IPC copy 35 ms each way, the `firstNonJson` walk 18 ms, the pretty stringify 34 ms, the disk write 6 ms; for a read, the file read 18 ms, the parse 24 ms, the copy back 56 ms. The store moves the serialise, parse and copy work from the renderer onto main, which also serves every picture load. Brought to the user before PR 2.
 
 **The user's ruling (2026-12-04): keep the store.** PR 2 builds on the module store as designed. Task 13's stepping check on the 31,913-file cold run decides, against the baseline's median 171 ms, 95th percentile 217 ms and longest 273 ms. If it misses the bar, a text variant of the store (the module hands main ready-made text, as today) is added before PR 2 merges. That changes the folder-file IPC, so it needs a `/claude-security` scan first. Four steps overlapped one: 159, 236, 171 and 188 ms. The two cache files the run created were deleted afterwards, after a check that both postdated its start.
+
+### 2026-12-04 — PR 1, Task 7
+
+Suites at `9a0fe92`: unit 3,589 passed + 1 skipped; full E2E 294 passed, 8 skipped, 0 failed (11.7 min). Docs `9a0fe92`. Lines: `media-viewer.js` 11,674 → 11,524 (−150); with `core/*.js` 12,383 → 13,063 (+680, the host groups PR 2 builds on; PR 2 moves about 1,600 lines out).
+
+**The user's ruling (2026-12-04): push PR 1 now, before G2**, one PR at a time (push, review in a separate chat, merge), instead of WEEKLY's "G2 merges before P1b's first push". What that order protected, and what it costs to skip it for PR 1: (1) the push runs the E2E suite with visible windows; (2) the push check counts only `media-viewer.js`, so PR 1's +680 in `core/` is not checked by it. The PR body states the combined count instead, and G2's starting value is still the user's ruling, asked with the count that day (13,063 if PR 1 has merged), so PR 1 needs no raise. The ceiling file is lowered to 11,524. PR 2 continues this plan (Tasks 8–14) with no new design; the closeout runs once, after PR 2 merges.
 
 ## 5. Key Discoveries
 
