@@ -48,9 +48,10 @@
  * progress.update, render.show, confirm (false), icons, extract and sortSlot (null) do nothing; decodeJxl rejects.
  * Still answered: reads (the file list and cursor, isRunning, settings.get, clipVector and the like); logging (log.*,
  * sorting.logRun); P1a's ui.notify and settings.set, since a module is disposed before its deactivate is called and may
- * still save or report there; and what a run's finally gives back: sorting.endRun, progress.clear and
- * progress.clearIfOrphaned (PR #1 review #2). A module that fails to start also loses its sorters and the sort slot's
- * content. A throwing listener is logged with the module's id.
+ * still save or report there; media.releaseVideo, which acts only on the module's own element; and what a run's
+ * finally gives back: sorting.endRun, progress.clear and progress.clearIfOrphaned (PR #1 review #2). A module that
+ * fails to start also loses its sorters and its part of the sort slot, which is detached, so a late append lands off
+ * screen. A throwing listener is logged with the module's id.
  * @typedef {object} Host
  * @property {Readonly<{ id: string, version: string }>} module
  * @property {Readonly<{ error: (msg: string, detail?: string) => void, perf: (line: string) => void }>} log
@@ -63,8 +64,9 @@
  *     options?: { sticky?: boolean, action?: { label: string, run: () => void } }) => { close: () => void },
  *     sortSlot: () => (HTMLElement | null), icons: (root: HTMLElement) => void,
  *     confirm: (message: string) => boolean }>} ui
- *     sortSlot: the header's sort controls go here; only for the module whose contributes claims sortSlot; null once
- *     the module is disposed. icons: the vendored Lucide icons under root.
+ *     sortSlot: the header's sort controls go here; only for the module whose contributes claims sortSlot. It returns
+ *     the module's own part of the slot, one element made at the first call and laid out as the slot's own (display:
+ *     contents); null once the module is disposed. icons: the vendored Lucide icons under root.
  * @property {Readonly<{ current: () => ({ path: string, name: string } | null),
  *     onLoaded: (fn: (visit: Visit, files: ReadonlyArray<FileEntry>) => void) => () => void,
  *     onVisitEnd: (fn: (visit: Visit) => void) => () => void }>} folder

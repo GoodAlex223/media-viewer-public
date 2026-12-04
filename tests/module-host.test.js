@@ -697,9 +697,38 @@ describe('deactivateAll', () => {
 // v2 P1b (plan Task 5, § 3.1): the groups a module needs to run a sort. Each maps to a dep MediaViewer supplies; a
 // disposed module's calls that act refuse with no effect, by the list in core/host-api.js (what still answers: reads,
 // logging, P1a's notify and settings.set, and what a run's finally gives back); its listeners are dropped.
+// The header slot: each module that claims it gets its own part, an element made once and appended to the slot.
+function fakeSlot() {
+    const slot = {
+        id: 'sortSlot',
+        children: [],
+        appendChild(el) {
+            slot.children.push(el);
+            el.parentNode = slot;
+            return el;
+        },
+        ownerDocument: {
+            createElement: (tag) => {
+                const el = {
+                    tag,
+                    style: {},
+                    dataset: {},
+                    parentNode: null,
+                    remove: vi.fn(() => {
+                        slot.children = slot.children.filter((c) => c !== el);
+                        el.parentNode = null;
+                    }),
+                };
+                return el;
+            },
+        },
+    };
+    return slot;
+}
+
 function p1bGroups() {
     const fire = { willChange: [], toggled: [] };
-    const slot = { id: 'sortSlot' };
+    const slot = fakeSlot();
     return {
         fire: {
             willChange: (reason) => fire.willChange.forEach((fn) => fn(reason)),
@@ -821,7 +850,12 @@ describe('P1b host groups (§ 3.1)', () => {
 
         await h.render.show();
         expect(groups.render.show).toHaveBeenCalledOnce();
-        expect(h.ui.sortSlot()).toBe(slot);
+        // The module's own part of the slot, laid out as the slot's own, made once (PR #1 review round 2 #2).
+        const part = h.ui.sortSlot();
+        expect(slot.children).toEqual([part]);
+        expect([part.tag, part.style.display, part.dataset.module]).toEqual(['span', 'contents', 'sim']);
+        expect(h.ui.sortSlot()).toBe(part);
+        expect(slot.children).toHaveLength(1);
         const root = {};
         h.ui.icons(root);
         expect(groups.ui.icons).toHaveBeenCalledWith(root);
@@ -1068,9 +1102,11 @@ describe('P1b host groups (§ 3.1)', () => {
     });
 
     // PR #1 review #10: a module that fails after its setup left its sorter listed and a dead button in the header.
-    it('a module that fails after its setup loses its sorters and empties the slot it claimed', async () => {
+    // Round 2 #2: the activation race does not stop activate, so a module that took the slot before its timeout could
+    // append after the cleanup. Its part of the slot is detached instead, and a late append lands there, off screen.
+    it('a module that fails to start loses its sorters, and its part of the slot, even for a late append', async () => {
         const g = p1bGroups();
-        g.slot.replaceChildren = vi.fn();
+        let late = null;
         const host = new ModuleHost({
             api: fakeApi(listOf([sortRow('sim'), row('other')])),
             notify: vi.fn(),
@@ -1078,10 +1114,16 @@ describe('P1b host groups (§ 3.1)', () => {
             importModule: async (entryPath) =>
                 ({
                     sim: {
-                        activate: (h) => {
+                        activate: async (h) => {
                             h.sorting.registerSorter({ id: 'vptree', label: 'VP-Tree' });
-                            h.ui.sortSlot();
-                            throw new Error('setup failed');
+                            const part = h.ui.sortSlot();
+                            late = new Promise((resolve) =>
+                                setTimeout(() => {
+                                    part.appended = 'button'; // past the timeout: the module is failed by now
+                                    resolve(part);
+                                }, 40)
+                            );
+                            await late;
                         },
                     },
                     other: {
@@ -1092,23 +1134,30 @@ describe('P1b host groups (§ 3.1)', () => {
                     },
                 })[entryPath.split('/')[1]],
             storage: memStorage(),
+            timeoutMs: 10,
             ...g.groups,
         });
         await host.start();
         expect(host.outcome('sim').state).toBe('failed');
+        expect(host.outcome('other').state).toBe('failed');
         expect(host.sorters()).toEqual([]);
-        expect(g.slot.replaceChildren).toHaveBeenCalledOnce(); // only for the claimant
+        expect(g.slot.children).toEqual([]);
+        const part = await late;
+        expect(part.parentNode).toBe(null); // the late append went into a detached part
+        expect(part.remove).toHaveBeenCalledOnce();
+        expect(g.slot.children).toEqual([]);
     });
 
     // The app closes after deactivateAll: the sort controls stay on screen through the quit's save.
     it('deactivateAll drops the sorters and leaves the slot as it is (PR #1 review #10)', async () => {
         const mod = capturing();
         const { host, slot } = await p1bHost([sortRow('sim')], { sim: mod });
-        slot.replaceChildren = vi.fn();
         mod.host.sorting.registerSorter({ id: 'vptree', label: 'VP-Tree' });
+        const part = mod.host.ui.sortSlot();
         await host.deactivateAll();
         expect(host.sorters()).toEqual([]);
-        expect(slot.replaceChildren).not.toHaveBeenCalled();
+        expect(slot.children).toEqual([part]);
+        expect(part.remove).not.toHaveBeenCalled();
     });
 
     it('a host built without the P1b groups still runs P1a modules, and says which group is missing', async () => {

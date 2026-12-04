@@ -243,19 +243,15 @@ export class ModuleHost {
     }
 
     // A disposed module's marks on the app (PR #1 review #10): its sorters leave the list, and, for a module that failed
-    // to start, the header slot it claimed is emptied, so it leaves no dead button behind.
+    // to start, its part of the header slot is detached, so it leaves no dead button behind, even one appended late.
     _dropContributions(record, { emptySlot = true } = {}) {
         for (const [sorterId, sorter] of this._sorters) {
             if (sorter.module === record.id) {
                 this._sorters.delete(sorterId);
             }
         }
-        if (emptySlot && record.claimsSortSlot) {
-            try {
-                this._groups.ui?.sortSlot()?.replaceChildren?.();
-            } catch (err) {
-                this._log(`module:${record.id}`, `its sort controls could not be removed: ${messageOf(err)}`);
-            }
+        if (emptySlot) {
+            record.slotPart?.remove();
         }
     }
 
@@ -357,6 +353,7 @@ export class ModuleHost {
             },
             host: null,
             claimsSortSlot: Boolean(row.contributes?.sortSlot),
+            slotPart: null, // its part of the header slot, made at its first ui.sortSlot()
         };
         this._records.push(record);
         const declared = new Set((row.folderFiles || []).map((f) => f.name));
@@ -519,13 +516,25 @@ export class ModuleHost {
                     const element = this.notify(String(message), NOTIFY_LEVELS.has(level) ? level : 'info', options);
                     return Object.freeze({ close: () => element?.remove?.() });
                 },
-                // The header's sort controls go here (plan D6), for the one module whose manifest claims the slot. Null
-                // once the module is disposed: the slot was emptied then (PR #1 review #10).
+                // The header's sort controls go here (plan D6), for the one module whose manifest claims the slot: the
+                // module's own part of it, made once, laid out as the slot's own (display: contents). A failed start
+                // detaches the part, so even a late append lands off screen (PR #1 review #10, round 2 #2). Null once
+                // the module is disposed.
                 sortSlot: () => {
                     if (!record.claimsSortSlot) {
                         throw new Error(`${id}: sortSlot is not in module.json's contributes`);
                     }
-                    return record.disposed ? null : group('ui').sortSlot();
+                    if (record.disposed) {
+                        return null;
+                    }
+                    if (!record.slotPart) {
+                        const slot = group('ui').sortSlot();
+                        const part = slot.ownerDocument.createElement('span');
+                        part.style.display = 'contents';
+                        part.dataset.module = id;
+                        record.slotPart = slot.appendChild(part);
+                    }
+                    return record.slotPart;
                 },
                 icons: live((root) => group('ui').icons(root), undefined),
                 confirm: live((message) => group('ui').confirm(String(message)), false),
