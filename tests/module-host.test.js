@@ -794,7 +794,8 @@ describe('P1b host groups (§ 3.1)', () => {
         });
         expect(groups.order.commit).toHaveBeenCalledWith(['C:\\f\\b.mp4'], { kind: 'similarity', mark, isLive });
         await h.order.restore();
-        expect(groups.order.restore).toHaveBeenCalledWith('sim');
+        // P1b knows one module order kind, 'similarity' (core/order.js).
+        expect(groups.order.restore).toHaveBeenCalledWith('similarity');
         expect(h.order.current()).toBe('similarity');
 
         expect(h.files.current()).toEqual({ path: 'C:\\f\\a.jpg', index: 0 });

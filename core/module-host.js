@@ -538,7 +538,8 @@ export class ModuleHost {
                     (paths, { kind, mark = null, isLive } = {}) => group('order').commit(paths, { kind, mark, isLive }),
                     Promise.resolve({ applied: false, reason: 'stale' })
                 ),
-                restore: live(() => group('order').restore(id), Promise.resolve()),
+                // P1b knows one module order kind, 'similarity' (core/order.js commit refuses any other).
+                restore: live(() => group('order').restore('similarity'), Promise.resolve()),
                 mark: () => group('order').mark(),
                 current: () => group('order').current(),
                 onWillChange: on('willChange'),

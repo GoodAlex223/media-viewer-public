@@ -562,6 +562,7 @@ class MediaViewer {
         this.sortSimilarityBtn = document.getElementById('sortSimilarityBtn');
         this.sortAlgorithmSelect = document.getElementById('sortAlgorithmSelect');
         this.sortSettings = document.getElementById('sortSettings');
+        this.sortSlot = document.getElementById('sortSlot'); // a module's sort controls (v2 P1b D6)
         this.sortKValueInput = document.getElementById('sortKValue');
 
         // Set initial values from localStorage
@@ -3216,6 +3217,7 @@ class MediaViewer {
         if (this.sortAlgorithmSelect) {
             this.sortAlgorithmSelect.style.display = 'inline-flex';
         }
+        if (this.sortSlot) this.sortSlot.style.display = 'contents';
         // Show/hide K settings based on current algorithm
         this.updateSortSettingsVisibility();
         // Show/hide sort prediction button
@@ -3252,6 +3254,7 @@ class MediaViewer {
         if (this.sortSettings) {
             this.sortSettings.style.display = 'none';
         }
+        if (this.sortSlot) this.sortSlot.style.display = 'none';
         // Hide sort prediction button
         if (this.sortPredictionBtn) {
             this.sortPredictionBtn.style.display = 'none';
@@ -5606,6 +5609,7 @@ class MediaViewer {
         const display = visible ? 'inline-flex' : 'none';
         if (this.sortSimilarityBtn) this.sortSimilarityBtn.style.display = display;
         if (this.sortAlgorithmSelect) this.sortAlgorithmSelect.style.display = display;
+        if (this.sortSlot) this.sortSlot.style.display = visible ? 'contents' : 'none';
         if (visible) {
             this.updateSortSettingsVisibility();
             this.updateSortPredictionButton();

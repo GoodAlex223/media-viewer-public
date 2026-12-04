@@ -322,6 +322,18 @@ describe('OrderController.restore', () => {
         }
     );
 
+    // The kinds core knows (v2 P1b): a module's order is 'similarity' (commit refuses any other), the AI sort's is
+    // 'prediction'. An unknown kind must not be read as one of them.
+    it('refuses a kind it does not know, before signalling or waiting', async () => {
+        const v = fakeViewer({ isSortedBySimilarity: true });
+        const order = new Order.OrderController(v);
+        const heard = vi.fn();
+        order.onWillChange(heard);
+        await expect(order.restore('sort-probe')).rejects.toThrow('order.restore: unknown kind sort-probe');
+        expect(heard).not.toHaveBeenCalled();
+        expect(v._waitForRenderIdle).not.toHaveBeenCalled();
+    });
+
     it('restores nothing when another order committed during the wait', async () => {
         const v = fakeViewer({ mediaFiles: f('c', 'a'), originalMediaFiles: f('a', 'c'), isSortedBySimilarity: true });
         v._waitForRenderIdle = vi.fn(async () => {

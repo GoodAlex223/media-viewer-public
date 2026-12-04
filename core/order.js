@@ -170,6 +170,9 @@ export class OrderController {
     // The one Restore Order protocol (PR #85 #21): `kind` 'similarity' (the Sort button's Restore Order) or
     // 'prediction' (the AI sort's toggle-off). Each caller has passed its own refusals.
     async restore(kind) {
+        if (kind !== 'similarity' && kind !== 'prediction') {
+            throw new Error(`order.restore: unknown kind ${kind}`);
+        }
         const v = this.viewer;
         const prediction = kind === 'prediction';
         // The order on screen changes, so it signals first (G2 PR 1, F2): a pending "Show" offer is dismissed, and a
