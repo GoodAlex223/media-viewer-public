@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { vi } from 'vitest';
 import { FeatureCacheStore } from '../feature-cache-store.js';
+import { OrderController } from '../core/order.js';
 
 const require = createRequire(import.meta.url);
 const { createFeatureCacheLedger, validateWriteHeader, checkClose } = require('../feature-cache-ledger.js');
@@ -327,6 +328,9 @@ export function makeHost(main, { enableClipFeatures = false } = {}) {
     };
     const host = {
         // Folder and list
+        get order() {
+            return (this.__order ??= viewerOrder(this));
+        },
         mediaFiles: [],
         baseFolderPath: '',
         currentFolderPath: '',
@@ -527,6 +531,17 @@ export function fieldSortState(ctx) {
             ctx.sortAbortController?.abort();
         },
     };
+}
+
+/**
+ * A real OrderController (core/order.js) on a glue mock (v2 P1b, plan Task 3), with the renderer's one listener: the
+ * will-change signal calls the mock's own _invalidateSimilarityRun, as MediaViewer's constructor wires it. A mock adds
+ * `get order() { return (this.__order ??= viewerOrder(this)); }`.
+ */
+export function viewerOrder(ctx) {
+    const order = new OrderController(ctx);
+    order.onWillChange(() => ctx._invalidateSimilarityRun?.());
+    return order;
 }
 
 /** A ModuleHost stand-in (v2 P1a) with no modules: ready at once, visits and deactivation recorded. */

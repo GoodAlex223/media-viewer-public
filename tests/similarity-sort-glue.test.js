@@ -7,7 +7,8 @@ import * as HashPool from '../hash-pool.js';
 import * as HashParity from '../hash-parity.js';
 import * as MainThreadHash from '../main-thread-hash.js';
 import { fakeHashPool } from './hash-pool-harness.js';
-import { fieldSortState } from './feature-cache-harness.js';
+import { fieldSortState, viewerOrder } from './feature-cache-harness.js';
+import * as Order from '../core/order.js';
 import { Notifier } from '../core/notifications.js';
 
 const require = createRequire(import.meta.url);
@@ -18,6 +19,7 @@ const source = fs.readFileSync(path.join(__dirname, '..', 'media-viewer.js'), 'u
 // media-viewer.js imports the module as a namespace. An extracted method runs in the global scope, so
 // it resolves `SimilaritySort` through the global object.
 globalThis.SimilaritySort = SimilaritySort;
+globalThis.Order = Order;
 globalThis.HashPool = HashPool;
 globalThis.HashParity = HashParity;
 globalThis.MainThreadHash = MainThreadHash;
@@ -84,6 +86,9 @@ function similarityCtx(overrides = {}) {
         get sorting() {
             return fieldSortState(this);
         },
+        get order() {
+            return (this.__order ??= viewerOrder(this));
+        },
         isTournamentMode: false,
         isPredictionSorting: false,
         isComputingHashes: false,
@@ -112,7 +117,6 @@ function similarityCtx(overrides = {}) {
         _reportHashCanaryFailure: vi.fn(),
         // Both Restore Order handlers delegate to the shared protocol (PR #85 #21): the real one, by default.
         _restoreOriginalOrder: extract('_restoreOriginalOrder'),
-        _originalOrderOverLive: extract('_originalOrderOverLive'),
         showMedia: vi.fn(async () => {}),
         showNotification: vi.fn(),
         updateSortPredictionButton: vi.fn(),
@@ -1249,7 +1253,7 @@ describe('_applySimilarityOrder (spec § 8, A4)', () => {
     // user who navigated meanwhile is not moved to index 0 under their hands. Show passes no mark.
     it('declines (acted) with its stats when the user acted since the mark (#3)', async () => {
         const ctx = applyCtx({ moveHistory: [], isCompareMode: false });
-        const mark = SimilaritySort.takeUserMark(ctx);
+        const mark = Order.takeUserMark(ctx);
         ctx._waitForRenderIdle = vi.fn(async () => {
             ctx.currentIndex = 3; // Next, during the wait
             return true;
@@ -1269,7 +1273,7 @@ describe('_applySimilarityOrder (spec § 8, A4)', () => {
     // emptied list ends quietly instead of offering Show over the empty screen.
     it("an emptied list declines 'empty' even though the user acted since the mark", async () => {
         const ctx = applyCtx({ moveHistory: [], isCompareMode: false });
-        const mark = SimilaritySort.takeUserMark(ctx);
+        const mark = Order.takeUserMark(ctx);
         ctx._waitForRenderIdle = vi.fn(async () => {
             ctx.mediaFiles.splice(0); // every file moved away during the wait
             ctx.moveHistory.push({}, {}, {}, {});

@@ -6,7 +6,8 @@ import * as LikeOrSkip from '../like-or-skip.js';
 import * as CompareQueue from '../compare-queue.js';
 import * as SimilaritySort from '../similarity-sort.js';
 import * as HashPool from '../hash-pool.js';
-import { fieldSortState, stubFeatureCacheStore, stubModuleHost } from './feature-cache-harness.js';
+import { fieldSortState, stubFeatureCacheStore, stubModuleHost, viewerOrder } from './feature-cache-harness.js';
+import * as Order from '../core/order.js';
 
 const require = createRequire(import.meta.url);
 const fs = require('fs');
@@ -18,6 +19,7 @@ const source = fs.readFileSync(path.join(__dirname, '..', 'media-viewer.js'), 'u
 globalThis.LikeOrSkip = LikeOrSkip;
 globalThis.CompareQueue = CompareQueue;
 globalThis.SimilaritySort = SimilaritySort;
+globalThis.Order = Order;
 globalThis.HashPool = HashPool;
 
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
@@ -300,14 +302,9 @@ describe('a failed similarity sort leaves the list and the skips as they are (sp
 
 describe('every method that reassigns mediaFiles announces it through _onOrderChanged (spec § 4 control)', () => {
     // Methods that put a new ORDER of mediaFiles on screen. Each must call the hook.
-    const ORDER_CHANGERS = [
-        'loadFolder',
-        'restoreOriginalOrderForTournament',
-        'applyPredictionSortResult',
-        '_applySimilarityOrder',
-        // Restore Order, for both handleSortBySimilarity and the AI toggle-off in handleSortByPrediction (PR #85 #21)
-        '_restoreOriginalOrder',
-    ];
+    // Restore Order, the Tournament reset and the similarity commit moved to core/order.js in v2 P1b (Task 3): the
+    // core/ scan below holds them.
+    const ORDER_CHANGERS = ['loadFolder', 'applyPredictionSortResult'];
     // Reviewed exemptions: assignments that are not a new order on screen, and why.
     const EXEMPT = {
         constructor: 'the initial empty list',
@@ -360,6 +357,66 @@ describe('every method that reassigns mediaFiles announces it through _onOrderCh
     it('every listed method still assigns this.mediaFiles (no stale entries)', () => {
         const sites = assignmentSites();
         expect([...ORDER_CHANGERS, ...Object.keys(EXEMPT)].filter((m) => !sites.has(m))).toEqual([]);
+    });
+});
+
+// v2 spec § 15: only core/order.js assigns the list. The commit, Restore Order and the Tournament reset moved there in
+// P1b (plan Task 3), so the scan above, which reads media-viewer.js, would no longer see them: this one reads core/.
+describe('in core/, only the reviewed OrderController methods assign mediaFiles (v2 P1b Task 3)', () => {
+    const CORE_ORDER_CHANGERS = { 'order.js': ['commit', 'restore', 'restoreForTournament'] };
+    const coreDir = path.join(__dirname, '..', 'core');
+
+    // Method name → its lines, for every method of `src` that assigns `<anything>.mediaFiles =`.
+    function coreAssignments(src) {
+        const lines = src.split('\n');
+        const sites = new Map();
+        let method = null;
+        for (const line of lines) {
+            const h = line.match(METHOD_HEADER);
+            if (h && !NOT_METHODS.has(h[2])) {
+                method = h[2];
+            }
+            if (/\.mediaFiles = /.test(line)) {
+                sites.set(method, [...(sites.get(method) ?? []), line]);
+            }
+        }
+        return sites;
+    }
+    // From a method's header to the next method header.
+    function slice(src, name) {
+        const lines = src.split('\n');
+        const header = (l) => {
+            const h = l.match(METHOD_HEADER);
+            return h && !NOT_METHODS.has(h[2]) ? h[2] : null;
+        };
+        const start = lines.findIndex((l) => header(l) === name);
+        let end = start + 1;
+        while (end < lines.length && !header(lines[end])) end++;
+        return lines.slice(start, end).join('\n');
+    }
+
+    const files = fs.readdirSync(coreDir).filter((n) => n.endsWith('.js'));
+
+    it('each core file assigns the list only in its reviewed methods, and each of them announces the order', () => {
+        for (const name of files) {
+            const src = fs.readFileSync(path.join(coreDir, name), 'utf-8');
+            const sites = [...coreAssignments(src).keys()].sort();
+            expect([name, sites]).toEqual([name, [...(CORE_ORDER_CHANGERS[name] ?? [])].sort()]);
+            for (const m of sites) {
+                expect([name, m, slice(src, m).includes('_onOrderChanged(')]).toEqual([name, m, true]);
+            }
+        }
+    });
+
+    it('every reviewed core file exists', () => {
+        expect(Object.keys(CORE_ORDER_CHANGERS).filter((n) => !files.includes(n))).toEqual([]);
+    });
+
+    it('catches an assignment planted in another core file', () => {
+        const planted =
+            fs.readFileSync(path.join(coreDir, 'progress.js'), 'utf-8') +
+            '\nclass Planted {\n    leak(viewer) {\n        viewer.mediaFiles = [];\n    }\n}\n';
+        expect([...coreAssignments(planted).keys()]).toEqual(['leak']);
     });
 });
 
@@ -1269,6 +1326,9 @@ describe('the change-folder button refuses before it wipes anything (G2 final re
             loadFolder: vi.fn(async () => {}),
             showNotification: vi.fn(),
             _invalidateSimilarityRun: vi.fn(),
+            get order() {
+                return (this.__order ??= viewerOrder(this));
+            },
             _refuseIfFileOpInFlight: extract('_refuseIfFileOpInFlight'),
             _folderLoadInFlight: false,
             _refuseIfFolderLoadInFlight() {

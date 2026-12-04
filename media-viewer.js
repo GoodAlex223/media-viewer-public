@@ -15,6 +15,7 @@ import * as HashParity from './hash-parity.js';
 import { Notifier } from './core/notifications.js';
 import { SortState, formatSortPerf } from './core/sorting.js';
 import { ProgressCard } from './core/progress.js';
+import * as Order from './core/order.js';
 import { ModuleHost } from './core/module-host.js';
 import { ModulesPanel } from './core/modules-panel.js';
 
@@ -165,6 +166,10 @@ class MediaViewer {
         this.isSortedBySimilarity = false;
         this.originalMediaFiles = []; // Backup of original order
         this.sorting = new SortState(); // the one sort run, either sort's (core/sorting.js; the two getters read it)
+        // The order on screen: the commit, Restore Order and the will-change signal (core/order.js). The similarity
+        // run listens until P1b's PR 2 moves it into its module.
+        this.order = new Order.OrderController(this);
+        this.order.onWillChange(() => this._invalidateSimilarityRun());
         // Bumped per similarity run and by _invalidateSimilarityRun (every folder load, both Restore Order paths,
         // Tournament entry, the AI sort's start): a run, or a Show, that sees it move is stale. Each bump also aborts
         // the gen's controller, so a placement's hash pool stops with it (_bumpSimilarityRunGen)
@@ -2984,14 +2989,14 @@ class MediaViewer {
             // A skipped _abortInFlightPredictionSort() in particular never settles the pending
             // runMlSort promise, so isPredictionSorting stays true and (via the shared
             // sortAbortController mutual-exclusion guard) wedges BOTH sort paths, not just the
-            // one that was running. _invalidateSimilarityRun() makes any similarity run stale
+            // one that was running. The will-change signal makes any similarity run stale
             // (G2 spec § 6), even when the same folder is reopened: a stale run writes nothing,
             // so the old run can neither save its hashes nor reorder the folder that loads now.
             // The old folder's visit ends here too, unless _switchToFolderNow already ended it
             // (spec my call 11): its flush freezes its copy now, while mediaFiles still lists the
             // old folder, and a new visit begins on each branch below, the empty one included.
             this.cancelBackgroundExtraction();
-            this._invalidateSimilarityRun();
+            this.order.willChange('folder');
             this._abortInFlightPredictionSort();
             this.featureCacheStore.endVisit();
             this.moduleHost.endVisit();
@@ -3438,7 +3443,7 @@ class MediaViewer {
         this.tournament.releaseEngine();
         // Before the reset (G2 spec § 6): a similarity run still hashing would otherwise resume against the
         // emptied list and maps, and save or sort them, during cleanupCurrentMedia's await.
-        this._invalidateSimilarityRun();
+        this.order.willChange('folder');
         await this.cleanupCurrentMedia();
         // The visit ends at this reset, not at the listing (spec my call 11): its flush freezes the copy while the
         // list is still the old folder's. After a failed listing no visit is current, so nothing saves.
@@ -5496,88 +5501,13 @@ class MediaViewer {
         this.updateCompareUndoButton();
     }
 
-    // Restore Order (spec § 7, A1): the snapshot's order over the files still listed, then any file restored since
-    // the sort (an undo) that the snapshot lacks; a moved file is not resurrected. An empty snapshot yields the live
-    // list unchanged.
-    _originalOrderOverLive() {
-        return SimilaritySort.alignToLive(
-            this.originalMediaFiles.map((f) => f.path),
-            this.mediaFiles
-        );
-    }
-
-    // The one Restore Order protocol (PR #85 #21): `kind` 'similarity' (the Sort button's Restore Order) or
-    // 'prediction' (the AI sort's toggle-off). Each caller has passed its own refusals.
+    // Restore Order and the Tournament reset (core/order.js, v2 P1b plan D2). `kind` 'similarity' (the Sort button's
+    // Restore Order) or 'prediction' (the AI sort's toggle-off); each caller has passed its own refusals.
     async _restoreOriginalOrder(kind) {
-        const prediction = kind === 'prediction';
-        // The order on screen changes, so it invalidates first (G2 PR 1, F2): a pending "Show" offer is dismissed,
-        // and a Show whose apply is in flight goes stale and commits nothing over the restored order. Before the wait
-        // below, so a press refused after the wait has already dismissed the offer, by design.
-        this._invalidateSimilarityRun();
-        // Any order committed during the wait (a folder load, a sort) bumps this; see the re-check below.
-        const orderGen = this._orderGeneration;
-        // showMedia() returns early on isLoading: a restore committed mid-render would leave the screen on another
-        // file than the cursor, and a rating key would then move a file the user has not seen (T6). The wait is
-        // capped: a render still running at the cap refuses the restore (PR #85 review #2). The trade-off: a
-        // stranded isLoading now keeps Restore Order refusing, instead of restoring under a render.
-        if (!(await this._waitForRenderIdle())) {
-            this.showNotification('Wait for the file to finish loading', 'info');
-            return;
-        }
-        // The wait yielded: re-check, with no await from here to the commit. First, another order committed during
-        // the wait: its originalMediaFiles may no longer be the folder order (a cache-hit similarity sort snapshots
-        // the order on screen, and its finally releases isComputingHashes), so every flag below can pass and
-        // restoring now would restore to the sorted order (fix round 1). Then: already restored (a second press, a
-        // folder load), a re-sort or an AI sort started (the re-sort chip can start one), or Tournament mode.
-        if (this._orderGeneration !== orderGen) {
-            return;
-        }
-        const stillSorted = prediction ? this.isSortedByPrediction : this.isSortedBySimilarity;
-        if (!stillSorted || this.isTournamentMode || this.isComputingHashes || this.isPredictionSorting) {
-            return;
-        }
-        if (this._refuseIfFileOpInFlight() || this._refuseIfFolderLoadInFlight()) {
-            return;
-        }
-        this.mediaFiles = this._originalOrderOverLive();
-        if (prediction) {
-            this.isSortedByPrediction = false;
-        } else {
-            this.isSortedBySimilarity = false;
-        }
-        this._onOrderChanged('other');
-        if (prediction) {
-            this.mlComparePairIndex = 0;
-        }
-        this.currentIndex = 0;
-        await this.showMedia();
-        if (prediction) {
-            this.updateSortPredictionButton();
-            this.showNotification('Restored original order', 'info');
-        } else {
-            this.showNotification('📋 Restored original order', 'success');
-            this.sortSimilarityBtn.querySelector('.btn-label').textContent = 'Sort by Similarity';
-        }
+        return this.order.restore(kind);
     }
-
-    // Tournament mode is strict + deterministic: it operates on the canonical folder order, not
-    // a transient sort. Restore the pre-sort order (if any) on entry. predictionScores are kept
-    // so the config modal's AI-seeding option still works — that's the in-tournament equivalent
-    // of sorting first.
     restoreOriginalOrderForTournament() {
-        // A pending similarity order is not for Tournament mode (G2 PR 1), and a Show whose apply is in flight must
-        // not commit behind the config modal: isTournamentMode is set only at Start (F2).
-        this._invalidateSimilarityRun();
-        if ((this.isSortedBySimilarity || this.isSortedByPrediction) && this.originalMediaFiles.length > 0) {
-            this.mediaFiles = this._originalOrderOverLive();
-        }
-        this.isSortedBySimilarity = false;
-        this.isSortedByPrediction = false;
-        this._onOrderChanged('other');
-        this.mlComparePairIndex = 0;
-        this.currentIndex = 0;
-        const simLabel = this.sortSimilarityBtn?.querySelector('.btn-label');
-        if (simLabel) simLabel.textContent = 'Sort by Similarity';
+        this.order.restoreForTournament();
     }
 
     // Show/hide the header sort controls. Hidden while in tournament mode so sorting can't run
@@ -7144,16 +7074,16 @@ class MediaViewer {
 
     // Makes any similarity run, and any Show whose apply is in flight, stale (the gen moves), and dismisses a pending
     // "Show" offer. A run still computing is also aborted, so its worker stops, and its progress card is cleared
-    // here: the stale run's own ending touches nothing. Callers, and why the bump is safe at each:
-    // - loadFolder and _switchToFolderNow: the folder being left owns the run and the offer.
-    // - _restoreOriginalOrder (the similarity Restore Order and the AI sort's toggle-off), and the AI sort's start
-    //   (handleSortByPrediction): each changes the order on screen, so an order computed for the old one must not
-    //   commit over it (F2).
-    // - restoreOriginalOrderForTournament: Tournament entry, and again at the modal's Start or Continue (PR #85 review
-    //   #7). isTournamentMode is set only at Start, after the config modal, so the apply's tournament check alone
-    //   would let Show commit behind the modal (F2).
-    // None of the last four is reachable while a run computes (each refuses while isComputingHashes), so for them
-    // this only bumps the gen and dismisses the offer.
+    // here: the stale run's own ending touches nothing. It runs as the order's will-change listener (core/order.js,
+    // v2 P1b); each reason, and why the bump is safe at each:
+    // - 'folder' (loadFolder and _switchToFolderNow): the folder being left owns the run and the offer.
+    // - 'restore' (the similarity Restore Order and the AI sort's toggle-off) and 'ai-sort' (handleSortByPrediction's
+    //   start): each changes the order on screen, so an order computed for the old one must not commit over it (F2).
+    // - 'tournament': Tournament entry, and again at the modal's Start or Continue (PR #85 review #7).
+    //   isTournamentMode is set only at Start, after the config modal, so the apply's tournament check alone would
+    //   let Show commit behind the modal (F2).
+    // Only 'folder' is reachable while a run computes (the others refuse while isComputingHashes), so for them this
+    // only bumps the gen and dismisses the offer.
     _invalidateSimilarityRun() {
         this._bumpSimilarityRunGen();
         this._dismissSimilarityOffer();
@@ -7255,7 +7185,7 @@ class MediaViewer {
             startIndex: this.currentIndex,
             startPath: this.mediaFiles[this.currentIndex]?.path ?? null,
             snapshot: [...this.mediaFiles],
-            mark: SimilaritySort.takeUserMark(this),
+            mark: Order.takeUserMark(this),
             hashSaveWarned: false,
         };
         // One perf line per run (spec A2). Milliseconds accumulate per phase; a phase that never ran stays null
@@ -7651,7 +7581,7 @@ class MediaViewer {
                 // under their hands: the order waits on a sticky "Show" (spec D3, my call 2). Checked here, so a user
                 // who already acted is spared the placement, and again by the apply at its commit (PR #85 review #3),
                 // after its own placement and render wait.
-                if (SimilaritySort.userActedSince(run.mark, SimilaritySort.takeUserMark(this))) {
+                if (Order.userActedSince(run.mark, Order.takeUserMark(this))) {
                     this._offerSimilarityOrder(entry);
                     perf.outcome = 'offered';
                 } else {
@@ -7768,63 +7698,18 @@ class MediaViewer {
         const genSignal = this._similarityGenAbort.signal;
         const hashing = { ...hashHooks, signal: signal ? AbortSignal.any([signal, genSignal]) : genSignal };
         const { order, stats } = await this.applyCachedSortOrder(entry, entry.algorithm, isLive, hashing);
-        const renderSettled = await this._waitForRenderIdle();
-
-        // No await from here to the end of the commit: a file moved during one would come back.
-        if (this._isStaleSimilarityRun(entry)) {
-            return { applied: false, reason: 'stale' };
-        }
-        if (signal?.aborted) {
-            // Cancel pressed during the render-idle wait: the run's catch classifies it as cancelled.
+        // The commit (core/order.js): the render-idle wait, then the checks and the write with no await between.
+        const result = await this.order.commit(
+            order.map((f) => f.path),
+            { kind: 'similarity', mark, isLive }
+        );
+        if (result.reason === 'stale' && !this._isStaleSimilarityRun(entry)) {
+            // Not stale, so its own signal was aborted: Cancel pressed during the render-idle wait. The run's catch
+            // classifies it as cancelled.
             throw new Error('Sorting cancelled by user');
         }
-        if (this.isTournamentMode) {
-            return { applied: false, reason: 'tournament' };
-        }
-        if (this._fileOpInFlight) {
-            // A file action is moving files: a reorder now would leave the screen and the cursor on different
-            // files when it finishes. The caller offers "Show" instead.
-            return { applied: false, reason: 'busy', stats };
-        }
-        if (this._folderLoadInFlight) {
-            // A folder load is listing its files (M2): it bumps the run counter only after that await, so the
-            // stale check above cannot see it yet. Same reasoning as the file action; the load then dismisses
-            // the offer.
-            return { applied: false, reason: 'busy', stats };
-        }
-        if (this.mediaFiles.length === 0) {
-            return { applied: false, reason: 'empty' };
-        }
-        // After 'empty': moving every file away is itself a user action, and a Show over the empty screen would do
-        // nothing, so an emptied list ends quietly (F1) rather than as 'acted'.
-        if (mark && SimilaritySort.userActedSince(mark, SimilaritySort.takeUserMark(this))) {
-            // The user acted since the run's press (navigated during the placement, which hashes new files in its
-            // hash pool, or during the render wait): the order waits on "Show" (spec D3, PR #85 review #3).
-            return { applied: false, reason: 'acted', stats };
-        }
-        if (!renderSettled) {
-            // The render-idle wait hit its cap with a render still running (PR #85 review #2): showMedia() would
-            // return early on isLoading, leaving the screen on one file and the cursor on another. The caller turns
-            // 'busy' into an offer (the run) or a re-offer (Show). The trade-off: a stranded isLoading now keeps Show
-            // re-offering, instead of committing under a render.
-            return { applied: false, reason: 'busy', stats };
-        }
-        // Restore Order's snapshot is taken here, at the commit. A force re-sort from the sorted state keeps the
-        // existing one, so Restore Order still returns to the true disk order.
-        if (!this.isSortedBySimilarity) {
-            this.originalMediaFiles = [...this.mediaFiles];
-        }
-        // The computed order over the live list: a file moved since is dropped, a file restored after the
-        // placement ran is kept (appended).
-        this.mediaFiles = SimilaritySort.alignToLive(
-            order.map((f) => f.path),
-            this.mediaFiles
-        );
-        this.isSortedBySimilarity = true;
-        this._onOrderChanged('other');
-        this.currentIndex = 0;
-        // The caller renders and sets the button label (M6), at the point its own flags are released.
-        return { applied: true, stats, committedPaths: this.mediaFiles.map((f) => f.path) };
+        // A 'busy' or 'acted' decline carries the placement's stats, so the caller can save what it hashed (#6).
+        return result.applied || result.reason === 'busy' || result.reason === 'acted' ? { ...result, stats } : result;
     }
 
     // A computed order the user did not ask to see yet: a sticky "Similarity order ready — Show". One offer at a
@@ -8936,7 +8821,7 @@ class MediaViewer {
             return false;
         }
         // Every listed file stays (G3 member 4): one the result omits goes after the ordered ones, with no new score.
-        const sorted = SimilaritySort.alignToLive(orderedPaths, this.mediaFiles);
+        const sorted = Order.alignToLive(orderedPaths, this.mediaFiles);
         // Sync prediction scores so badges align with the re-ordered files.
         if (result.scores) {
             for (const [filename, score] of Object.entries(result.scores)) {
@@ -9732,7 +9617,7 @@ class MediaViewer {
         this.isPredictionSorting = true;
         // The AI order replaces a pending similarity order (G2 PR 1, A9), and a Show whose apply is in flight goes
         // stale: otherwise one could commit after this sort finished, over its order and its originalMediaFiles (F2).
-        this._invalidateSimilarityRun();
+        this.order.willChange('ai-sort');
         this.updateSortPredictionButton(); // the re-sort chip hides while a sort runs
         const sortController = new AbortController();
         this.sorting.begin('ai-sort', sortController);

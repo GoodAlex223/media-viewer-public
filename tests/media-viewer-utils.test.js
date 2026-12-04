@@ -8,12 +8,14 @@ import * as SimilaritySort from '../similarity-sort.js';
 import * as HashPool from '../hash-pool.js';
 import { formatSortPerf } from '../core/sorting.js';
 import { CoalescingSaver } from '../coalescing-saver.js';
-import { fieldSortState, stubFeatureCacheStore, stubModuleHost } from './feature-cache-harness.js';
+import { fieldSortState, stubFeatureCacheStore, stubModuleHost, viewerOrder } from './feature-cache-harness.js';
+import * as Order from '../core/order.js';
 import { fakeHashPool } from './hash-pool-harness.js';
 // Extracted methods resolve media-viewer.js's namespace import through the global object (G2).
 globalThis.LikeOrSkip = LikeOrSkip;
 globalThis.CompareQueue = CompareQueue;
 globalThis.SimilaritySort = SimilaritySort;
+globalThis.Order = Order;
 globalThis.HashPool = HashPool;
 globalThis.formatSortPerf = formatSortPerf;
 const require = createRequire(import.meta.url);
@@ -1831,6 +1833,9 @@ describe('handleSortByPrediction lifecycle', () => {
             get sorting() {
                 return fieldSortState(this);
             },
+            get order() {
+                return (this.__order ??= viewerOrder(this));
+            },
             sortAbortController: null,
             sortRunId: 0,
             isPredictionSorting: false,
@@ -1880,7 +1885,6 @@ describe('handleSortByPrediction lifecycle', () => {
             _invalidateSimilarityRun: vi.fn(),
             // The toggle-off delegates to the shared Restore Order protocol (PR #85 #21).
             _restoreOriginalOrder: extractAsyncMethod('_restoreOriginalOrder'),
-            _originalOrderOverLive: extractMethod('_originalOrderOverLive'),
             ...overrides,
         };
         if (!ctx.featureCacheStore) {
@@ -5589,6 +5593,9 @@ describe('loadFolder empty-folder teardown (Fix B follow-up)', () => {
 
     function makeCtx() {
         const ctx = {
+            get order() {
+                return (this.__order ??= viewerOrder(this));
+            },
             _closeTournamentPrompts: vi.fn(),
             isTournamentMode: false,
             tournament: {
