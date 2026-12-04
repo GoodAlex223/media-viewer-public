@@ -44,7 +44,7 @@ media_viewer/
 ├── atomic-write.js      # Main's folder-file writer: unique tmp, fsync, rename (in place for a held-open file), per-target order (B2)
 ├── logger.js            # Session logger: one media-viewer-<YYYY-MM-DD_HH-MM-SS>.log per launch, newest 10 kept, never deleted on quit (no "Session ended" footer = crash/kill) + append-only media-viewer-perf.log. `npm start` → %APPDATA%\media_viewer\logs; E2E (app name "Electron") → %APPDATA%\Electron\logs
 ├── main/                # v2 main-process code: module-registry.js (manifests, resolution, modules.json), folder-files.js (a module's per-folder files), module-ipc.js (.claude/rules/modules.md)
-├── core/                # v2 core renderer code: module-host.js, host-api.js (types), modules-panel.js (F1's Modules section), notifications.js (.claude/rules/core.md)
+├── core/                # v2 core renderer code: module-host.js, host-api.js (types), modules-panel.js (F1's Modules section), notifications.js; P1b: sorting.js, progress.js, order.js, media.js, features-service.js (.claude/rules/core.md)
 ├── modules/             # v2 first-party modules, one folder each (module.json + ui/ + workers/); none until P1b
 ├── preload.js           # Security bridge (contextBridge → window.electronAPI): named, folder-scoped calls only (no generic invoke/readFile/writeFile)
 ├── media-viewer.js      # Renderer: all UI logic (MediaViewer class)

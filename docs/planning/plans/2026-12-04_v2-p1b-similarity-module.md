@@ -46,7 +46,7 @@
 **Context**: the pilot's second half. P1a built the host (archive PR #100, `4008890`). Every later extraction copies what P1b settles.
 
 **Success Criteria**:
-- [ ] Task 0's baseline recorded before PR 1's first commit
+- [x] Task 0's baseline recorded (the pinned build `8fa0586`; the 31,913-file stepping run after Task 1's commit, on that same build)
 - [ ] PR 1 merged: the shared pieces in `core/`, the host groups with contract tests and a fixture module, all suites green, no behaviour change
 - [ ] PR 2 merged: the module, the renderer clusters gone, tests rewired with no assertion weakened, rules moved with the rule-loss check
 - [ ] Same orders for vptree, mst and clip (and simple below its cap); timings within the bar (design § 7)
@@ -206,15 +206,15 @@ The manifest (`modules/similarity/module.json`, PR 2):
 
 Design § 7. On `main` after G2's merge (or today's `main` if G2 slips; the log says which).
 
-- [ ] **Step 0: Branch and record.** Create `g1-v2-p1b-host` from that `main`; commit the design and this plan, each linked from `docs/README.md` (the pre-commit index check refuses an unlinked spec): `docs(plan): v2 P1b design and plan`.
-- [ ] **Step 1: Pin the baseline build.** `git worktree add ..\mv-baseline <sha>` (copy, no junctions), `npm ci` there. Record `<sha>` in the log.
-- [ ] **Step 2: Profile copy.** Copy `%APPDATA%\media_viewer` to the research folder; every run sets `MV_USER_DATA_DIR` to a fresh copy of it.
-- [ ] **Step 3: Write the harness** in the research folder (not the repo): it launches a checkout's Electron through one shared launcher, a frozen copy of the baseline's `tests/e2e/helpers/` launch code with the checkout as a parameter (G2 changes the repo's copy, which would launch the two builds differently; each run records `visibilityState` and `hasFocus()`, and Task 13 compares only runs where both builds match), grants and loads a folder, accepts the >1,000-file `confirm`, and reports, per run: launch → first media element loaded (ms); 20 Next steps (median ms from keypress to the new media's `load`); a forced re-sort (Shift+click on `#sortSimilarityBtn`) read from the run's `Similarity sort:` perf line; after a relaunch, a plain press on a folder with a saved order (the cache-hit apply) from the same line. It acts through the UI only (clicks and keys), so the same harness drives both builds.
-- [ ] **Step 4: Check what a load writes.** List the 6,745-file folder's dot-files before and after one launch with no sort. Expected: no new file. If `.feature_cache.json` appears, stop and tell the user.
-- [ ] **Step 5: Noise floor.** Three baseline-vs-baseline pairs on the 6,745-file folder. Record each measure's spread; the bar is the larger of 10% and that spread (design § 7).
-- [ ] **Step 6: The orders.** On the 6,745-file folder, one sort each for vptree and mst; copy `.sort_cache.json` out after each. On a copy of a 128-file folder in the scratchpad: simple (below its K cap), and clip with CLIP on. Keep the four `sortedPaths` lists in the research folder.
-- [ ] **Step 7: Cold scale run, stepping while it runs.** One cold vptree sort on the 31,913-file folder; during its hash phase the harness presses Next every 3 s and records each step's ms (median, 95th percentile, longest, and the steps that overlapped a hash-cache save, from the session log's timestamps). Record the run's perf line; delete only the two cache files it created.
-- [ ] **Step 8: Log** counts and timings only in § 4, each folder by its file count.
+- [x] **Step 0: Branch and record.** Create `g1-v2-p1b-host` from that `main`; commit the design and this plan, each linked from `docs/README.md` (the pre-commit index check refuses an unlinked spec): `docs(plan): v2 P1b design and plan`.
+- [x] **Step 1: Pin the baseline build.** `git worktree add ..\mv-baseline <sha>` (copy, no junctions), `npm ci` there. Record `<sha>` in the log.
+- [x] **Step 2: Profile copy.** Copy `%APPDATA%\media_viewer` to the research folder; every run sets `MV_USER_DATA_DIR` to a fresh copy of it.
+- [x] **Step 3: Write the harness** in the research folder (not the repo): it launches a checkout's Electron through one shared launcher, a frozen copy of the baseline's `tests/e2e/helpers/` launch code with the checkout as a parameter (G2 changes the repo's copy, which would launch the two builds differently; each run samples the real window from main (minimised, visible, focused) at launch, after every step and at close, since Playwright keeps the page itself reading 'visible'; Task 13 compares only runs whose window was never minimised or hidden), grants and loads a folder, accepts the >1,000-file `confirm`, and reports, per run: launch → first media element loaded (ms); 20 Next steps (median ms from keypress to the new media's `load`); a forced re-sort (Shift+click on `#sortSimilarityBtn`) read from the run's `Similarity sort:` perf line; after a relaunch, a plain press on a folder with a saved order (the cache-hit apply) from the same line. It acts through the UI only (clicks and keys), so the same harness drives both builds.
+- [x] **Step 4: Check what a load writes.** List the 6,745-file folder's dot-files before and after one launch with no sort. Expected: no new file. If `.feature_cache.json` appears, stop and tell the user.
+- [x] **Step 5: Noise floor.** Three baseline-vs-baseline pairs on the 6,745-file folder. Record each measure's spread; the bar is the larger of 10% and that spread (design § 7).
+- [x] **Step 6: The orders.** On the 6,745-file folder, one sort each for vptree and mst; copy `.sort_cache.json` out after each. On a copy of a 128-file folder in the scratchpad: simple (below its K cap), and clip with CLIP on. Keep the four `sortedPaths` lists in the research folder.
+- [x] **Step 7: Cold scale run, stepping while it runs.** One cold vptree sort on the 31,913-file folder; during its hash phase the harness presses Next every 3 s and records each step's ms (median, 95th percentile, longest, and the steps that overlapped a hash-cache save, from the session log's timestamps). Record the run's perf line; delete only the two cache files it created.
+- [x] **Step 8: Log** counts and timings only in § 4, each folder by its file count.
 
 ---
 
@@ -242,11 +242,11 @@ Design § 7. On `main` after G2's merge (or today's `main` if G2 slips; the log 
   ```
 - `MediaViewer`: `this.sorting = new SortState()`; `get isComputingHashes()` → `this.sorting.isRunning('similarity')` and `get sortAbortController()` → `this.sorting.controller` (D15). Every **write** of either (`grep -n "isComputingHashes =\|sortAbortController =" media-viewer.js`) becomes `begin`/`end`. `isPredictionSorting` stays the AI sort's own re-entrancy flag (338), and the AI sort calls `begin('ai-sort', controller)` where it assigns `sortAbortController` today. `_logSortPerf(perf)` becomes a one-line call of `formatSortPerf` + `logPerf`.
 
-- [ ] **Step 1: Write the failing tests** — `begin` twice throws; `end` with a stale controller leaves the active run; `isRunning('similarity')` false while `'ai-sort'` runs; `abort()` aborts only the active controller; `formatSortPerf` gives byte-identical text to today's for a cache-hit perf and a cold-run perf (expected strings copied from the two lines in today's perf log, folder-free).
-- [ ] **Step 2: Run, see them fail.** `npx vitest run tests/sorting-state.test.js`. Expected: FAIL (module not found).
-- [ ] **Step 3: Implement** `core/sorting.js`, the getters, and the writes. Glue mocks of `_beginSimilarityRunState`/`_endSimilarityRunState` and the AI sort's start gain a `sorting` fake; mocks that set the two names as plain fields stay as they are. No assertion changes.
-- [ ] **Step 4: Run the whole unit suite.** `npx vitest run`. Expected: PASS, count noted.
-- [ ] **Step 5: Commit** `refactor(core): the shared sort-run state moves to core/sorting.js`
+- [x] **Step 1: Write the failing tests** — `begin` twice throws; `end` with a stale controller leaves the active run; `isRunning('similarity')` false while `'ai-sort'` runs; `abort()` aborts only the active controller; `formatSortPerf` gives byte-identical text to today's for a cache-hit perf and a cold-run perf (expected strings copied from the two lines in today's perf log, folder-free).
+- [x] **Step 2: Run, see them fail.** `npx vitest run tests/sorting-state.test.js`. Expected: FAIL (module not found).
+- [x] **Step 3: Implement** `core/sorting.js`, the getters, and the writes. Glue mocks of `_beginSimilarityRunState`/`_endSimilarityRunState` and the AI sort's start gain a `sorting` fake; mocks that set the two names as plain fields stay as they are. No assertion changes.
+- [x] **Step 4: Run the whole unit suite.** `npx vitest run`. Expected: PASS, count noted.
+- [x] **Step 5: Commit** `refactor(core): the shared sort-run state moves to core/sorting.js`
 
 ### Task 2: `core/progress.js`, the progress card
 
@@ -270,9 +270,9 @@ Design § 7. On `main` after G2's merge (or today's `main` if G2 slips; the log 
   ```
 - `MediaViewer` keeps `updateSortProgress`, `updateProgressNotification`, `clearProgressNotification` as one-line delegates (D2), and `progressNotification` as a getter onto `progressCard.element`.
 
-- [ ] **Step 1: Move the existing cases** to `tests/progress-card.test.js` against `ProgressCard`, assertions unchanged; add: `clearIfOrphaned` keeps a card while a sort runs, keeps a text-form card, and clears a sort card with nothing running. Run; FAIL.
-- [ ] **Step 2: Implement; run the whole unit suite.** Expected: PASS.
-- [ ] **Step 3: Commit** `refactor(core): the progress card moves to core/progress.js`
+- [x] **Step 1: Move the existing cases** to `tests/progress-card.test.js` against `ProgressCard`, assertions unchanged; add: `clearIfOrphaned` keeps a card while a sort runs, keeps a text-form card, and clears a sort card with nothing running. Run; FAIL.
+- [x] **Step 2: Implement; run the whole unit suite.** Expected: PASS.
+- [x] **Step 3: Commit** `refactor(core): the progress card moves to core/progress.js`
 
 ### Task 3: `core/order.js`, the commit, Restore Order and the order signals
 
@@ -303,11 +303,11 @@ Design § 7. On `main` after G2's merge (or today's `main` if G2 slips; the log 
 - `restore` and `restoreForTournament` call `willChange('restore')` / `willChange('tournament')` where they call `_invalidateSimilarityRun()` today; `loadFolder` and `_switchToFolderNow` call `willChange('folder')`; the AI sort's start calls `willChange('ai-sort')`. The renderer subscribes once: `this.order.onWillChange(() => this._invalidateSimilarityRun())`. The label writes in `restore`/`restoreForTournament` (5649, 5666) stay for now (PR 2 moves them to the module's `onOrderChanged`).
 - **The list-assignment scan follows the code** (v2 spec § 15: "only `core/order.js` assigns the list"). `tests/like-or-skip-glue.test.js` fails on a new `this.mediaFiles =` outside its reviewed lists, in `media-viewer.js` only; the assignments that move to `core/order.js` would leave it unwatched. Widen it to scan `core/*.js` for `.mediaFiles =` too, with `core/order.js`'s assignments as the reviewed list, and plant one in another core file to see it fail.
 
-- [ ] **Step 1: Write the failing tests** — the widened scan, with its planted violation; the moved `alignToLive`/mark cases; `commit` against a fake viewer: declines `stale` when `isLive()` turns false during the wait, `busy` for a file action, a folder load or an unsettled render, `tournament`, `empty`, `acted` when the mark moved; on apply it snapshots `originalMediaFiles` only when not already sorted, sets the flag, calls `_onOrderChanged('other')` once, sets `currentIndex = 0`, and returns `committedPaths`; nothing in it awaits after the wait (a spy on `_onOrderChanged` runs in the same task as the checks). `willChange` calls listeners synchronously in order and survives a throwing one. The `restore` cases ported from `tests/similarity-sort-glue.test.js` (`_restoreOriginalOrder`, `restoreOriginalOrderForTournament`, `_originalOrderOverLive`) keep their assertions.
-- [ ] **Step 2: Run, see them fail.** `npx vitest run tests/order.test.js`. Expected: FAIL.
-- [ ] **Step 3: Implement**, wire `this.order = new OrderController(this)`, add the delegates (D2), and replace the five callers.
-- [ ] **Step 4: Whole unit suite, then the E2E files** `tests/e2e/similarity-sort.test.js`, `tests/e2e/sort-progress.test.js`, `tests/e2e/rating-safety.test.js`. Expected: PASS, unchanged.
-- [ ] **Step 5: Commit** `refactor(core): order commit, Restore Order and the will-change signal move to core/order.js`
+- [x] **Step 1: Write the failing tests** — the widened scan, with its planted violation; the moved `alignToLive`/mark cases; `commit` against a fake viewer: declines `stale` when `isLive()` turns false during the wait, `busy` for a file action, a folder load or an unsettled render, `tournament`, `empty`, `acted` when the mark moved; on apply it snapshots `originalMediaFiles` only when not already sorted, sets the flag, calls `_onOrderChanged('other')` once, sets `currentIndex = 0`, and returns `committedPaths`; nothing in it awaits after the wait (a spy on `_onOrderChanged` runs in the same task as the checks). `willChange` calls listeners synchronously in order and survives a throwing one. The `restore` cases ported from `tests/similarity-sort-glue.test.js` (`_restoreOriginalOrder`, `restoreOriginalOrderForTournament`, `_originalOrderOverLive`) keep their assertions.
+- [x] **Step 2: Run, see them fail.** `npx vitest run tests/order.test.js`. Expected: FAIL.
+- [x] **Step 3: Implement**, wire `this.order = new OrderController(this)`, add the delegates (D2), and replace the five callers.
+- [x] **Step 4: Whole unit suite, then the E2E files** `tests/e2e/similarity-sort.test.js`, `tests/e2e/sort-progress.test.js`, `tests/e2e/rating-safety.test.js`. Expected: PASS, unchanged.
+- [x] **Step 5: Commit** `refactor(core): order commit, Restore Order and the will-change signal move to core/order.js`
 
 ### Task 4: `core/media.js`, the hash JPEG XL queue
 
@@ -327,9 +327,9 @@ Design § 7. On `main` after G2's merge (or today's `main` if G2 slips; the log 
   ```
 - The renderer's two callers pass a signal built from today's `isStopped` (an `AbortSignal` the caller aborts when `isStopped()` would return true); the module in PR 2 passes its run's signal.
 
-- [ ] **Step 1: Move the cases; add**: two decodes run one after the other; an aborted signal skips its turn without blocking the next; a decode that never settles frees the queue after the timeout (fake timers). FAIL.
-- [ ] **Step 2: Implement; whole unit suite; `tests/e2e/hash-parity.test.js`.** Expected: PASS.
-- [ ] **Step 3: Commit** `refactor(core): the hash JPEG XL queue moves to core/media.js`
+- [x] **Step 1: Move the cases; add**: two decodes run one after the other; an aborted signal skips its turn without blocking the next; a decode that never settles frees the queue after the timeout (fake timers). FAIL.
+- [x] **Step 2: Implement; whole unit suite; `tests/e2e/hash-parity.test.js`.** Expected: PASS.
+- [x] **Step 3: Commit** `refactor(core): the hash JPEG XL queue moves to core/media.js`
 
 ### Task 5: The host groups, core's `features` and the manifest validator
 
@@ -343,15 +343,15 @@ Design § 7. On `main` after G2's merge (or today's `main` if G2 slips; the log 
 - Produces: § 3.1. `ModuleHost`'s constructor gains `{ sorting, order, progress, media, features, render, ui, path, actions }`, each an object of plain functions MediaViewer supplies. `ModuleHost` gains `collectStashes(path) → { [id]: stash }`, `fileRemoved(path)`, `fileRestored(path, stashes)`, `orderChanged(kind)`.
 - Validator (C6 widened): `uses` = `[{ name, optional }]`, each name a known provider (core provides `['features']`); `contributes` = an object whose only known key is `sortSlot: true`, and at most one module may claim it; `workers` = paths under `workers/` ending `.js`, existing, no dot segment; `legacySettingsKeys` = strings matching `/^[A-Za-z][A-Za-z0-9]{0,63}$/`, unique across modules, never a key core uses (`enableClipFeatures`, `customShortcuts`, …: the list is `CORE_SETTINGS_KEYS` in the registry). `provides`, `appData`, `styles`, `jobs`, `tools`, `permissions` stay later keys.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
   - Registry: each new key accepted in its valid shape and refused in each invalid one (planted: an unknown service, a second `sortSlot` claimant, `workers/../x.js`, a legacy key core owns, a duplicate legacy key across two modules → both invalid, C15).
   - Host: every § 3.1 call maps to its dep; `refuseStart` order (tournament silent, then the other owner's notice); `beginRun` uses the module id as owner; `apply` passes `kind` and returns the dep's result; legacy settings read and write raw strings (`get('sortKValue')` → `'500'` stored as `'500'`, not `'"500"'`), a non-legacy key keeps the `module.<id>.` JSON form; `services.use('features')` returns core's service only when declared, else throws; `collectStashes` returns only defined stashes per id and logs a throwing hook; `fileRestored` hands each module only its own stash; `onWillChange` and `onOrderChanged` listeners of a disposed module are dropped.
   - `features`: `onEmbeddingsToggled` listeners run synchronously inside `emit`, before the emitter's next statement.
   - Glue: `_captureUndoFields` includes `moduleStashes` when a module stashed something; `restoreFeatureCachesFromHistory` calls `fileRestored(entry.originalPath, entry.moduleStashes)` before its features guard; the CLIP toggle's handler emits before `resetMlModel()`'s async tail and before `deleteSortCache('clip')`.
-- [ ] **Step 2: Run, see them fail.**
-- [ ] **Step 3: Implement.** In PR 1 the renderer's own similarity code still keeps `perceptualHashes`, the `perceptualHash` undo field and its CLIP revert; the hooks serve modules only (removed in PR 2).
-- [ ] **Step 4: Whole unit suite.** Expected: PASS.
-- [ ] **Step 5: Commit** `feat(core): host groups for P1b - sorting, order, files events, progress, media, services`
+- [x] **Step 2: Run, see them fail.**
+- [x] **Step 3: Implement.** In PR 1 the renderer's own similarity code still keeps `perceptualHashes`, the `perceptualHash` undo field and its CLIP revert; the hooks serve modules only (removed in PR 2).
+- [x] **Step 4: Whole unit suite.** Expected: PASS.
+- [x] **Step 5: Commit** `feat(core): host groups for P1b - sorting, order, files events, progress, media, services`
 
 ### Task 6: A fixture module that uses every group, and the store at scale
 
@@ -359,10 +359,10 @@ Design § 7. On `main` after G2's merge (or today's `main` if G2 slips; the log 
 - Create: `tests/e2e/fixtures/modules/sort-probe/` (`module.json`, `ui/index.js`), `tests/e2e/p1b-host.test.js`
 - Modify: `index.html` (`#sortSlot` added after today's `#sortSettings`, empty, `style="display: none"`); `media-viewer.js` (the show and hide sites, 3204–3211, 3237–3245 and `setSortControlsVisible` 5671–5686, also set the slot's display: `contents` shown, `none` hidden)
 
-- [ ] **Step 1: Write the E2E** (`launchApp({ moduleRoot, modulesEnabled: ['sort-probe'] })`, `tests/e2e/helpers`): the probe renders a button into `host.ui.sortSlot()`, which is visible with a folder loaded and hidden at the drop zone and in Tournament mode; the probe registers a sorter, calls `beginRun`, reports progress, applies a reversed order through `order.apply`, and the cursor and screen show the reversed list's first file; Restore Order through `order.restore()` brings the folder order back; a folder switch fires `onWillChange('folder')` before the probe's pending apply commits (it returns `stale`); a move of the current file calls `onFileRemoved` and an undo calls `onFileRestored` with the probe's stash; `media.decodeJxl` decodes `static.jxl`; `services.use('features').enabled()` mirrors the CLIP toggle, and toggling CLIP off fires `onEmbeddingsToggled(false)`.
-- [ ] **Step 2: The store at scale (measured, not asserted).** The probe declares `.probe_cache.json` (cap 128 MiB), writes a synthetic 31,913-entry hash-cache-shaped object, reads it back; log write and read ms beside today's `writeFolderCache`/`readFolderCache` on the same object as text (5 interleaved pairs). During each write, load a fixture image through the app scheme and time it, against the same load with no write running: that is the pause a user stepping through files would feel. Record in § 4. If the store is more than 10% slower on either side, or the image load during a write is, stop and bring the numbers to the user (Risks row 1).
-- [ ] **Step 3: Run** `npx playwright test tests/e2e/p1b-host.test.js`. Expected: PASS.
-- [ ] **Step 4: Commit** `test(e2e): a fixture module exercises every P1b host group`
+- [x] **Step 1: Write the E2E** (`launchApp({ moduleRoot, modulesEnabled: ['sort-probe'] })`, `tests/e2e/helpers`): the probe renders a button into `host.ui.sortSlot()`, which is visible with a folder loaded and hidden at the drop zone and in Tournament mode; the probe registers a sorter, calls `beginRun`, reports progress, applies a reversed order through `order.apply`, and the cursor and screen show the reversed list's first file; Restore Order through `order.restore()` brings the folder order back; a folder switch fires `onWillChange('folder')` before the probe's pending apply commits (it returns `stale`); a move of the current file calls `onFileRemoved` and an undo calls `onFileRestored` with the probe's stash; `media.decodeJxl` decodes `static.jxl`; `services.use('features').enabled()` mirrors the CLIP toggle, and toggling CLIP off fires `onEmbeddingsToggled(false)`.
+- [x] **Step 2: The store at scale (measured, not asserted).** The probe declares `.probe_cache.json` (cap 128 MiB), writes a synthetic 31,913-entry hash-cache-shaped object, reads it back; log write and read ms beside today's `writeFolderCache`/`readFolderCache` on the same object as text (5 interleaved pairs). During each write, load a fixture image through the app scheme and time it, against the same load with no write running: that is the pause a user stepping through files would feel. Record in § 4. If the store is more than 10% slower on either side, or the image load during a write is, stop and bring the numbers to the user (Risks row 1).
+- [x] **Step 3: Run** `npx playwright test tests/e2e/p1b-host.test.js`. Expected: PASS.
+- [x] **Step 4: Commit** `test(e2e): a fixture module exercises every P1b host group`
 
 ### Task 7: PR 1 — verify, measure, document, PR
 
@@ -473,7 +473,7 @@ The user approved the plan ("Looks right") and chose native execution. G2 has no
 
 Harness, raw results and the folders' names live in `%APPDATA%\media_viewer\research\2026-12-04-p1b-timing\`, outside git. Every run used a fresh copy of the user's profile (`MV_USER_DATA_DIR`), which carries the user's own sort settings: vptree, K = 45,710.
 
-- **Launch.** Both builds start through one frozen copy of the baseline's E2E launch code, with the checkout as a parameter. G2 changes the repo's copy, and a side agent noted that the two builds would otherwise be launched, and possibly throttled, differently. Every run records `visibilityState` and `hasFocus()`; all baseline runs read `visible` and focused.
+- **Launch.** Both builds start through one frozen copy of the baseline's E2E launch code, with the checkout as a parameter. G2 changes the repo's copy, and a side agent noted that the two builds would otherwise be launched, and possibly throttled, differently. Every run recorded `visibilityState` and `hasFocus()` at launch and after the load, all `visible` and focused. A second side-agent note (a covered or minimised window may be throttled) led to main-side window samples at every step, after these runs; the page cannot tell, since Playwright keeps it reading 'visible'. Measured: a minimised window under this launch is not throttled (in 2 s, 122 frames against 114 shown, and unclamped 10 ms timers). Task 13 re-runs the baseline side with the samples.
 - **Writes.** Loading the 6,745-file folder wrote no file. A sort writes only `.hash_cache.json` and `.sort_cache.json`. Feature extraction starts only from a CLIP sort or the AI sort.
 - **Noise floor** (Step 5): three baseline-vs-baseline pairs on the 6,745-file folder.
 
@@ -495,9 +495,31 @@ Harness, raw results and the folders' names live in `%APPDATA%\media_viewer\rese
   | During hashing | 80 | 159 ms | 228 ms | 273 ms |
   | During the sort | 302 | 173 ms | 210 ms | 237 ms |
 
-  Main's write of a hash-cache save (its tmp's first event to the rename, from a folder watcher) took 5 ms median, 42 ms at most. Four steps overlapped one: 159, 236, 171 and 188 ms. The two cache files the run created were deleted afterwards, after a check that both postdated its start.
+  Main's write of a hash-cache save (its tmp's first event to the rename, from a folder watcher) took 5 ms median, 42 ms at most.
+
+### 2026-12-04 — PR 1, Tasks 1–6
+
+Committed `2ee7940` (sorting), `a4eafd3` (progress card), `d58ad3b` (order), `e453766` (media), `896f826` (host groups), `f167721` (the fixture module). Unit 3,589 passed + 1 skipped. `media-viewer.js` 11,674 → 11,521; with `core/*.js`, 12,383 → about 13,060. Each task's rulings are in the execution ledger and go into § 5 at Task 7.
+
+**Task 6 Step 2, the store at scale: the stop condition was hit** (Risks row 1). A synthetic 31,913-entry hash-cache-shaped object (about 10 MB pretty-printed), 5 interleaved pairs, medians:
+
+| | Module store | Today's text channel |
+|---|---|---|
+| Write | 181 ms | 88 ms |
+| Read | 125 ms | 64 ms |
+| An image load during a write (idle: 3.5 ms) | 153 ms | 60 ms |
+
+Where the time goes (Node, the same object): the IPC copy 35 ms each way, the `firstNonJson` walk 18 ms, the pretty stringify 34 ms, the disk write 6 ms; for a read, the file read 18 ms, the parse 24 ms, the copy back 56 ms. The store moves the serialise, parse and copy work from the renderer onto main, which also serves every picture load. Brought to the user before PR 2.
+
+**The user's ruling (2026-12-04): keep the store.** PR 2 builds on the module store as designed. Task 13's stepping check on the 31,913-file cold run decides, against the baseline's median 171 ms, 95th percentile 217 ms and longest 273 ms. If it misses the bar, a text variant of the store (the module hands main ready-made text, as today) is added before PR 2 merges. That changes the folder-file IPC, so it needs a `/claude-security` scan first. Four steps overlapped one: 159, 236, 171 and 188 ms. The two cache files the run created were deleted afterwards, after a check that both postdated its start.
 
 ## 5. Key Discoveries
+
+- **The module store is about 2× slower than the text channel at 31,913 entries**, and a picture load during a save waits about 2.5× longer: the store moves the JSON work onto main, which serves the pictures (§ 4, Task 6). The user ruled to keep it; Task 13 decides with the real stepping run.
+- **An E2E launch helper is part of what a timing compares.** G2 changes the repo's copy, so the harness starts both builds through one frozen copy and records each window's visibility and focus (a side agent's note).
+- **D15's getters made a silent loss visible**: `tests/e2e/sort-progress.test.js` assigned both names as fields, which a getter-only accessor drops without an error in a page script. Its setup now begins a run.
+- **The baseline is deterministic for vptree** (two runs, the same 6,743 paths), so Task 13 can compare orders exactly.
+- **The user's K is 45,710**, so the sort phase dominates every run on these folders (about 70 s at 6,743 files, 909 s at 31,910); the hash phase is 124 s and 238 s cold.
 
 ## 6. Future Improvements
 
