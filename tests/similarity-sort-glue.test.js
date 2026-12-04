@@ -1354,16 +1354,12 @@ describe('the offer and Show (spec D3, my call 2, A7)', () => {
                 committedPaths: [],
             })),
             clearProgressNotification: vi.fn(),
+            progressCard: { clearIfOrphaned: vi.fn() },
             _similarityOffer: { entry, element: { remove: vi.fn() } },
             ...overrides,
         });
         return { ctx, entry };
     }
-
-    // The shared progress element in its two forms (#14): updateSortProgress's card carries
-    // `notification-progress`; updateProgressNotification's text form (ML scoring, extraction) never does.
-    const textCard = () => ({ parentNode: {}, classList: { contains: () => false } });
-    const sortCard = () => ({ parentNode: {}, classList: { contains: (c) => c === 'notification-progress' } });
 
     it('a new offer replaces an earlier one', () => {
         const first = { remove: vi.fn() };
@@ -1540,69 +1536,32 @@ describe('the offer and Show (spec D3, my call 2, A7)', () => {
         expect(ctx.showNotification).not.toHaveBeenCalled();
     });
 
-    // P1: Show runs outside any run; after its apply it clears the card unless a sort started meanwhile.
+    // P1: Show runs outside any run; after its apply it asks the card to clear an orphaned sort card. Which card that is
+    // (not while a sort runs, never a text-form card, a card its placement re-created after scoring's clear, #14, M8)
+    // is the card's rule since v2 P1b: tests/progress-card.test.js, clearIfOrphaned.
     it.each([
-        ['after an applied order', async () => ({ applied: true, stats: {}, committedPaths: [] }), true],
+        ['after an applied order', async () => ({ applied: true, stats: {}, committedPaths: [] })],
         [
             'after a throw',
             async () => {
                 throw new Error('boom');
             },
-            true,
         ],
-        [
-            'not when a similarity sort started meanwhile',
-            async function () {
-                this.isComputingHashes = true;
-                return { applied: true, stats: {}, committedPaths: [] };
-            },
-            false,
-        ],
-        [
-            'not when an AI sort started meanwhile',
-            async function () {
-                this.isPredictionSorting = true;
-                return { applied: true, stats: {}, committedPaths: [] };
-            },
-            false,
-        ],
-    ])('Show clears the card %s', async (_l, applyImpl, clears) => {
-        const { ctx } = showCtx({ progressNotification: sortCard() }); // the card its placement drew
+    ])('Show clears an orphaned card %s', async (_l, applyImpl) => {
+        const { ctx } = showCtx();
         const seq = [];
         ctx._applySimilarityOrder = vi.fn(async function (...args) {
             seq.push('apply');
             return applyImpl.apply(this, args);
         });
-        ctx.clearProgressNotification = vi.fn(() => seq.push('clear'));
+        ctx.progressCard.clearIfOrphaned = vi.fn(() => seq.push('clearIfOrphaned'));
         const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
         try {
             await onShow.call(ctx);
         } finally {
             errorSpy.mockRestore();
         }
-        expect(seq).toEqual(clears ? ['apply', 'clear'] : ['apply']);
-    });
-
-    // M8: a card on screen before Show (another owner's) is not Show's to clear. #14: owned by form, so a text-form
-    // card (ML scoring's, the extraction's) survives.
-    it('a text-form card that existed before Show survives it', async () => {
-        const { ctx } = showCtx({ progressNotification: textCard() });
-        await onShow.call(ctx);
-        expect(ctx._applySimilarityOrder).toHaveBeenCalledOnce();
-        expect(ctx.clearProgressNotification).not.toHaveBeenCalled();
-    });
-
-    // PR #85 review #14: a snapshot taken before Show's awaits misjudged this. Scoring's unconditional clear lands
-    // during the placement, the placement re-creates a sort card ("Placing new files…", Cancel hidden), and with
-    // no sort running nobody else will ever clear it.
-    it('a sort card its placement re-created after scoring cleared the text card is cleared by Show (#14)', async () => {
-        const { ctx } = showCtx({ progressNotification: textCard() });
-        ctx._applySimilarityOrder = vi.fn(async () => {
-            ctx.progressNotification = sortCard();
-            return { applied: true, stats: { cached: 4, added: 0, removed: 0 }, committedPaths: [] };
-        });
-        await onShow.call(ctx);
-        expect(ctx.clearProgressNotification).toHaveBeenCalledOnce();
+        expect(seq).toEqual(['apply', 'clearIfOrphaned']);
     });
 
     // PR #85 review #13: a folder switch during the render throws in the old folder; its warning must not land in
@@ -2545,64 +2504,6 @@ describe('showNotification: sticky (spec D3)', () => {
         const options = { sticky: true };
         expect(extract('showNotification').call(ctx, 'm', 'warning', options)).toBe(element);
         expect(ctx.notifier.show).toHaveBeenCalledWith('m', 'warning', options);
-    });
-});
-
-// M7: a card drawn by Show's placement (no sort flag set) has no abort to reach, so it shows no Cancel.
-describe('updateSortProgress: Cancel only while a sort can be cancelled (M7)', () => {
-    const updateSortProgress = extract('updateSortProgress');
-    let savedDocument;
-
-    // The few DOM pieces updateSortProgress touches: the card, its static markup's parts and the container.
-    function card() {
-        const parts = {};
-        const part = () => ({ textContent: '', style: {}, hidden: false, addEventListener() {} });
-        return {
-            className: '',
-            parentNode: null,
-            classList: { add() {}, remove() {} },
-            set innerHTML(_html) {
-                for (const cls of ['progress-phase', 'progress-fill', 'progress-counts', 'progress-cancel']) {
-                    parts[`.${cls}`] = part();
-                }
-            },
-            querySelector: (selector) => parts[selector] ?? null,
-        };
-    }
-
-    beforeEach(() => {
-        savedDocument = globalThis.document;
-        globalThis.document = { createElement: () => card() };
-    });
-    afterEach(() => {
-        globalThis.document = savedDocument;
-    });
-
-    it('hides Cancel on a card drawn with neither sort flag set, and shows it while a sort runs', () => {
-        const ctx = {
-            isComputingHashes: false,
-            isPredictionSorting: false,
-            progressNotification: null,
-            notificationContainer: {
-                appendChild(child) {
-                    child.parentNode = this;
-                },
-            },
-            computeSortProgressView: extract('computeSortProgressView'),
-        };
-        updateSortProgress.call(ctx, { phase: 'Placing new files', current: 1, total: 2 });
-        const cancel = ctx.progressNotification.querySelector('.progress-cancel');
-        expect(cancel.hidden).toBe(true);
-
-        ctx.isComputingHashes = true;
-        updateSortProgress.call(ctx, { phase: 'Computing hashes', current: 1, total: 2 });
-        expect(ctx.progressNotification.querySelector('.progress-cancel')).toBe(cancel); // the same card
-        expect(cancel.hidden).toBe(false);
-
-        ctx.isComputingHashes = false;
-        ctx.isPredictionSorting = true;
-        updateSortProgress.call(ctx, { phase: 'Sorting…' });
-        expect(cancel.hidden).toBe(false);
     });
 });
 

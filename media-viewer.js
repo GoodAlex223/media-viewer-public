@@ -14,6 +14,7 @@ import * as HashPool from './hash-pool.js';
 import * as HashParity from './hash-parity.js';
 import { Notifier } from './core/notifications.js';
 import { SortState, formatSortPerf } from './core/sorting.js';
+import { ProgressCard } from './core/progress.js';
 import { ModuleHost } from './core/module-host.js';
 import { ModulesPanel } from './core/modules-panel.js';
 
@@ -175,7 +176,6 @@ class MediaViewer {
         // MV_HASH_PARITY=1 (main loads ?hashParity=1): every similarity sort is the parity check instead (spec § 9.1)
         this.hashParityMode = HashParity.readParityFlag(globalThis.location?.search ?? '');
         this.lastHashParityReport = null; // the last parity run's report, left on the viewer for the E2E (B5)
-        this.progressNotification = null; // Reusable progress notification
         this.sortAlgorithm = localStorage.getItem('sortAlgorithm') || 'vptree'; // 'vptree', 'mst', or 'simple'
         this.sortingWorker = null; // Web Worker for sorting to prevent UI freeze
 
@@ -497,6 +497,7 @@ class MediaViewer {
             container: this.notificationContainer,
             autoCloseErrors: () => this.autoCloseErrors,
         });
+        this.progressCard = new ProgressCard({ container: this.notificationContainer, sorting: this.sorting });
         this.mediaContainer = document.querySelector('.media-container');
         this.loadingContainer = document.getElementById('loadingContainer');
         this.navPrev = document.getElementById('navPrev');
@@ -1675,105 +1676,18 @@ class MediaViewer {
         this.showNotification('File removed from list', 'info');
     }
 
-    // Pure view-model for the sort progress card. Locale-independent thousands
-    // grouping so the value is deterministic across environments (tests + CI).
-    computeSortProgressView({ phase, current, total }) {
-        const hasCount = typeof current === 'number' && typeof total === 'number' && total > 0;
-        const groupThousands = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-        return {
-            phase: phase || '',
-            determinate: hasCount,
-            percent: hasCount ? Math.min(100, Math.round((current / total) * 100)) : null,
-            countsText: hasCount ? `${groupThousands(current)} / ${groupThousands(total)}` : '',
-        };
+    // The progress card (core/progress.js, v2 P1b plan D2): one element, a sort card or a line of text.
+    get progressNotification() {
+        return this.progressCard.element;
     }
-
-    // Update or create a single progress notification instead of creating many
     updateProgressNotification(message) {
-        if (!this.progressNotification || !this.progressNotification.parentNode) {
-            // Create new progress notification
-            this.progressNotification = document.createElement('div');
-            this.progressNotification.className = 'notification info';
-
-            const messageSpan = document.createElement('span');
-            messageSpan.className = 'progress-message';
-            messageSpan.textContent = message;
-
-            this.progressNotification.appendChild(messageSpan);
-            this.progressNotification.style.display = 'flex';
-            this.progressNotification.style.alignItems = 'center';
-
-            this.notificationContainer.appendChild(this.progressNotification);
-        } else {
-            // Update existing notification.
-            // Guard: if the element was taken over by updateSortProgress (which builds a
-            // different DOM structure without .progress-message), rebuild the simple text
-            // structure so we don't dereference null. The remaining caller is ML worker
-            // progress arriving while no prediction sort owns the card — background scoring's
-            // requestPredictionScores() firing on its own when extraction finishes with a ready
-            // model (see the 'progress' case below) — which can still land while a sort's card is
-            // up, so the guard stays load-bearing.
-            let messageSpan = this.progressNotification.querySelector('.progress-message');
-            if (!messageSpan) {
-                // Element was in sort-progress card form — reset to simple text form.
-                this.progressNotification.className = 'notification info';
-                this.progressNotification.innerHTML = '';
-                messageSpan = document.createElement('span');
-                messageSpan.className = 'progress-message';
-                this.progressNotification.appendChild(messageSpan);
-                this.progressNotification.style.display = 'flex';
-                this.progressNotification.style.alignItems = 'center';
-            }
-            messageSpan.textContent = message;
-        }
+        this.progressCard.updateText(message);
     }
-
-    // Clear progress notification
     clearProgressNotification() {
-        if (this.progressNotification && this.progressNotification.parentNode) {
-            this.progressNotification.remove();
-            this.progressNotification = null;
-        }
+        this.progressCard.clear();
     }
-
-    // Determinate, cancelable sort-progress card (design spec 2026-06-19 §1, Option C).
-    // Reuses the same reusable element as updateProgressNotification (glass, primary
-    // left-border, bottom-right container) but renders a phase label, a determinate bar,
-    // a counts/% line, and a Cancel button wired to the sort abort controller.
-    updateSortProgress({ phase, current, total }) {
-        const view = this.computeSortProgressView({ phase, current, total });
-
-        if (!this.progressNotification || !this.progressNotification.parentNode) {
-            this.progressNotification = document.createElement('div');
-            this.notificationContainer.appendChild(this.progressNotification);
-        }
-        const el = this.progressNotification;
-        el.className = 'notification info notification-progress';
-
-        if (!el.querySelector('.progress-phase')) {
-            // One static literal (no whitespace between the nodes, as before); the lint guard (G1)
-            // accepts only a static string here, and the phase text goes in below as textContent.
-            el.innerHTML = `<div class="progress-phase"></div><div class="progress-track"><div class="progress-fill"></div></div><div class="progress-meta"><span class="progress-counts"></span><button type="button" class="notification-action progress-cancel">Cancel</button></div>`;
-            el.querySelector('.progress-cancel').addEventListener('click', () => {
-                this.sortAbortController?.abort();
-            });
-        }
-
-        el.querySelector('.progress-phase').textContent = view.phase;
-        // Cancel only while a sort can be cancelled (G2 PR 1, M7). A card drawn by Show's new-file placement runs with
-        // neither flag set, and no abort reaches it: a Cancel there would do nothing.
-        el.querySelector('.progress-cancel').hidden = !(this.isComputingHashes || this.isPredictionSorting);
-        const fill = el.querySelector('.progress-fill');
-        const counts = el.querySelector('.progress-counts');
-        if (view.determinate) {
-            el.classList.remove('indeterminate');
-            fill.style.width = `${view.percent}%`;
-            counts.textContent = `${view.countsText} · ${view.percent}%`;
-        } else {
-            el.classList.add('indeterminate');
-            fill.style.width = '';
-            counts.textContent = '';
-        }
+    updateSortProgress(view) {
+        this.progressCard.updateSort(view);
     }
 
     nextMedia() {
@@ -8028,19 +7942,9 @@ class MediaViewer {
                 this.showNotification(`❌ Error: ${error.message}`, 'error');
             }
         } finally {
-            // The placement may have drawn the progress card (with no Cancel: no abort reaches Show, M7). Owned by
-            // form, not by a snapshot taken before the awaits (PR #85 review #14): the shared element's co-owner is
-            // the ML scoring text, whose unconditional clear can land during the placement, after which the
-            // placement re-creates a sort card. updateProgressNotification rebuilds the element into text form,
-            // which never carries `notification-progress`, so a sort card with no sort running can only be Show's
-            // leftover. A card while a sort runs is that sort's.
-            if (
-                !this.isComputingHashes &&
-                !this.isPredictionSorting &&
-                this.progressNotification?.classList.contains('notification-progress')
-            ) {
-                this.clearProgressNotification();
-            }
+            // The placement may have drawn the progress card (with no Cancel: no abort reaches Show, M7); a sort card
+            // with no sort running can only be Show's leftover (core/progress.js, PR #85 review #14).
+            this.progressCard.clearIfOrphaned();
         }
     }
 
