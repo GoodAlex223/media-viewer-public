@@ -6,14 +6,16 @@ import * as LikeOrSkip from '../like-or-skip.js';
 import * as CompareQueue from '../compare-queue.js';
 import * as SimilaritySort from '../similarity-sort.js';
 import * as HashPool from '../hash-pool.js';
+import { formatSortPerf } from '../core/sorting.js';
 import { CoalescingSaver } from '../coalescing-saver.js';
-import { stubFeatureCacheStore, stubModuleHost } from './feature-cache-harness.js';
+import { fieldSortState, stubFeatureCacheStore, stubModuleHost } from './feature-cache-harness.js';
 import { fakeHashPool } from './hash-pool-harness.js';
 // Extracted methods resolve media-viewer.js's namespace import through the global object (G2).
 globalThis.LikeOrSkip = LikeOrSkip;
 globalThis.CompareQueue = CompareQueue;
 globalThis.SimilaritySort = SimilaritySort;
 globalThis.HashPool = HashPool;
+globalThis.formatSortPerf = formatSortPerf;
 const require = createRequire(import.meta.url);
 
 // MediaViewer methods are instance methods on an ES module class.
@@ -1827,6 +1829,9 @@ describe('handleSortByPrediction lifecycle', () => {
                 ['/d/a.png', new Float32Array(64)],
                 ['/d/b.png', new Float32Array(64)],
             ]),
+            get sorting() {
+                return fieldSortState(this);
+            },
             sortAbortController: null,
             sortRunId: 0,
             isPredictionSorting: false,

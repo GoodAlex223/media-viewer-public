@@ -13,6 +13,7 @@ import * as MainThreadHash from './main-thread-hash.js';
 import * as HashPool from './hash-pool.js';
 import * as HashParity from './hash-parity.js';
 import { Notifier } from './core/notifications.js';
+import { SortState, formatSortPerf } from './core/sorting.js';
 import { ModuleHost } from './core/module-host.js';
 import { ModulesPanel } from './core/modules-panel.js';
 
@@ -162,8 +163,7 @@ class MediaViewer {
         this._hashCacheMergedFolder = null; // the folder whose hash cache file memory already holds (PR #85 #20)
         this.isSortedBySimilarity = false;
         this.originalMediaFiles = []; // Backup of original order
-        this.isComputingHashes = false;
-        this.sortAbortController = null;
+        this.sorting = new SortState(); // the one sort run, either sort's (core/sorting.js; the two getters read it)
         // Bumped per similarity run and by _invalidateSimilarityRun (every folder load, both Restore Order paths,
         // Tournament entry, the AI sort's start): a run, or a Show, that sees it move is stale. Each bump also aborts
         // the gen's controller, so a placement's hash pool stops with it (_bumpSimilarityRunGen)
@@ -8157,23 +8157,27 @@ class MediaViewer {
         }
     }
 
+    // Read-only views of this.sorting (v2 P1b D15), kept until P1b's PR 2 rewires their readers: a write throws.
+    get isComputingHashes() {
+        return this.sorting.isRunning('similarity');
+    }
+    get sortAbortController() {
+        return this.sorting.controller;
+    }
+
     // A similarity run's hold on the sort button and the shared abort controller, for a sort and the parity check
     // alike (PR #87 review, held back: the parity check copied the run's). The button stays enabled: its press is now
     // the run's Cancel.
     _beginSimilarityRunState(run) {
-        this.isComputingHashes = true;
-        this.sortAbortController = run.controller;
+        this.sorting.begin('similarity', run.controller);
         this.sortSimilarityBtn.querySelector('.btn-label').textContent = 'Cancel';
         this.sortSimilarityBtn.disabled = false;
     }
 
     // Its release, in the run's finally. The label says what the next press does.
     _endSimilarityRunState(run) {
-        this.isComputingHashes = false;
+        this.sorting.end(run.controller);
         this._similarityRunCommitted = false;
-        if (this.sortAbortController === run.controller) {
-            this.sortAbortController = null;
-        }
         this.sortSimilarityBtn.disabled = false;
         this.sortSimilarityBtn.querySelector('.btn-label').textContent = this.isSortedBySimilarity
             ? 'Restore Order'
@@ -9826,9 +9830,10 @@ class MediaViewer {
         // stale: otherwise one could commit after this sort finished, over its order and its originalMediaFiles (F2).
         this._invalidateSimilarityRun();
         this.updateSortPredictionButton(); // the re-sort chip hides while a sort runs
-        this.sortAbortController = new AbortController();
+        const sortController = new AbortController();
+        this.sorting.begin('ai-sort', sortController);
         const runId = ++this.sortRunId;
-        const signal = this.sortAbortController.signal;
+        const signal = sortController.signal;
         // Live until a cancel, a newer sort or a folder load. Checked after every phase, not only the signal: a folder
         // switch empties the list and ends Phase 2 at its reset, and loadFolder aborts this sort only once the new
         // listing returns (PR #86 review #10: the collect loop then ran over the empty list).
@@ -10005,7 +10010,7 @@ class MediaViewer {
             }
         } finally {
             this.clearProgressNotification();
-            this.sortAbortController = null;
+            this.sorting.end(sortController);
             this.isPredictionSorting = false;
             this._pendingStaleMark = null;
             this.updateSortPredictionButton(); // hides itself over an emptied list (a folder change aborted us)
@@ -10025,12 +10030,7 @@ class MediaViewer {
     // snapshot's length.
     _logSortPerf(perf) {
         try {
-            const ms = (v) => `${Math.round(v)}ms`;
-            const parts = perf.phases.map(([name, v, note]) => `${name}=${ms(v)}${note ? ` (${note})` : ''}`);
-            parts.push(`files=${perf.files ?? this.mediaFiles.length}`);
-            window.electronAPI.logPerf?.(
-                `${perf.label ?? 'AI sort'}: outcome=${perf.outcome} total=${ms(performance.now() - perf.start)} | ${parts.join(' | ')}`
-            );
+            window.electronAPI.logPerf?.(formatSortPerf(perf, perf.files ?? this.mediaFiles.length));
         } catch (_err) {
             // Diagnostics only — the log line must never turn a finished sort into an error.
         }

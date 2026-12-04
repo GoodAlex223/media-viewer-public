@@ -497,6 +497,38 @@ export function stubFeatureCacheStore(host) {
     };
 }
 
+/**
+ * A `sorting` (core/sorting.js SortState) kept on a glue mock's two plain fields (v2 P1b, plan Task 1): the mocks set
+ * and read `isComputingHashes` and `sortAbortController`, which MediaViewer now reads through getters onto
+ * `this.sorting`. Same rules as SortState: one run at a time, and `end` clears only the run its controller owns.
+ * A mock adds `get sorting() { return fieldSortState(this); }`, so it stays bound to the mock it is read from.
+ */
+export function fieldSortState(ctx) {
+    return {
+        begin(owner, controller) {
+            if (ctx.sortAbortController) throw new Error('a sort is already running');
+            ctx.sortAbortController = controller;
+            if (owner === 'similarity') ctx.isComputingHashes = true;
+        },
+        end(controller) {
+            if (controller && controller === ctx.sortAbortController) {
+                ctx.sortAbortController = null;
+                ctx.isComputingHashes = false;
+            }
+        },
+        isRunning(owner) {
+            const running = ctx.isComputingHashes ? 'similarity' : ctx.sortAbortController ? 'ai-sort' : null;
+            return running !== null && (owner === undefined || owner === running);
+        },
+        get controller() {
+            return ctx.sortAbortController ?? null;
+        },
+        abort() {
+            ctx.sortAbortController?.abort();
+        },
+    };
+}
+
 /** A ModuleHost stand-in (v2 P1a) with no modules: ready at once, visits and deactivation recorded. */
 export function stubModuleHost() {
     return {

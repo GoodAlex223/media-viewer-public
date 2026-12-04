@@ -6,7 +6,7 @@ import * as LikeOrSkip from '../like-or-skip.js';
 import * as CompareQueue from '../compare-queue.js';
 import * as SimilaritySort from '../similarity-sort.js';
 import * as HashPool from '../hash-pool.js';
-import { stubFeatureCacheStore, stubModuleHost } from './feature-cache-harness.js';
+import { fieldSortState, stubFeatureCacheStore, stubModuleHost } from './feature-cache-harness.js';
 
 const require = createRequire(import.meta.url);
 const fs = require('fs');
@@ -240,6 +240,9 @@ describe('a failed similarity sort leaves the list and the skips as they are (sp
         const files = media('a', 'b', 'c');
         const list = [...files];
         const ctx = {
+            get sorting() {
+                return fieldSortState(this);
+            },
             isTournamentMode: false,
             isPredictionSorting: false,
             isComputingHashes: false,

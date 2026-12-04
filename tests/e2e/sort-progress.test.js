@@ -51,8 +51,7 @@ test.describe('Sort progress card', () => {
         // controller, render the card, click Cancel, assert the controller was aborted.
         // The card's Cancel shows only while a sort owns the card, so model a running similarity sort.
         await page.evaluate(() => {
-            window.mediaViewer.sortAbortController = new AbortController();
-            window.mediaViewer.isComputingHashes = true;
+            window.mediaViewer.sorting.begin('similarity', new AbortController());
             window.mediaViewer.updateSortProgress({ phase: 'Sorting…', current: 1, total: 4 });
         });
 

@@ -7,6 +7,7 @@ import * as HashPool from '../hash-pool.js';
 import * as HashParity from '../hash-parity.js';
 import * as MainThreadHash from '../main-thread-hash.js';
 import { fakeHashPool } from './hash-pool-harness.js';
+import { fieldSortState } from './feature-cache-harness.js';
 import { Notifier } from '../core/notifications.js';
 
 const require = createRequire(import.meta.url);
@@ -80,6 +81,9 @@ const names = (files) => files.map((f) => f.name);
 function similarityCtx(overrides = {}) {
     const label = { textContent: '' };
     return {
+        get sorting() {
+            return fieldSortState(this);
+        },
         isTournamentMode: false,
         isPredictionSorting: false,
         isComputingHashes: false,
