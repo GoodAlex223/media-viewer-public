@@ -30,4 +30,6 @@
 # queue and the features service moved to core/. This file still counts media-viewer.js alone; with core/*.js
 # the count is 13,063 (+680, the new host groups), stated in the PR. PR 1 pushed before G2 widened the count,
 # by the owner's ruling of 2026-12-04; G2's starting value is asked with the count measured that day.
-11524
+# Raised 11,524 -> 11,531 by PR #1's review round 1, with the owner's approval of 2026-12-04 (asked with the number):
+# the similarity sort refuses another module's run (#1), and a refused press names the run's owner (#12).
+11531
