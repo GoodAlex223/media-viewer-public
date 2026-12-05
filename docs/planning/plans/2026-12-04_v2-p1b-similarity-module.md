@@ -560,7 +560,7 @@ Branch at `e91a81d` plus docs; the same harness and frozen launcher as Task 0, e
   | Forced re-sort, total | 63,837, 63,842, 63,918 (63,842 ms) | 63,886, 63,944, 63,917 (63,917 ms) | +0.1% | 10% |
   | **Cache-hit apply, total** | 109, 142, 107 (109 ms) | 143, 161, 131 (143 ms) | **+31.2%** | 26.2% |
 
-  **The cache-hit apply is past its bar.** Investigated: the gap is in its `load` phase (baseline 87, 125, 84 ms; branch 116, 134, 117 ms), the reads of the sort cache (1.0 MB) and the hash cache (2.2 MB) through the module store; `apply` is unchanged (21, 16, 21 against 25, 25, 13 ms). It is the store's read cost Task 6 measured (main parses, checks and copies the value instead of passing text). The forced re-sort shows the same cost in its `load` (about +15 ms) and `save` (about +17 ms), hidden by its 63 s sort. Brought to the user before the merge (design § 7).
+  **The cache-hit apply is past its bar.** Investigated: the gap is in its `load` phase (baseline 87, 125, 84 ms; branch 116, 134, 117 ms), the reads of the sort cache (1.0 MB) and the hash cache (2.2 MB) through the module store; `apply` is unchanged (21, 16, 21 against 25, 25, 13 ms). It is the store's read cost Task 6 measured (main parses, checks and copies the value instead of passing text). The forced re-sort shows the same cost in its `load` (about +15 ms) and `save` (about +17 ms), hidden by its 63 s sort. Brought to the user before the merge (design § 7). **The user's ruling (2026-12-05): accept the +34 ms** as a known cost of the store; no text variant. Stepping, the measure the store ruling hinged on, passes.
 - **Cold scale run, stepping** (31,913-file folder, Next every 3 s from the press to the perf line): total 1,094 s (hash 178 s, save 4.6 s, sort 912 s, outcome `offered`) against 1,150 s (238 s, 3.1 s, 909 s). One run each, a day apart, so the hash phase is not compared.
 
   | Steps | Baseline | Branch |
@@ -604,6 +604,8 @@ Branch at `e91a81d` plus docs; the same harness and frozen launcher as Task 0, e
 - **The module store is about 2× slower than the text channel at 31,913 entries**, and a picture load during a save waits about 2.5× longer: the store moves the JSON work onto main, which serves the pictures (§ 4, Task 6). The user ruled to keep it; Task 13 decides with the real stepping run.
 - **An E2E launch helper is part of what a timing compares.** G2 changes the repo's copy, so the harness starts both builds through one frozen copy and records each window's visibility and focus (a side agent's note).
 - **D15's getters made a silent loss visible**: `tests/e2e/sort-progress.test.js` assigned both names as fields, which a getter-only accessor drops without an error in a page script. Its setup now begins a run.
+- **The store's read cost shows on a cache hit**: +34 ms median (109 → 143 ms) for the two cache files' 3.2 MB, past that measure's bar; the user accepted it (2026-12-05). Stepping during a cold run is unchanged.
+- **A capture of the header needs its fade pinned**: it fades in on hover over the media, so two plain captures of one build differed by 132,043 pixels.
 - **The baseline is deterministic for vptree** (two runs, the same 6,743 paths), so Task 13 can compare orders exactly.
 - **The user's K is 45,710**, so the sort phase dominates every run on these folders (about 70 s at 6,743 files, 909 s at 31,910); the hash phase is 124 s and 238 s cold.
 
