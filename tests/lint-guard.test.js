@@ -47,12 +47,6 @@ const RENDERER_FILES = [
     'ml-training.js',
     'face-detector.js',
     'recent-folders.js',
-    'similarity-sort.js',
-    'perceptual-hash.js',
-    'main-thread-hash.js',
-    'hash-pool.js',
-    'hash-parity.js',
-    'hash-worker.js', // a module worker the page imports too (PR #87 review #15)
     'feature-cache-store.js',
     // Block 2c's pure modules (PR #102 review #3: compare-queue.js, and the four listed before it there)
     'compare-queue.js',
@@ -66,6 +60,9 @@ const RENDERER_FILES = [
     'modules/x/ui/sub/y.js',
     'modules/x/workers/w.js',
     ...jsFilesUnder('core'),
+    // A real module's page and worker code (v2 P1b: the similarity module's hash and sort files, hash-worker.js a
+    // module worker the page imports too, PR #87 review #15; sorting-worker.js a classic one, D10).
+    ...jsFilesUnder('modules').filter((f) => ['ui', 'workers'].includes(f.split('/')[2])),
 ];
 
 // Module code may not touch document.body (M-2), so its prelude takes the root a host would hand it.

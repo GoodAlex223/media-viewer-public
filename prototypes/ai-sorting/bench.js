@@ -223,7 +223,7 @@ function sortingWorker() {
             }
         },
     };
-    require(path.join(C.REPO, 'sorting-worker.js'));
+    require(path.join(C.REPO, 'modules', 'similarity', 'workers', 'sorting-worker.js'));
     const handler = globalThis.self.onmessage;
     return {
         run(data) {

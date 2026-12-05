@@ -4,8 +4,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createRequire } from 'module';
 import * as LikeOrSkip from '../like-or-skip.js';
 import * as CompareQueue from '../compare-queue.js';
-import * as SimilaritySort from '../similarity-sort.js';
-import * as HashPool from '../hash-pool.js';
+import * as SimilaritySort from '../modules/similarity/ui/similarity-sort.js';
+import * as HashPool from '../modules/similarity/ui/hash-pool.js';
 import { fieldSortState, stubFeatureCacheStore, stubModuleHost, viewerOrder } from './feature-cache-harness.js';
 import * as Order from '../core/order.js';
 

@@ -6,7 +6,7 @@
 // reused canvas, no decode-time resize or read-back hint: each one changed the pixels the hash reads.
 // Also imported outside a worker (tests, the renderer's isYuvFormat), so the only top-level effect is the guarded
 // handler install at the bottom.
-import { blockhash, HASH_CANVAS_SIZE, HASH_BITS } from './perceptual-hash.js';
+import { blockhash, HASH_CANVAS_SIZE, HASH_BITS } from '../ui/perceptual-hash.js';
 
 // The type from the first bytes, never from the file name. null = not an image this route decodes.
 export function sniffImageType(bytes) {

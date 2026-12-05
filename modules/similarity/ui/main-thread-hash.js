@@ -5,7 +5,6 @@
 // (never `willReadFrequently`), drawImage then getImageData at 256x256.
 import { blockhash, HASH_BITS, HASH_CANVAS_SIZE } from './perceptual-hash.js';
 import { isVideoPath } from './hash-pool.js';
-import * as MediaUrl from './media-url.js';
 
 export const MAIN_ROUTE_TIMEOUT_MS = 30_000;
 
@@ -50,12 +49,14 @@ export function hashImageUrl(url, { wantPixels = false } = {}) {
 
 /**
  * The perceptual hash of one file: a video's first frame, a JXL's frame 0, or an image. Rejects with the same
- * messages the renderer's computePerceptualHash always did.
+ * messages the renderer's computePerceptualHash always did. The caller hands it toMediaUrl, since a module imports
+ * only its own files (v2 P1b D9); tests/media-url.test.js checks that every caller hands the one function.
  * @param {string} filePath
- * @param {{ isJxl: (p: string) => boolean, decodeJxl: (p: string) => Promise<object>, releaseVideo: (v: object) => void }} host
+ * @param {{ isJxl: (p: string) => boolean, decodeJxl: (p: string) => Promise<object>, releaseVideo: (v: object) => void,
+ *     toMediaUrl: (p: string) => string }} host
  * @returns {Promise<string>}
  */
-export function hashFile(filePath, { isJxl, decodeJxl, releaseVideo }) {
+export function hashFile(filePath, { isJxl, decodeJxl, releaseVideo, toMediaUrl }) {
     return new Promise((resolve, reject) => {
         const isVideo = isVideoPath(filePath); // the pool's own test, so a video is never routed to a worker
         const timeout = setTimeout(() => {
@@ -106,7 +107,7 @@ export function hashFile(filePath, { isJxl, decodeJxl, releaseVideo }) {
                 { once: true }
             );
 
-            video.src = MediaUrl.toMediaUrl(filePath);
+            video.src = toMediaUrl(filePath);
         } else if (isJxl(filePath)) {
             decodeJxl(filePath)
                 .then((decoded) => {
@@ -138,7 +139,7 @@ export function hashFile(filePath, { isJxl, decodeJxl, releaseVideo }) {
                 });
         } else {
             // Process image
-            hashImageUrl(MediaUrl.toMediaUrl(filePath)).then(
+            hashImageUrl(toMediaUrl(filePath)).then(
                 ({ hash }) => {
                     cleanup();
                     resolve(hash);

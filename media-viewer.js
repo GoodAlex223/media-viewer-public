@@ -7,11 +7,11 @@ import { CoalescingSaver } from './coalescing-saver.js';
 import * as LikeOrSkip from './like-or-skip.js';
 import * as CompareQueue from './compare-queue.js';
 import * as RecentFolders from './recent-folders.js';
-import * as SimilaritySort from './similarity-sort.js';
+import * as SimilaritySort from './modules/similarity/ui/similarity-sort.js';
 import * as MediaUrl from './media-url.js';
-import * as MainThreadHash from './main-thread-hash.js';
-import * as HashPool from './hash-pool.js';
-import * as HashParity from './hash-parity.js';
+import * as MainThreadHash from './modules/similarity/ui/main-thread-hash.js';
+import * as HashPool from './modules/similarity/ui/hash-pool.js';
+import * as HashParity from './modules/similarity/ui/hash-parity.js';
 import { Notifier } from './core/notifications.js';
 import { SortState, formatSortPerf } from './core/sorting.js';
 import { ProgressCard } from './core/progress.js';
@@ -7939,6 +7939,7 @@ class MediaViewer {
             isJxl: (p) => this.isJxl(p),
             decodeJxl: (p) => this._decodeJxlForHash(p, isStopped),
             releaseVideo: (v) => this._releaseVideo(v),
+            toMediaUrl: MediaUrl.toMediaUrl,
         });
     }
 
@@ -8045,7 +8046,7 @@ class MediaViewer {
     _createHashPool() {
         return new HashPool.HashPool({
             size: HashPool.POOL_SIZE,
-            createWorker: () => new Worker('hash-worker.js', { type: 'module' }),
+            createWorker: () => new Worker('modules/similarity/workers/hash-worker.js', { type: 'module' }),
             hashOnMainThread: (p, isStopped) => this.computePerceptualHash(p, isStopped),
             hashMainUrlPixels: (url) => MainThreadHash.hashImageUrl(url, { wantPixels: true }),
             makeCanaryImages: () => MainThreadHash.makeCanaryImages(),
@@ -8123,7 +8124,7 @@ class MediaViewer {
 
             let worker;
             try {
-                worker = new Worker('sorting-worker.js');
+                worker = new Worker('modules/similarity/workers/sorting-worker.js');
                 this.sortingWorker = worker;
             } catch (err) {
                 console.error('Failed to create sorting worker:', err);

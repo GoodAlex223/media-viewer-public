@@ -4,7 +4,7 @@
 // first, then the main-thread route), sorts nothing, writes no cache, and writes a D4-classified report to the perf
 // log. Pure: the pool, the signal and the progress sink are injected, and nothing here touches a document.
 import { ABORTED, isVideoPath, untilAborted } from './hash-pool.js';
-import { isYuvFormat } from './hash-worker.js';
+import { isYuvFormat } from '../workers/hash-worker.js';
 import { countDifferences } from './perceptual-hash.js';
 
 // D4: more than 0.5% of the compared images differing fails the verdict, whatever the classes.

@@ -2,10 +2,10 @@
 // similarity-sort.js to the app, tested by extracting their source.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createRequire } from 'module';
-import * as SimilaritySort from '../similarity-sort.js';
-import * as HashPool from '../hash-pool.js';
-import * as HashParity from '../hash-parity.js';
-import * as MainThreadHash from '../main-thread-hash.js';
+import * as SimilaritySort from '../modules/similarity/ui/similarity-sort.js';
+import * as HashPool from '../modules/similarity/ui/hash-pool.js';
+import * as HashParity from '../modules/similarity/ui/hash-parity.js';
+import * as MainThreadHash from '../modules/similarity/ui/main-thread-hash.js';
 import { fakeHashPool } from './hash-pool-harness.js';
 import { fieldSortState, viewerOrder, stubModuleHost } from './feature-cache-harness.js';
 import * as Order from '../core/order.js';

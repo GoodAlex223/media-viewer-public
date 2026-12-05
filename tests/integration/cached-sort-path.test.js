@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createRequire } from 'module';
-import * as HashPool from '../../hash-pool.js';
+import * as HashPool from '../../modules/similarity/ui/hash-pool.js';
 const require = createRequire(import.meta.url);
 // An extracted method resolves media-viewer.js's namespace import through the global object.
 globalThis.HashPool = HashPool;

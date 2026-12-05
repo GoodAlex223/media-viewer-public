@@ -12,7 +12,7 @@ const {
     calculateCosineDistance,
     sortMediaBySimilarityClip,
     sortMediaBySimilarityMST,
-} = require('../sorting-worker');
+} = require('../modules/similarity/workers/sorting-worker');
 
 describe('MinHeap', () => {
     it('starts empty', () => {
