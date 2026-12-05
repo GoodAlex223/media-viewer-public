@@ -102,7 +102,7 @@
 
 | ID  | Group                                         | Domain             | Source                  | Tasks | Total SP | Day                      | Status     |
 | --- | --------------------------------------------- | ------------------ | ----------------------- | ----- | -------- | ------------------------ | ---------- |
-| G1  | v2 P1b, the `similarity` module `[solo]` 🏆   | v2 pilot           | 🔵 User                 | 1     | 10       | Mon–Thu (review Thu–Fri) | ◐ PR 1 of 2 in review |
+| G1  | v2 P1b, the `similarity` module `[solo]` 🏆   | v2 pilot           | 🔵 User                 | 1     | 10       | Mon–Thu (review Thu–Fri) | ◐ PR 1 merged `bbb91f4`; PR 2 in progress |
 | G2  | Before P1b's first push `[batch]`             | Push gate          | 🔵 User 3 · 🟤 Auto 2   | 2     | 5        | Mon                      | ☐ Planned  |
 | G3  | Weekly Reviews `[batch]`                      | Research / process | ⚪ Overhead             | 5     | 5        | Fri                      | ☐ Planned  |
 |     | **Total (quota-counted)**                     |                    |                         | **3** | **15**   |                          |            |

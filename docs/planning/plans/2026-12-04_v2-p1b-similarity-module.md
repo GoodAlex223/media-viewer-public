@@ -5,8 +5,8 @@
 **Task Reference**: [WEEKLY.md](../WEEKLY.md) G1 (Dec 7–11, 🏆)
 **Created**: 2026-12-04
 **Status**: Approved 2026-12-04 ("Looks right"), executing natively
-**Last Updated**: 2026-12-04
-**Branches**: PR 1 `g1-v2-p1b-host` (from `main` at `8fa0586`; pushed before G2 by the user's ruling of 2026-12-04, § 4), PR 2 `g1-v2-p1b-similarity` (from `main` after PR 1's merge)
+**Last Updated**: 2026-12-05
+**Branches**: PR 1 `g1-v2-p1b-host` (from `main` at `8fa0586`; pushed before G2 by the user's ruling of 2026-12-04, § 4; merged as `bbb91f4`), PR 2 `g1-v2-p1b-similarity` (from `main` at `bbb91f4`)
 
 **Goal:** the similarity sort runs as the first real module, `modules/similarity/`, and the user notices nothing.
 
@@ -47,7 +47,7 @@
 
 **Success Criteria**:
 - [x] Task 0's baseline recorded (the pinned build `8fa0586`; the 31,913-file stepping run after Task 1's commit, on that same build)
-- [ ] PR 1 merged: the shared pieces in `core/`, the host groups with contract tests and a fixture module, all suites green, no behaviour change
+- [x] PR 1 merged: the shared pieces in `core/`, the host groups with contract tests and a fixture module, all suites green, no behaviour change (`bbb91f4`, 2026-12-04)
 - [ ] PR 2 merged: the module, the renderer clusters gone, tests rewired with no assertion weakened, rules moved with the rule-loss check
 - [ ] Same orders for vptree, mst and clip (and simple below its cap); timings within the bar (design § 7)
 - [ ] Combined line count at or below its pre-PR-1 value
@@ -369,8 +369,8 @@ Design § 7. On `main` after G2's merge (or today's `main` if G2 slips; the log 
 - [x] **Step 1: Suites.** `npx vitest run` and `npm run test:e2e`; counts in § 4.
 - [x] **Step 2: Lines.** `wc -l media-viewer.js` ≤ its value at the branch point; the combined count (renderer + `core/*.js`) measured. **Ask the user** for the ceiling with that number; edit `scripts/renderer-line-ceiling.txt` only after the answer. _(2026-12-04: the user chose to push before G2, so the renderer-only ceiling was lowered to 11,524 and no raise was needed; § 4.)_
 - [x] **Step 3: Docs.** `.claude/rules/core.md` (the five files, one line each, and the delegates); `docs/ARCHITECTURE.md` (core files); `CLAUDE.md`'s Architecture tree; the comment sweep for every moved method name (§ Best Practices).
-- [ ] **Step 4: Push, PR** on `GoodAlex223/media-viewer-public`; ask the user before the review session (`/code-review xhigh`, separate chat).
-- [ ] **Step 5: Review rounds, merge** (the user's consent per PR), then PR 2's branch from the merge.
+- [x] **Step 4: Push, PR** on `GoodAlex223/media-viewer-public`; ask the user before the review session (`/code-review xhigh`, separate chat).
+- [x] **Step 5: Review rounds, merge** (the user's consent per PR), then PR 2's branch from the merge.
 
 ---
 
@@ -518,6 +518,14 @@ Where the time goes (Node, the same object): the IPC copy 35 ms each way, the `f
 Suites at `9a0fe92`: unit 3,589 passed + 1 skipped; full E2E 294 passed, 8 skipped, 0 failed (11.7 min). Docs `9a0fe92`. Lines: `media-viewer.js` 11,674 → 11,524 (−150); with `core/*.js` 12,383 → 13,063 (+680, the host groups PR 2 builds on; PR 2 moves about 1,600 lines out).
 
 **The user's ruling (2026-12-04): push PR 1 now, before G2**, one PR at a time (push, review in a separate chat, merge), instead of WEEKLY's "G2 merges before P1b's first push". What that order protected, and what it costs to skip it for PR 1: (1) the push runs the E2E suite with visible windows; (2) the push check counts only `media-viewer.js`, so PR 1's +680 in `core/` is not checked by it. The PR body states the combined count instead, and G2's starting value is still the user's ruling, asked with the count that day (13,063 if PR 1 has merged), so PR 1 needs no raise. The ceiling file is lowered to 11,524. PR 2 continues this plan (Tasks 8–14) with no new design; the closeout runs once, after PR 2 merges.
+
+### 2026-12-04 — PR 1: review and merge
+
+[PR #1](https://github.com/GoodAlex223/media-viewer-public/pull/1) on the public repository (10 commits, all this plan's), pushed at `1d5586c`, reviewed at `/code-review xhigh` in a separate chat over three rounds: 12 findings, then 2, then none. Each finding was checked first-hand before it was fixed (`ddf8159`, `7521794`). Round 1 raised the ceiling 11,524 → 11,531 with the user's approval, asked with the number: the similarity sort refuses another module's run, and a refused press names the run's owner. Its finding #1 had five more refusal sites, and round 2 added two readers; all seven are carried to Task 10 Step 2. Every push ran the full E2E suite (294 passed, 8 skipped). **Merged with the user's consent as `bbb91f4`** (2026-12-04, a merge commit). `media-viewer.js` 11,531, at its ceiling; with `core/*.js`, 13,171. PR 2 must bring the combined count to 12,383 or below, at least 788 lines out.
+
+### 2026-12-05 — PR 2 starts (Tasks 8–14)
+
+Branch `g1-v2-p1b-similarity` from `main` at `bbb91f4`, in a fresh session; the execution ledger carries every ruling so far.
 
 ## 5. Key Discoveries
 
