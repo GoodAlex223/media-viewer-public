@@ -9,14 +9,14 @@
 //   1b. Electron preload             — preload.js (Node + browser hybrid)
 //   2a. Browser renderer (module)    — media-viewer.js (loaded as type="module")
 //   2b. Browser renderer (script)    — face-detector.js (loaded as plain <script>)
-//   2c. Browser renderer modules     — fullscreen.js, zoom.js, ml-training.js, perceptual-hash.js,
-//                                      main-thread-hash.js, hash-pool.js, hash-parity.js, … (ES modules the
+//   2c. Browser renderer modules     — fullscreen.js, zoom.js, ml-training.js, media-url.js, … (ES modules the
 //                                      renderer imports, directly or through another module)
 //   2d. Core renderer code (v2)      — core/**
 //   2e. Module UI code (v2)          — modules/*/ui/** (M-2 + mv/module-imports)
 //   2f. Module workers (v2)          — modules/*/workers/** (M-2 + mv/module-imports)
-//   3a. Web Workers                  — sorting-worker.js, ml-worker.js, feature-worker.js
-//   3a-jxl. Module Web Workers       — jxl-decode-worker.js, hash-worker.js (ES module workers)
+//   3a. Web Workers                  — ml-worker.js, feature-worker.js, the similarity module's sorting-worker.js
+//                                      (a classic worker in a module folder: 2f's rules, 3a's script parsing, P1b D10)
+//   3a-jxl. Module Web Workers       — jxl-decode-worker.js (an ES module worker)
 //   3b. Shared libs (worker+browser) — feature-extractor.js, ml-model.js, media-formats.js
 //   4.  Unit tests (Vitest)          — tests/**/*.js (excl. e2e)
 //   5a. E2E helpers (CJS)            — tests/e2e/**/*.cjs
@@ -321,12 +321,7 @@ export default [
             'like-or-skip.js',
             'compare-queue.js',
             'recent-folders.js',
-            'similarity-sort.js',
             'media-url.js',
-            'perceptual-hash.js',
-            'main-thread-hash.js',
-            'hash-pool.js',
-            'hash-parity.js',
             'feature-cache-store.js',
             'coalescing-saver.js',
         ],
@@ -402,9 +397,11 @@ export default [
         },
     },
 
-    // 3a. Web Workers (pure workers — conditional CJS exports for testing)
+    // 3a. Web Workers (pure workers — conditional CJS exports for testing). The similarity module's sorting worker stays
+    // a classic worker (v2 P1b D10): block 2f matches it first and gives it M-2 and mv/module-imports; this block, later,
+    // gives it script parsing and the `module` global its test export needs.
     {
-        files: ['sorting-worker.js', 'ml-worker.js', 'feature-worker.js'],
+        files: ['modules/similarity/workers/sorting-worker.js', 'ml-worker.js', 'feature-worker.js'],
         languageOptions: {
             ecmaVersion: 2022,
             sourceType: 'script',
@@ -429,10 +426,10 @@ export default [
         },
     },
 
-    // 3a-jxl. Module Web Workers (ES module workers — `new Worker(url, { type: 'module' })`). The HTML sink guard too:
-    // the renderer page imports hash-worker.js as well (hash-parity.js takes isYuvFormat from it).
+    // 3a-jxl. Module Web Workers (ES module workers — `new Worker(url, { type: 'module' })`), with the HTML sink guard.
+    // The similarity module's hash-worker.js, which the page imports as well, is block 2f's.
     {
-        files: ['jxl-decode-worker.js', 'hash-worker.js'],
+        files: ['jxl-decode-worker.js'],
         languageOptions: {
             ecmaVersion: 2022,
             sourceType: 'module',

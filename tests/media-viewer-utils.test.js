@@ -4,19 +4,14 @@ import { TournamentEngine, SwissStrategy } from '../tournament-engine.js';
 import { MlTrainingManager } from '../ml-training.js';
 import * as LikeOrSkip from '../like-or-skip.js';
 import * as CompareQueue from '../compare-queue.js';
-import * as SimilaritySort from '../similarity-sort.js';
-import * as HashPool from '../hash-pool.js';
-import { formatSortPerf } from '../core/sorting.js';
+import { SortState, formatSortPerf } from '../core/sorting.js';
 import { CoalescingSaver } from '../coalescing-saver.js';
 import { fieldSortState, stubFeatureCacheStore, stubModuleHost, viewerOrder } from './feature-cache-harness.js';
 import * as Order from '../core/order.js';
-import { fakeHashPool } from './hash-pool-harness.js';
 // Extracted methods resolve media-viewer.js's namespace import through the global object (G2).
 globalThis.LikeOrSkip = LikeOrSkip;
 globalThis.CompareQueue = CompareQueue;
-globalThis.SimilaritySort = SimilaritySort;
 globalThis.Order = Order;
-globalThis.HashPool = HashPool;
 globalThis.formatSortPerf = formatSortPerf;
 const require = createRequire(import.meta.url);
 
@@ -226,12 +221,9 @@ function methodSource(methodName, src = source) {
 const buildKeyString = extractMethod('buildKeyString');
 const formatElapsed = extractMethod('formatElapsed');
 const formatEta = extractMethod('formatEta');
-const formatTimeAgo = extractMethod('formatTimeAgo');
 const removeFileFromList = extractMethod('removeFileFromList');
 const getMediaIndex = extractMethod('getMediaIndex');
 const areFoldersConfigured = extractMethod('areFoldersConfigured');
-const insertNewFilesInSortedOrder = extractAsyncMethod('insertNewFilesInSortedOrder');
-const applyCachedSortOrder = extractAsyncMethod('applyCachedSortOrder');
 
 // The undo methods now reach these helpers and path.dirname. Filled in only where a context leaves them
 // out, so a context that sets its own keeps it.
@@ -305,52 +297,6 @@ describe('formatEta', () => {
     });
 });
 
-describe('formatTimeAgo', () => {
-    beforeEach(() => {
-        vi.useFakeTimers();
-        vi.setSystemTime(new Date('2026-03-12T12:00:00Z'));
-    });
-
-    it('returns "just now" for < 60 seconds', () => {
-        const timestamp = Date.now() - 30 * 1000;
-        expect(formatTimeAgo.call({}, timestamp)).toBe('just now');
-    });
-
-    it('returns singular minute', () => {
-        const timestamp = Date.now() - 60 * 1000;
-        expect(formatTimeAgo.call({}, timestamp)).toBe('1 minute ago');
-    });
-
-    it('returns plural minutes', () => {
-        const timestamp = Date.now() - 5 * 60 * 1000;
-        expect(formatTimeAgo.call({}, timestamp)).toBe('5 minutes ago');
-    });
-
-    it('returns singular hour', () => {
-        const timestamp = Date.now() - 60 * 60 * 1000;
-        expect(formatTimeAgo.call({}, timestamp)).toBe('1 hour ago');
-    });
-
-    it('returns plural hours', () => {
-        const timestamp = Date.now() - 3 * 60 * 60 * 1000;
-        expect(formatTimeAgo.call({}, timestamp)).toBe('3 hours ago');
-    });
-
-    it('returns singular day', () => {
-        const timestamp = Date.now() - 24 * 60 * 60 * 1000;
-        expect(formatTimeAgo.call({}, timestamp)).toBe('1 day ago');
-    });
-
-    it('returns weeks', () => {
-        const timestamp = Date.now() - 14 * 24 * 60 * 60 * 1000;
-        expect(formatTimeAgo.call({}, timestamp)).toBe('2 weeks ago');
-    });
-
-    afterEach(() => {
-        vi.useRealTimers();
-    });
-});
-
 describe('removeFileFromList', () => {
     function createContext(files, currentIndex) {
         return {
@@ -362,7 +308,6 @@ describe('removeFileFromList', () => {
             featureCache: new Map(),
             clipCache: new Map(),
             featureMetadata: new Map(),
-            perceptualHashes: new Map(),
             jxlFrameCache: new Map(),
             _heldBulkRated: new Map(),
             bulkRated: new Map(),
@@ -385,16 +330,16 @@ describe('removeFileFromList', () => {
         expect(ctx.mediaFiles.map((f) => f.path)).toEqual(['/a.jpg', '/c.jpg']);
     });
 
+    // The third cache, the perceptual hash, is the similarity module's since v2 P1b: it drops its own (fileRemoved).
     it('cleans up all three caches', () => {
         const ctx = createContext(['/a.jpg'], 0);
         ctx.predictionScores.set('/a.jpg', 0.8);
         ctx.featureCache.set('/a.jpg', [1, 2, 3]);
-        ctx.perceptualHashes.set('/a.jpg', 'abc');
 
         removeFileFromList.call(ctx, '/a.jpg');
         expect(ctx.predictionScores.has('/a.jpg')).toBe(false);
         expect(ctx.featureCache.has('/a.jpg')).toBe(false);
-        expect(ctx.perceptualHashes.has('/a.jpg')).toBe(false);
+        expect(ctx.moduleHost.fileRemoved).toHaveBeenCalledWith('/a.jpg');
     });
 
     it('purges the jxlFrameCache entry for the removed file', () => {
@@ -473,557 +418,6 @@ describe('buildKeyString — key string construction', () => {
         };
         const result = buildKeyString.call({}, mockEvent);
         expect(result).toBe('KeyQ');
-    });
-});
-
-describe('insertNewFilesInSortedOrder (algorithm-aware)', () => {
-    function makeCtx(overrides = {}) {
-        return {
-            mediaFiles: [],
-            clipCache: new Map(),
-            perceptualHashes: new Map(),
-            calculateHammingDistance(h1, h2) {
-                if (!h1 || !h2 || h1.length !== h2.length) return Infinity;
-                let d = 0;
-                for (let i = 0; i < h1.length; i++) if (h1[i] !== h2[i]) d++;
-                return d;
-            },
-            calculateCosineDistance(v1, v2) {
-                if (!v1 || !v2 || v1.length !== v2.length) return 1;
-                let dot = 0;
-                for (let i = 0; i < v1.length; i++) dot += v1[i] * v2[i];
-                return 1 - dot;
-            },
-            async computePerceptualHash(_path) {
-                throw new Error('computePerceptualHash should not be called in CLIP path');
-            },
-            // G2 PR 2 T5: the placement hashes through a pool, which hashes through computePerceptualHash.
-            hashPools: [],
-            _hashThroughPool: extractAsyncMethod('_hashThroughPool'),
-            _createHashPool() {
-                const pool = fakeHashPool((p) => this.computePerceptualHash(p));
-                this.hashPools.push(pool);
-                return pool;
-            },
-            updateProgressNotification() {},
-            updateSortProgress() {},
-            ...overrides,
-        };
-    }
-
-    it('CLIP path: inserts new file at cosine-nearest position when vector exists', async () => {
-        // Cached order: [a, c] where a~[1,0,0,0], c~[0,1,0,0]
-        // New file b with vector [0.99, 0.14, 0, 0] — very close to a (cosine 0.01), far from c (0.86)
-        // The algorithm picks the j with minimum score (avg distance to neighbors).
-        // j=0: prev=null, next=a, score=0.01 (1 neighbor); j=1: prev=a, next=c, score=0.435; j=2: prev=c, next=null, score=0.86.
-        // j=0 wins → b prepended → [b, a, c]
-        const a = { path: '/a.png' };
-        const b = { path: '/b.png' };
-        const c = { path: '/c.png' };
-        const ctx = makeCtx({
-            mediaFiles: [a, c],
-            clipCache: new Map([
-                ['/a.png', new Float32Array([1, 0, 0, 0])],
-                ['/b.png', new Float32Array([0.99, 0.14, 0, 0])],
-                ['/c.png', new Float32Array([0, 1, 0, 0])],
-            ]),
-        });
-
-        const listBefore = ctx.mediaFiles;
-        const out = await insertNewFilesInSortedOrder.call(ctx, [a, c], [b], 'clip');
-
-        // b ends up at index 0 (adjacent to a, prepended)
-        expect(out.map((f) => f.path)).toEqual(['/b.png', '/a.png', '/c.png']);
-        expect(ctx.mediaFiles).toBe(listBefore); // the order is returned, never written
-    });
-
-    it('CLIP path: appends new file at end when no CLIP vector', async () => {
-        const a = { path: '/a.png' };
-        const c = { path: '/c.png' };
-        const noVec = { path: '/no-vec.png' };
-        const ctx = makeCtx({
-            mediaFiles: [a, c],
-            clipCache: new Map([
-                ['/a.png', new Float32Array([1, 0, 0, 0])],
-                ['/c.png', new Float32Array([0, 1, 0, 0])],
-                // /no-vec.png deliberately absent
-            ]),
-        });
-
-        const listBefore = ctx.mediaFiles;
-        const out = await insertNewFilesInSortedOrder.call(ctx, [a, c], [noVec], 'clip');
-
-        expect(out.map((f) => f.path)).toEqual(['/a.png', '/c.png', '/no-vec.png']);
-        expect(ctx.mediaFiles).toBe(listBefore);
-    });
-
-    it('hash path: regression guard — algorithm !== "clip" still uses Hamming', async () => {
-        // Cached order: [a, c] with hashes — a="0000", c="1111"
-        // New file b with hash "0001" — Hamming 1 from a, Hamming 3 from c.
-        // Same min-score logic: j=0 score=1, j=1 score=2, j=2 score=3. j=0 wins → [b, a, c].
-        // This test passes against the CURRENT algorithm and serves as a regression guard
-        // for Task 6 — the hash branch must remain unchanged.
-        const a = { path: '/a.png' };
-        const b = { path: '/b.png' };
-        const c = { path: '/c.png' };
-        const ctx = makeCtx({
-            mediaFiles: [a, c],
-            perceptualHashes: new Map([
-                ['/a.png', '0000'],
-                ['/b.png', '0001'],
-                ['/c.png', '1111'],
-            ]),
-            // computePerceptualHash should not be called when hash already cached
-        });
-
-        const listBefore = ctx.mediaFiles;
-        const out = await insertNewFilesInSortedOrder.call(ctx, [a, c], [b], 'vptree');
-
-        expect(out.map((f) => f.path)).toEqual(['/b.png', '/a.png', '/c.png']);
-        expect(ctx.mediaFiles).toBe(listBefore);
-    });
-
-    it('CLIP path: throws "Sorting cancelled by user" when sortAbortController.signal.aborted before first iteration', async () => {
-        const a = { path: '/a.png' };
-        const c = { path: '/c.png' };
-        const b = { path: '/b.png' };
-        const originalMediaFiles = [a, c];
-        const ctx = makeCtx({
-            mediaFiles: originalMediaFiles,
-            clipCache: new Map([
-                ['/a.png', new Float32Array([1, 0, 0, 0])],
-                ['/b.png', new Float32Array([0.99, 0.14, 0, 0])],
-                ['/c.png', new Float32Array([0, 1, 0, 0])],
-            ]),
-            sortAbortController: { signal: { aborted: true } },
-        });
-
-        await expect(insertNewFilesInSortedOrder.call(ctx, [a, c], [b], 'clip')).rejects.toThrow(
-            'Sorting cancelled by user'
-        );
-
-        // mediaFiles must remain untouched (insertNewFilesInSortedOrder never assigns this.mediaFiles: it
-        // returns the order, and _applySimilarityOrder commits it)
-        expect(ctx.mediaFiles).toBe(originalMediaFiles);
-        expect(ctx.mediaFiles.map((f) => f.path)).toEqual(['/a.png', '/c.png']);
-    });
-
-    it('hash path: throws "Sorting cancelled by user" when sortAbortController.signal.aborted before first iteration', async () => {
-        const a = { path: '/a.png' };
-        const c = { path: '/c.png' };
-        const b = { path: '/b.png' };
-        const originalMediaFiles = [a, c];
-        const ctx = makeCtx({
-            mediaFiles: originalMediaFiles,
-            perceptualHashes: new Map([
-                ['/a.png', '0000'],
-                ['/b.png', '0001'],
-                ['/c.png', '1111'],
-            ]),
-            sortAbortController: { signal: { aborted: true } },
-        });
-
-        await expect(insertNewFilesInSortedOrder.call(ctx, [a, c], [b], 'vptree')).rejects.toThrow(
-            'Sorting cancelled by user'
-        );
-
-        expect(ctx.mediaFiles).toBe(originalMediaFiles);
-        expect(ctx.mediaFiles.map((f) => f.path)).toEqual(['/a.png', '/c.png']);
-    });
-
-    it('hash path: yields without changing output for a batch larger than the yield interval', async () => {
-        // 30 new files (> the 25-iteration yield boundary) inserted into a 2-file cached order.
-        // Pure scheduling change must not alter the result: all files present exactly once,
-        // cached anchors retained, and every new file placed.
-        const anchorA = { path: '/a.png' };
-        const anchorZ = { path: '/z.png' };
-        const hashes = new Map([
-            ['/a.png', '0000'],
-            ['/z.png', '1111'],
-        ]);
-        const newFiles = [];
-        for (let i = 0; i < 30; i++) {
-            const p = `/n${i}.png`;
-            newFiles.push({ path: p });
-            // Distinct-ish 4-bit hashes so each has a defined Hamming distance.
-            hashes.set(p, ((i % 16) + 16).toString(2).slice(1));
-        }
-        const ctx = makeCtx({ mediaFiles: [anchorA, anchorZ], perceptualHashes: hashes });
-        const listBefore = ctx.mediaFiles;
-
-        const out = await insertNewFilesInSortedOrder.call(ctx, [anchorA, anchorZ], newFiles, 'vptree');
-
-        expect(ctx.mediaFiles).toBe(listBefore);
-        const paths = out.map((f) => f.path);
-        expect(paths).toHaveLength(32);
-        expect(new Set(paths).size).toBe(32); // no duplicates
-        expect(paths).toContain('/a.png');
-        expect(paths).toContain('/z.png');
-        for (let i = 0; i < 30; i++) expect(paths).toContain(`/n${i}.png`);
-    });
-
-    // G2 PR 1 T4 (R-T4a): the top-of-iteration check alone let the last iteration's await resolve into a
-    // hash write and a progress call that revives a cleared card. A stale apply would put the old folder's
-    // hashes into the new folder's map (spec A6). R-T4b: an explicit isLive is the only check; with none, the
-    // default reads the shared sortAbortController.
-    it.each([
-        ['made stale (explicit isLive)', (_ctx, live) => live.stale(), true],
-        ['cancelled (default isLive)', (ctx) => ctx.sortAbortController.abort(), false],
-    ])(
-        'hash path: a placement %s mid-hash stores no hash and reports no progress after that point',
-        async (_l, end, passIsLive) => {
-            const a = { path: '/a.png' };
-            const c = { path: '/c.png' };
-            const b = { path: '/b.png' };
-            let isLiveNow = true;
-            const live = { stale: () => (isLiveNow = false) };
-            let progressAtEnd = null;
-            const ctx = makeCtx({
-                mediaFiles: [a, b, c],
-                perceptualHashes: new Map([
-                    ['/a.png', '0000'],
-                    ['/c.png', '1111'],
-                ]),
-                sortAbortController: new AbortController(),
-                updateSortProgress: vi.fn(),
-                computePerceptualHash: vi.fn(async () => {
-                    end(ctx, live);
-                    progressAtEnd = ctx.updateSortProgress.mock.calls.length;
-                    return '0001';
-                }),
-            });
-            const listBefore = ctx.mediaFiles;
-
-            const args = passIsLive ? [() => isLiveNow] : [];
-            await expect(insertNewFilesInSortedOrder.call(ctx, [a, c], [b], 'vptree', ...args)).rejects.toThrow(
-                'Sorting cancelled by user'
-            );
-
-            expect(ctx.computePerceptualHash).toHaveBeenCalledOnce();
-            expect(ctx.perceptualHashes.has('/b.png')).toBe(false);
-            expect(ctx.updateSortProgress.mock.calls.length).toBe(progressAtEnd);
-            expect(ctx.mediaFiles).toBe(listBefore);
-        }
-    );
-
-    it('an explicit isLive ignores an aborted shared sortAbortController (R-T4b)', async () => {
-        const a = { path: '/a.png' };
-        const c = { path: '/c.png' };
-        const b = { path: '/b.png' };
-        const foreign = new AbortController();
-        foreign.abort(); // an AI sort's Cancel, unrelated to this placement
-        const ctx = makeCtx({
-            perceptualHashes: new Map([
-                ['/a.png', '0000'],
-                ['/c.png', '1111'],
-            ]),
-            sortAbortController: foreign,
-            computePerceptualHash: vi.fn(async () => '0001'),
-        });
-        const out = await insertNewFilesInSortedOrder.call(ctx, [a, c], [b], 'vptree', () => true);
-        expect(out.map((f) => f.path)).toEqual(['/b.png', '/a.png', '/c.png']);
-        expect(ctx.perceptualHashes.get('/b.png')).toBe('0001');
-    });
-
-    it('placement hashes the missing new files through one pool before it places any', async () => {
-        const a = { path: '/a.png' };
-        const c = { path: '/c.png' };
-        const b = { path: '/b.png' };
-        const d = { path: '/d.png' };
-        const e = { path: '/e.png' }; // new, but already hashed
-        const seq = [];
-        const ctx = makeCtx({
-            perceptualHashes: new Map([
-                ['/a.png', '0000'],
-                ['/c.png', '1111'],
-                ['/e.png', '0111'],
-            ]),
-            computePerceptualHash: vi.fn(async (p) => {
-                seq.push(`hash ${p}`);
-                if (p === '/d.png') {
-                    throw new Error('decode failed');
-                }
-                return '0001';
-            }),
-            updateSortProgress: vi.fn((p) => seq.push(`${p.phase} ${p.current}/${p.total}`)),
-        });
-        const savedWindow = globalThis.window;
-        const logError = vi.fn();
-        globalThis.window = { electronAPI: { logError } };
-        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-        let out;
-        try {
-            out = await insertNewFilesInSortedOrder.call(ctx, [a, c], [b, d, e], 'vptree', () => true);
-        } finally {
-            globalThis.window = savedWindow;
-            errorSpy.mockRestore();
-        }
-        expect(ctx.hashPools).toHaveLength(1);
-        const [pool] = ctx.hashPools;
-        expect(pool.checkCanary).toHaveBeenCalledOnce();
-        expect(pool.hashFiles).toHaveBeenCalledOnce();
-        // A direct caller passes no signal; the apply function passes its entry's (PR #87 review #10).
-        expect(pool.hashFiles.mock.calls[0]).toEqual([['/b.png', '/d.png'], { signal: null }]);
-        expect(pool.terminate).toHaveBeenCalledOnce();
-        // The failure reaches the session log with its file and reason (PR #87 review #7), not the console alone.
-        expect(logError.mock.calls).toEqual([
-            [{ level: 'warn', source: 'hash-pool', message: 'Hash failed: /d.png: Error: decode failed' }],
-        ]);
-        expect(seq).toEqual(['hash /b.png', 'hash /d.png', 'Hashing new files 2/2', 'Placing new files 3/3']);
-        expect(ctx.perceptualHashes.get('/b.png')).toBe('0001');
-        expect(ctx.perceptualHashes.has('/d.png')).toBe(false);
-        // A file with no hash still goes to the end.
-        expect(out.map((f) => f.path)).toEqual(['/b.png', '/a.png', '/c.png', '/e.png', '/d.png']);
-    });
-
-    it('placement makes no pool when every new file is hashed', async () => {
-        const a = { path: '/a.png' };
-        const c = { path: '/c.png' };
-        const b = { path: '/b.png' };
-        const ctx = makeCtx({
-            perceptualHashes: new Map([
-                ['/a.png', '0000'],
-                ['/b.png', '0001'],
-                ['/c.png', '1111'],
-            ]),
-        });
-        await insertNewFilesInSortedOrder.call(ctx, [a, c], [b], 'vptree', () => true);
-        expect(ctx.hashPools).toHaveLength(0);
-    });
-
-    // Fix round 1 (R-T5c): a placement made stale while its canary runs must not post the canary's notice into the
-    // folder open now.
-    it('a placement made stale during its canary check reports nothing and terminates its pool', async () => {
-        const a = { path: '/a.png' };
-        const c = { path: '/c.png' };
-        const b = { path: '/b.png' };
-        let isLiveNow = true;
-        const ctx = makeCtx({
-            perceptualHashes: new Map([
-                ['/a.png', '0000'],
-                ['/c.png', '1111'],
-            ]),
-            computePerceptualHash: vi.fn(async () => '0001'),
-            showNotification: vi.fn(),
-            _reportHashCanaryFailure: vi.fn(),
-            updateSortProgress: vi.fn(),
-        });
-        ctx._createHashPool = function () {
-            const pool = fakeHashPool((p) => this.computePerceptualHash(p), { route: 'main' });
-            pool.checkCanary = vi.fn(async () => {
-                isLiveNow = false; // a folder switch during the check
-                return { ok: false, detail: 'pixels differ' };
-            });
-            this.hashPools.push(pool);
-            return pool;
-        };
-        await expect(insertNewFilesInSortedOrder.call(ctx, [a, c], [b], 'vptree', () => isLiveNow)).rejects.toThrow(
-            'Sorting cancelled by user'
-        );
-        const [pool] = ctx.hashPools;
-        expect(ctx._reportHashCanaryFailure).not.toHaveBeenCalled();
-        expect(ctx.showNotification).not.toHaveBeenCalled();
-        expect(pool.hashFiles).not.toHaveBeenCalled();
-        expect(pool.terminate).toHaveBeenCalledOnce();
-        expect(ctx.perceptualHashes.has('/b.png')).toBe(false);
-        expect(ctx.updateSortProgress).not.toHaveBeenCalled();
-    });
-});
-
-describe('applyCachedSortOrder (algorithm threading)', () => {
-    // Regression guard for PR #33 review finding: cachedData.algorithm was undefined
-    // because saveSortCache wasn't writing the field. This test verifies that the
-    // algorithm threads correctly through applyCachedSortOrder → insertNewFilesInSortedOrder
-    // for both code paths (explicit param + cache-entry field) so the CLIP branch is
-    // reachable from the cache-hit path.
-
-    function makeCtx(captured) {
-        return {
-            // The shape main's listing gives (name = the path's basename): the names come from file.name (#22).
-            mediaFiles: [
-                { name: 'a.png', path: '/a.png' },
-                { name: 'b.png', path: '/b.png' },
-            ],
-            updateProgressNotification() {},
-            updateSortProgress() {},
-            async insertNewFilesInSortedOrder(sortedFiles, newFiles, algorithm) {
-                captured.algorithm = algorithm;
-                return [...sortedFiles, ...newFiles];
-            },
-        };
-    }
-
-    // The preload's path.basename is synchronous, so it was never a point where the user could act; the names now
-    // come from file.name (PR #85 #22). The stub throws so a call is caught.
-    let origWindow;
-    beforeEach(() => {
-        origWindow = globalThis.window;
-        globalThis.window = {
-            electronAPI: {
-                path: {
-                    basename: () => {
-                        throw new Error('applyCachedSortOrder must read file.name');
-                    },
-                },
-            },
-        };
-    });
-    afterEach(() => {
-        globalThis.window = origWindow;
-    });
-
-    it('threads explicit algorithm parameter through to insertNewFilesInSortedOrder', async () => {
-        const captured = {};
-        const ctx = makeCtx(captured);
-        // mediaFiles has /a.png and /b.png; cachedData has only /a.png so /b.png is "new"
-        const cachedData = { sortedPaths: ['a.png'] };
-
-        const listBefore = ctx.mediaFiles;
-        const result = await applyCachedSortOrder.call(ctx, cachedData, 'clip');
-
-        expect(result.order.map((f) => f.path)).toEqual(['/a.png', '/b.png']);
-        expect(result.stats).toEqual({ cached: 1, removed: 0, added: 1 });
-        expect(ctx.mediaFiles).toBe(listBefore); // the order is returned, never written
-
-        expect(captured.algorithm).toBe('clip');
-    });
-
-    it('falls back to cachedData.algorithm when caller passes no explicit algorithm', async () => {
-        const captured = {};
-        const ctx = makeCtx(captured);
-        const cachedData = { sortedPaths: ['a.png'], algorithm: 'mst' };
-
-        const listBefore = ctx.mediaFiles;
-        const result = await applyCachedSortOrder.call(ctx, cachedData, undefined);
-
-        expect(result.order.map((f) => f.path)).toEqual(['/a.png', '/b.png']);
-        expect(result.stats).toEqual({ cached: 1, removed: 0, added: 1 });
-        expect(ctx.mediaFiles).toBe(listBefore); // the order is returned, never written
-
-        expect(captured.algorithm).toBe('mst');
-    });
-
-    it('explicit algorithm wins over cache-entry algorithm (caller takes precedence)', async () => {
-        const captured = {};
-        const ctx = makeCtx(captured);
-        // Cache entry says 'mst', but caller is now on 'clip' — caller wins
-        const cachedData = { sortedPaths: ['a.png'], algorithm: 'mst' };
-
-        const listBefore = ctx.mediaFiles;
-        const result = await applyCachedSortOrder.call(ctx, cachedData, 'clip');
-
-        expect(result.order.map((f) => f.path)).toEqual(['/a.png', '/b.png']);
-        expect(result.stats).toEqual({ cached: 1, removed: 0, added: 1 });
-        expect(ctx.mediaFiles).toBe(listBefore); // the order is returned, never written
-
-        expect(captured.algorithm).toBe('clip');
-    });
-
-    it('passes undefined when neither source has algorithm (legacy cache + no caller arg)', async () => {
-        const captured = { algorithm: 'unset' };
-        const ctx = makeCtx(captured);
-        // Old cache file with no algorithm field, caller also passes nothing
-        const cachedData = { sortedPaths: ['a.png'] };
-
-        const listBefore = ctx.mediaFiles;
-        const result = await applyCachedSortOrder.call(ctx, cachedData, undefined);
-
-        expect(result.order.map((f) => f.path)).toEqual(['/a.png', '/b.png']);
-        expect(result.stats).toEqual({ cached: 1, removed: 0, added: 1 });
-        expect(ctx.mediaFiles).toBe(listBefore); // the order is returned, never written
-
-        // undefined → routes through Hamming else-branch in insertNewFilesInSortedOrder (safe default)
-        expect(captured.algorithm).toBeUndefined();
-    });
-
-    it('with no new files it returns the cached order and writes nothing (G2 PR 1 T4)', async () => {
-        const captured = {};
-        const ctx = makeCtx(captured);
-        const listBefore = ctx.mediaFiles;
-
-        const result = await applyCachedSortOrder.call(ctx, { sortedPaths: ['b.png', 'gone.png', 'a.png'] }, 'vptree');
-
-        expect(result.order.map((f) => f.path)).toEqual(['/b.png', '/a.png']);
-        expect(result.stats).toEqual({ cached: 2, removed: 1, added: 0 });
-        expect(captured.algorithm).toBeUndefined(); // no placement ran
-        expect(ctx.mediaFiles).toBe(listBefore);
-    });
-
-    // G2 PR 1 T4 (R-T4a), rewritten for PR #85 #22: the basename call was synchronous, so the placement's real awaits
-    // are the hash (the pool's canary and results, G2 PR 2) and the 25-file yield inside insertNewFilesInSortedOrder.
-    // A placement made stale during either stops: no hash stored, no progress after it, no order returned, and its
-    // pool is terminated.
-    it.each(['the hash', 'the 25-file yield'])(
-        'a placement made stale during %s stops there: no hash stored, no progress after it',
-        async (during) => {
-            const realInsert = extractAsyncMethod('insertNewFilesInSortedOrder');
-            const yieldCase = during === 'the 25-file yield';
-            const count = yieldCase ? 25 : 1;
-            const newFiles = Array.from({ length: count }, (_, i) => ({ name: `n${i}.png`, path: `/n${i}.png` }));
-            let isLiveNow = true;
-            let progressAtStale = null;
-            const ctx = {
-                mediaFiles: [{ name: 'a.png', path: '/a.png' }, ...newFiles, { name: 'c.png', path: '/c.png' }],
-                perceptualHashes: new Map([
-                    ['/a.png', '0000'],
-                    ['/c.png', '1111'],
-                    // The yield case hashes nothing: every new file already has its hash.
-                    ...(yieldCase ? newFiles.map((f) => [f.path, '0001']) : []),
-                ]),
-                clipCache: new Map(),
-                calculateHammingDistance: (h1, h2) => [...h1].filter((ch, i) => ch !== h2[i]).length,
-                insertNewFilesInSortedOrder: realInsert,
-                hashPools: [],
-                _hashThroughPool: extractAsyncMethod('_hashThroughPool'),
-                _createHashPool() {
-                    const pool = fakeHashPool((p) => this.computePerceptualHash(p));
-                    this.hashPools.push(pool);
-                    return pool;
-                },
-                computePerceptualHash: vi.fn(async () => {
-                    isLiveNow = false; // a folder switch while n0 is hashed
-                    progressAtStale = ctx.updateSortProgress.mock.calls.length;
-                    return '0001';
-                }),
-                updateSortProgress: vi.fn((p) => {
-                    // The last iteration reports, then yields: the switch lands during that yield.
-                    if (yieldCase && p.current === count) {
-                        setTimeout(() => {
-                            isLiveNow = false;
-                            progressAtStale = ctx.updateSortProgress.mock.calls.length;
-                        }, 0);
-                    }
-                }),
-            };
-            const listBefore = ctx.mediaFiles;
-
-            await expect(
-                applyCachedSortOrder.call(ctx, { sortedPaths: ['a.png', 'c.png'] }, 'vptree', () => isLiveNow)
-            ).rejects.toThrow('Sorting cancelled by user');
-
-            expect(progressAtStale).not.toBeNull(); // the stale point was reached inside the await
-            expect(ctx.updateSortProgress.mock.calls.length).toBe(progressAtStale);
-            expect(ctx.computePerceptualHash).toHaveBeenCalledTimes(yieldCase ? 0 : 1);
-            if (!yieldCase) {
-                expect(ctx.perceptualHashes.has('/n0.png')).toBe(false);
-                // Review Focus #4: the fake pool is the hash source, and a stale placement terminates it.
-                expect(ctx.hashPools).toHaveLength(1);
-                expect(ctx.hashPools[0].terminate).toHaveBeenCalled();
-            }
-            expect(ctx.mediaFiles).toBe(listBefore);
-        }
-    );
-
-    it('passes isLive through to insertNewFilesInSortedOrder', async () => {
-        const ctx = makeCtx({});
-        let seen = null;
-        ctx.insertNewFilesInSortedOrder = async (sortedFiles, newFiles, _algorithm, isLive) => {
-            seen = isLive;
-            return [...sortedFiles, ...newFiles];
-        };
-        const isLive = () => true;
-        await applyCachedSortOrder.call(ctx, { sortedPaths: ['a.png'] }, 'vptree', isLive);
-        expect(seen).toBe(isLive);
     });
 });
 
@@ -1556,6 +950,9 @@ describe('sortComplete stale-guard + runMlSort resolution', () => {
     // which would have silently undone the G5 fix one phase later.
     it('keeps worker progress in the cancelable card while a prediction sort owns it', () => {
         const ctx = {
+            get sorting() {
+                return fieldSortState(this);
+            },
             isPredictionSorting: true,
             updateSortProgress: vi.fn(),
             updateProgressNotification: vi.fn(),
@@ -1580,6 +977,9 @@ describe('sortComplete stale-guard + runMlSort resolution', () => {
         // e.g. requestPredictionScores() firing outside an active sort (handleCancel's undo
         // branches, initComplete, background extraction) — no card, no Cancel.
         const ctx = {
+            get sorting() {
+                return fieldSortState(this);
+            },
             isPredictionSorting: false,
             updateSortProgress: vi.fn(),
             updateProgressNotification: vi.fn(),
@@ -1598,10 +998,13 @@ describe('sortComplete stale-guard + runMlSort resolution', () => {
 
     it('leaves a similarity sort’s card alone rather than demoting it', () => {
         // requestPredictionScores() fires on its own when background extraction finishes with
-        // a ready model, so worker progress can land while handleSortBySimilarity owns the
+        // a ready model, so worker progress can land while the similarity module's run owns the
         // card. Plain-text form would destroy THAT sort's Cancel button; writing our phase
         // into it would mislabel it. Neither: the background scoring just goes unreported.
         const ctx = {
+            get sorting() {
+                return fieldSortState(this);
+            },
             isPredictionSorting: false,
             isComputingHashes: true,
             updateSortProgress: vi.fn(),
@@ -1619,8 +1022,33 @@ describe('sortComplete stale-guard + runMlSort resolution', () => {
         expect(ctx.updateSortProgress).not.toHaveBeenCalled();
     });
 
+    // PR #1 review round 2: another module's run owns the card as well; a worker progress must not rebuild it as text.
+    it("leaves another module's sort card alone too (PR #1 review round 2)", () => {
+        const sorting = new SortState();
+        sorting.begin('sort-probe', new AbortController());
+        const ctx = {
+            sorting,
+            isPredictionSorting: false,
+            updateSortProgress: vi.fn(),
+            updateProgressNotification: vi.fn(),
+        };
+
+        handleMlWorkerMessage.call(ctx, {
+            type: 'progress',
+            message: 'Scoring files...',
+            current: 5,
+            total: 100,
+        });
+
+        expect(ctx.updateProgressNotification).not.toHaveBeenCalled();
+        expect(ctx.updateSortProgress).not.toHaveBeenCalled();
+    });
+
     it('omits the counts suffix for a countless worker progress message', () => {
         const ctx = {
+            get sorting() {
+                return fieldSortState(this);
+            },
             isPredictionSorting: false,
             updateSortProgress: vi.fn(),
             updateProgressNotification: vi.fn(),
@@ -1759,7 +1187,7 @@ describe('_abortInFlightPredictionSort', () => {
         const rejectSpy = vi.fn();
         const ctx = {
             sortRunId: 5,
-            sortAbortController: controller,
+            sorting: { controller }, // core/sorting.js: the active run's controller
             _mlSortResolve: () => {},
             _mlSortReject: rejectSpy,
         };
@@ -1778,7 +1206,7 @@ describe('_abortInFlightPredictionSort', () => {
         const controller = new AbortController();
         const ctx = {
             sortRunId: 0,
-            sortAbortController: controller,
+            sorting: { controller }, // core/sorting.js: the active run's controller
             _mlSortResolve: null,
             _mlSortReject: null,
         };
@@ -1885,7 +1313,7 @@ describe('handleSortByPrediction lifecycle', () => {
             _refuseIfFileOpInFlight: extractMethod('_refuseIfFileOpInFlight'),
             _refuseIfFolderLoadInFlight: extractMethod('_refuseIfFolderLoadInFlight'),
             _waitForRenderIdle: extractAsyncMethod('_waitForRenderIdle'),
-            _invalidateSimilarityRun: vi.fn(),
+            willChangeListener: vi.fn(), // a module's (viewerOrder)
             // The toggle-off delegates to the shared Restore Order protocol (PR #85 #21).
             _restoreOriginalOrder: extractAsyncMethod('_restoreOriginalOrder'),
             ...overrides,
@@ -1914,7 +1342,7 @@ describe('handleSortByPrediction lifecycle', () => {
         // success path too, not just on cancel.
         expect(ctx.clearProgressNotification).toHaveBeenCalled();
         // G2 PR 1 (A9, F2): an AI sort replaces any pending similarity offer and makes an in-flight Show stale.
-        expect(ctx._invalidateSimilarityRun).toHaveBeenCalledOnce();
+        expect(ctx.willChangeListener).toHaveBeenCalledOnce();
     });
 
     it('takes the out-of-date mark before training reads the folders, and clears the pending mark on exit (G2)', async () => {
@@ -3756,7 +3184,6 @@ describe('removeFileFromList bulk-rated purge', () => {
             featureCache: new Map(),
             clipCache: new Map(),
             featureMetadata: new Map(),
-            perceptualHashes: new Map(),
             jxlFrameCache: new Map(),
             _heldBulkRated: new Map(),
             bulkRated: new Map([['a.jpg', 'good']]),
@@ -3905,7 +3332,6 @@ describe('valid-pairs bounds (G3 Task 3)', () => {
             clipCache: new Map(),
             jxlFrameCache: new Map(),
             featureMetadata: new Map(),
-            perceptualHashes: new Map(),
             _heldBulkRated: new Map(),
             bulkRated: new Map(),
             bulkRatedPairs: new Set([bulkPairKey('gone.jpg', 'keep.jpg'), bulkPairKey('keep.jpg', 'other.jpg')]),
@@ -3933,7 +3359,6 @@ describe('bulkRatedPairs key capture + restore across undo (G1 T3)', () => {
             clipCache: new Map(),
             jxlFrameCache: new Map(),
             featureMetadata: new Map(),
-            perceptualHashes: new Map(),
             _heldBulkRated: new Map(),
             bulkRated: new Map(),
             bulkRatedPairs: new Set(pairs),
@@ -4120,19 +3545,24 @@ describe('bulkRatedPairs key capture + restore across undo (G1 T3)', () => {
     });
 
     // PR #85 review #4: removeFileFromList drops the file's perceptual hash and no undo put it back, so a similarity
-    // sort running across a rate and its undo sorted the file last. Same pattern as prunedPairKeys.
-    it('moveCurrentFile stashes the perceptual hash on its history entry, omitted when absent (#4)', async () => {
+    // sort running across a rate and its undo sorted the file last. Same pattern as prunedPairKeys. Since v2 P1b the
+    // hash is the similarity module's: each module's stash rides the history entry (moduleStashes, D5).
+    it("moveCurrentFile stashes each module's state on its history entry, omitted when none (#4)", async () => {
         const moveCurrentFile = extractAsyncMethod('moveCurrentFile');
         const a = { name: 'a.jpg', path: '/f/a.jpg', size: 10, type: 'image/jpeg' };
         const ctx = moveCtx([a], []);
-        ctx.perceptualHashes.set('/f/a.jpg', '0101');
+        const order = [];
+        ctx.moduleHost.collectStashes = vi.fn(
+            (p) => (order.push('stash'), p === '/f/a.jpg' ? { similarity: '0101' } : {})
+        );
+        ctx.moduleHost.fileRemoved = vi.fn(() => order.push('removed'));
         await moveCurrentFile.call(ctx, 'like');
-        expect(ctx.moveHistory[0].perceptualHash).toBe('0101');
-        expect(ctx.perceptualHashes.has('/f/a.jpg')).toBe(false); // pruned after the stash
+        expect(ctx.moveHistory[0].moduleStashes).toEqual({ similarity: '0101' });
+        expect(order).toEqual(['stash', 'removed']); // the module drops it after the stash
 
         const none = moveCtx([{ ...a }], []);
         await moveCurrentFile.call(none, 'like');
-        expect(none.moveHistory[0]).not.toHaveProperty('perceptualHash');
+        expect(none.moveHistory[0]).not.toHaveProperty('moduleStashes');
     });
 
     it('moveToSpecialFolder and moveComparePair stash the perceptual hash before they prune (#4, source order)', () => {
@@ -4150,22 +3580,22 @@ describe('bulkRatedPairs key capture + restore across undo (G1 T3)', () => {
             const hits = [...body.matchAll(/\.\.\.this\._captureUndoFields\(/g)].map((m) => m.index);
             expect(hits, name).toHaveLength(stashes);
             for (const idx of hits) expect(idx, name).toBeLessThan(prune);
-            expect(methodSource('_captureUndoFields'), name).toContain('this.perceptualHashes.get(file.path)');
+            expect(methodSource('_captureUndoFields'), name).toContain('this.moduleHost.collectStashes(file.path)');
         }
     });
 
-    it('restoreFeatureCachesFromHistory restores the perceptual hash at the restored path, even without mlFeatures (#4)', () => {
+    it('restoreFeatureCachesFromHistory gives each module its stash at the restored path, even without mlFeatures (#4)', () => {
         const ctx = {
             moduleHost: stubModuleHost(),
             featureCache: new Map(),
             clipCache: new Map(),
             featureMetadata: new Map(),
             bulkRatedPairs: new Set(),
-            perceptualHashes: new Map(),
         };
         // An undo that landed at "a (1).jpg" re-pointed originalPath first (_followRestoredFile).
-        restore.call(ctx, { originalPath: '/f/a (1).jpg', mlFeatures: null, perceptualHash: '0101' });
-        expect([...ctx.perceptualHashes]).toEqual([['/f/a (1).jpg', '0101']]);
+        const moduleStashes = { similarity: '0101' };
+        restore.call(ctx, { originalPath: '/f/a (1).jpg', mlFeatures: null, moduleStashes });
+        expect(ctx.moduleHost.fileRestored.mock.calls).toEqual([['/f/a (1).jpg', moduleStashes]]);
     });
 
     it('moveToSpecialFolder and moveComparePair capture before they prune (source order)', () => {
@@ -5555,9 +4985,10 @@ describe('tournament isLoading guards (Fix 2)', () => {
 
 describe('loadFolder cache reset (Fix 1)', () => {
     it('clears clipCache alongside the other per-folder caches', () => {
-        // Slice the loadFolder reset block. Anchor the start INSIDE loadFolder — a
-        // folder-watch callback earlier in the file also calls perceptualHashes.clear(),
-        // and a bare indexOf would match that first and slice an ~820-line window.
+        // Slice the loadFolder reset block. Anchor the start INSIDE loadFolder, at the non-empty branch's reset of
+        // the sorted state: a bare indexOf would match an earlier site and slice a long window. A module's own
+        // per-folder state (the similarity module's hashes) resets at its visit's end (moduleHost.endVisit, before
+        // this block) and begins with the new visit, which this block opens (v2 P1b).
         // End anchor is loadBulkRatedFile() (unique in the file, immediately after the reset
         // block) rather than cancelBackgroundExtraction() — that call was hoisted to run
         // BEFORE the empty/non-empty branch split (see 'loadFolder empty-folder teardown'
@@ -5565,13 +4996,13 @@ describe('loadFolder cache reset (Fix 1)', () => {
         // silently forward-match a distant, unrelated cancelBackgroundExtraction() call site
         // instead and slice thousands of lines — still "containing" every string below, but
         // no longer proving anything about this specific block.
-        const start = source.indexOf('this.perceptualHashes.clear();', source.indexOf('async loadFolder('));
+        const start = source.indexOf('this.isSortedByPrediction = false;', source.indexOf('async loadFolder('));
         const end = source.indexOf('await this.loadBulkRatedFile(result.statFailed);', start);
         expect(start).toBeGreaterThan(-1);
         expect(end).toBeGreaterThan(start);
         const block = source.slice(start, end);
         for (const cache of [
-            'this.perceptualHashes.clear();',
+            'this.moduleHost.beginVisit(folderPath);',
             'this.featureCache.clear();',
             'this.featureMetadata.clear();',
             'this.predictionScores.clear();',
@@ -5625,6 +5056,9 @@ describe('loadFolder empty-folder teardown (Fix B follow-up)', () => {
             currentIndex: 3,
             moveHistory: [{ some: 'entry' }],
             sortRunId: 5,
+            get sorting() {
+                return fieldSortState(this);
+            },
             sortAbortController: new AbortController(),
             _mlSortResolve: () => {},
             _mlSortReject: vi.fn(),
@@ -5639,7 +5073,7 @@ describe('loadFolder empty-folder teardown (Fix B follow-up)', () => {
             showError: vi.fn(),
             exitTournamentMode: vi.fn(),
             cancelBackgroundExtraction: vi.fn(),
-            _invalidateSimilarityRun: vi.fn(),
+            willChangeListener: vi.fn(), // a module's (viewerOrder)
             _abortInFlightPredictionSort: vi.fn(abortInFlightPredictionSortImpl),
             _refuseIfFileOpInFlight: extractMethod('_refuseIfFileOpInFlight'),
             _folderLoadInFlight: false,
@@ -7718,362 +7152,6 @@ describe('updateRatingButtonsState tooltips (G1)', () => {
 // G1 cache trace: the hash cache lives in the media folder, so its values are untrusted. They feed
 // calculateHammingDistance's loop bound (hash.length) on the main thread and in the sorting
 // worker: an object with a huge `length` passed its guard and spun the loop forever.
-describe('loadHashCache keeps only well-formed hashes (G1)', () => {
-    const loadHashCache = extractAsyncMethod('loadHashCache');
-    let origWindow;
-
-    beforeEach(() => {
-        origWindow = globalThis.window;
-    });
-
-    afterEach(() => {
-        globalThis.window = origWindow;
-    });
-
-    it('drops non-string, non-binary and oversized values, keeping real hashes', async () => {
-        const good = '01'.repeat(128);
-        const cache = {
-            'a.jpg': good,
-            'b.jpg': { length: 1e300 },
-            'c.jpg': 1e300,
-            'd.jpg': ['0', '1'],
-            'e.jpg': '<b data-probe="1">7</b>',
-            'f.jpg': '0'.repeat(5000),
-            'g.jpg': '',
-            'h.jpg': null,
-        };
-        globalThis.window = {
-            electronAPI: {
-                readFolderCache: vi.fn(async () => JSON.stringify(cache)),
-                path: { join: (a, b) => `${a}/${b}` },
-            },
-        };
-        const ctx = { baseFolderPath: '/f', perceptualHashes: new Map() };
-        const count = await loadHashCache.call(ctx);
-        expect([...ctx.perceptualHashes.entries()]).toEqual([['/f/a.jpg', good]]);
-        expect(count).toBe(1);
-    });
-});
-
-// G2 PR 1 (spec § 6.4): the hash and sort cache I/O names its folder, so a run that outlives its folder
-// can never read one folder's cache into another or write one folder's entries into another's file.
-describe('folder-explicit cache I/O (G2 PR 1, T3)', () => {
-    let origWindow;
-    beforeEach(() => {
-        origWindow = globalThis.window;
-    });
-    afterEach(() => {
-        globalThis.window = origWindow;
-    });
-
-    it('loadHashCache loads nothing when the folder changed during the read', async () => {
-        const loadHashCache = extractAsyncMethod('loadHashCache');
-        const before = new Map([['/g/x.jpg', '0101']]);
-        const ctx = { baseFolderPath: '/f', perceptualHashes: before };
-        globalThis.window = {
-            electronAPI: {
-                readFolderCache: vi.fn(async () => {
-                    ctx.baseFolderPath = '/g';
-                    return JSON.stringify({ 'a.jpg': '0101' });
-                }),
-                path: { join: (a, b) => `${a}/${b}` },
-            },
-        };
-        const count = await loadHashCache.call(ctx, '/f');
-        expect(ctx.perceptualHashes).toBe(before);
-        expect([...ctx.perceptualHashes.entries()]).toEqual([['/g/x.jpg', '0101']]);
-        expect(count).toBe(0);
-    });
-
-    it('saveHashCache writes nothing for a folder that is no longer open', async () => {
-        const saveHashCache = extractAsyncMethod('saveHashCache');
-        const writeFolderCache = vi.fn(async () => ({ success: true }));
-        globalThis.window = {
-            electronAPI: {
-                writeFolderCache,
-                path: { join: (a, b) => `${a}/${b}`, basename: (p) => p.split('/').pop() },
-            },
-        };
-        const ctx = {
-            baseFolderPath: '/f',
-            perceptualHashes: new Map([['/f/a.jpg', '0101']]),
-            showNotification: vi.fn(),
-        };
-        await saveHashCache.call(ctx, '/old');
-        expect(writeFolderCache).not.toHaveBeenCalled();
-    });
-
-    it('saveSortCache reads and writes the folder it was given', async () => {
-        const saveSortCache = extractAsyncMethod('saveSortCache');
-        const ctx = { baseFolderPath: '/f', showNotification: vi.fn() };
-        const readFolderCache = vi.fn(async () => {
-            ctx.baseFolderPath = '/g';
-            return null;
-        });
-        const writeFolderCache = vi.fn(async () => ({ success: true }));
-        globalThis.window = {
-            electronAPI: { readFolderCache, writeFolderCache, path: { basename: (p) => p.split('/').pop() } },
-        };
-        await saveSortCache.call(ctx, 'vptree', ['/f/a.jpg', '/f/b.jpg'], '/f/a.jpg', '/f');
-        expect(readFolderCache).toHaveBeenCalledWith('/f', 'sort');
-        expect(writeFolderCache).toHaveBeenCalledOnce();
-        expect(writeFolderCache.mock.calls[0][0]).toBe('/f');
-    });
-
-    // M4: loadSortCache names its folder like the others, and returns nothing once that folder is no longer open.
-    it('loadSortCache reads the folder it was given and returns nothing when the folder changed during the read', async () => {
-        const loadSortCache = extractAsyncMethod('loadSortCache');
-        const entry = { algorithm: 'vptree', sortedPaths: ['a.jpg'] };
-        const ctx = { baseFolderPath: '/f' };
-        const readFolderCache = vi.fn(async () => JSON.stringify({ vptree: entry }));
-        globalThis.window = { electronAPI: { readFolderCache } };
-
-        expect(await loadSortCache.call(ctx, 'vptree', '/f')).toEqual(entry);
-        expect(readFolderCache).toHaveBeenCalledWith('/f', 'sort');
-
-        readFolderCache.mockImplementationOnce(async () => {
-            ctx.baseFolderPath = '/g';
-            return JSON.stringify({ vptree: entry });
-        });
-        expect(await loadSortCache.call(ctx, 'vptree', '/f')).toBeNull();
-    });
-});
-
-// PR #85 follow-up #17: .sort_cache.json is folder content, so its JSON may parse to anything. A non-object used to
-// drop the save silently ([] stringifies without the property) or throw on the assignment (null, a string).
-describe('the sort cache treats a non-object file as empty (PR #85 #17)', () => {
-    let origWindow;
-    beforeEach(() => {
-        origWindow = globalThis.window;
-    });
-    afterEach(() => {
-        globalThis.window = origWindow;
-    });
-
-    function useDisk(onDisk) {
-        const writeFolderCache = vi.fn(async () => ({ success: true }));
-        globalThis.window = {
-            electronAPI: {
-                readFolderCache: vi.fn(async () => onDisk),
-                writeFolderCache,
-                path: { basename: (p) => p.split('/').pop() },
-            },
-        };
-        return writeFolderCache;
-    }
-
-    it.each([['[]'], ['null'], ['"x"']])('saveSortCache over %s on disk writes { vptree: ... }', async (onDisk) => {
-        const saveSortCache = extractAsyncMethod('saveSortCache');
-        const writeFolderCache = useDisk(onDisk);
-        const ctx = { baseFolderPath: '/f', showNotification: vi.fn() };
-        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-        try {
-            await saveSortCache.call(ctx, 'vptree', ['/f/a.jpg', '/f/b.jpg'], '/f/a.jpg', '/f');
-        } finally {
-            errorSpy.mockRestore();
-        }
-        expect(ctx.showNotification).not.toHaveBeenCalled();
-        expect(writeFolderCache).toHaveBeenCalledOnce();
-        const written = JSON.parse(writeFolderCache.mock.calls[0][2]);
-        expect(Object.keys(written)).toEqual(['vptree']);
-        expect(written.vptree).toMatchObject({
-            algorithm: 'vptree',
-            sortedPaths: ['a.jpg', 'b.jpg'],
-            startFile: 'a.jpg',
-        });
-    });
-
-    it("saveSortCache keeps another algorithm's entry", async () => {
-        const saveSortCache = extractAsyncMethod('saveSortCache');
-        const mst = { algorithm: 'mst', sortedPaths: ['b.jpg'] };
-        const writeFolderCache = useDisk(JSON.stringify({ mst }));
-        const ctx = { baseFolderPath: '/f', showNotification: vi.fn() };
-        await saveSortCache.call(ctx, 'vptree', ['/f/a.jpg'], null, '/f');
-        expect(JSON.parse(writeFolderCache.mock.calls[0][2]).mst).toEqual(mst);
-    });
-
-    it('deleteSortCache with null on disk does not throw, warns nothing and writes nothing', async () => {
-        const deleteSortCache = extractAsyncMethod('deleteSortCache');
-        const writeFolderCache = useDisk('null');
-        const ctx = { baseFolderPath: '/f', showNotification: vi.fn() };
-        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-        let errors;
-        try {
-            await deleteSortCache.call(ctx, 'vptree', '/f');
-            errors = errorSpy.mock.calls.length;
-        } finally {
-            errorSpy.mockRestore();
-        }
-        expect(errors).toBe(0);
-        expect(ctx.showNotification).not.toHaveBeenCalled();
-        expect(writeFolderCache).not.toHaveBeenCalled();
-    });
-});
-
-// F5: read-folder-cache returns null for ANY read error, so an unreadable .hash_cache.json looks missing. A save
-// that wrote only the in-memory hashes would then overwrite the whole file with a partial set. saveHashCache
-// merges into what the file holds (memory wins), keeping only the well-formed values loadHashCache would keep.
-describe('saveHashCache merges into the file it writes (G2 PR 1, F5)', () => {
-    const saveHashCache = extractAsyncMethod('saveHashCache');
-    let origWindow;
-    beforeEach(() => {
-        origWindow = globalThis.window;
-    });
-    afterEach(() => {
-        globalThis.window = origWindow;
-    });
-
-    async function save(existing, memory) {
-        const readFolderCache = vi.fn(async () => existing);
-        const writeFolderCache = vi.fn(async () => ({ success: true }));
-        globalThis.window = {
-            electronAPI: {
-                readFolderCache,
-                writeFolderCache,
-                path: { join: (a, b) => `${a}/${b}`, basename: (p) => p.split('/').pop() },
-            },
-        };
-        // No load marked the folder merged (#20), so the save reads and merges the file.
-        const ctx = {
-            baseFolderPath: '/f',
-            perceptualHashes: new Map(memory),
-            _hashCacheMergedFolder: null,
-            showNotification: vi.fn(),
-        };
-        await saveHashCache.call(ctx, '/f');
-        expect(readFolderCache).toHaveBeenCalledWith('/f', 'hash');
-        expect(writeFolderCache).toHaveBeenCalledOnce();
-        expect(writeFolderCache.mock.calls[0].slice(0, 2)).toEqual(['/f', 'hash']);
-        expect(ctx.showNotification).not.toHaveBeenCalled();
-        return JSON.parse(writeFolderCache.mock.calls[0][2]);
-    }
-
-    it('keeps the entries on disk, overlaid by memory', async () => {
-        const written = await save(JSON.stringify({ 'x.jpg': '0001', 'y.jpg': '0010' }), [
-            ['/f/y.jpg', '1110'],
-            ['/f/z.jpg', '0100'],
-        ]);
-        expect(written).toEqual({ 'x.jpg': '0001', 'y.jpg': '1110', 'z.jpg': '0100' });
-    });
-
-    it.each([
-        ['the read returns null', null],
-        ['the file is not valid JSON', '{"x.jpg": "00'],
-        ['the file is not an object', '["0001"]'],
-    ])('writes memory only when %s', async (_l, existing) => {
-        const written = await save(existing, [['/f/z.jpg', '0100']]);
-        expect(written).toEqual({ 'z.jpg': '0100' });
-    });
-
-    it('drops an existing value loadHashCache would reject', async () => {
-        const existing = {
-            'ok.jpg': '0101',
-            'two.jpg': '2',
-            'long.jpg': '0'.repeat(5000),
-            'obj.jpg': { length: 1e300 },
-            'empty.jpg': '',
-        };
-        const written = await save(JSON.stringify(existing), [['/f/z.jpg', '0100']]);
-        expect(written).toEqual({ 'ok.jpg': '0101', 'z.jpg': '0100' });
-    });
-});
-
-// PR #85 follow-up #20: the merge re-read, re-parsed and re-merged the whole file on every save (24 saves on a cold
-// 24k-file run, 88.7 MB written). It runs once per folder now, and its result stays in memory.
-describe('saveHashCache merges once per folder (PR #85 #20)', () => {
-    const saveHashCache = extractAsyncMethod('saveHashCache');
-    const loadHashCache = extractAsyncMethod('loadHashCache');
-    let origWindow;
-    beforeEach(() => {
-        origWindow = globalThis.window;
-    });
-    afterEach(() => {
-        globalThis.window = origWindow;
-    });
-
-    function useDisk(readImpl) {
-        const api = {
-            readFolderCache: vi.fn(readImpl),
-            writeFolderCache: vi.fn(async () => ({ success: true })),
-            path: { join: (a, b) => `${a}/${b}`, basename: (p) => p.split('/').pop() },
-        };
-        globalThis.window = { electronAPI: api };
-        return api;
-    }
-    const hashCtx = (memory = []) => ({
-        baseFolderPath: '/f',
-        perceptualHashes: new Map(memory),
-        _hashCacheMergedFolder: null,
-        showNotification: vi.fn(),
-    });
-
-    it('after a successful load, two saves never read the file', async () => {
-        const api = useDisk(async () => JSON.stringify({ 'x.jpg': '0001' }));
-        const ctx = hashCtx();
-        await loadHashCache.call(ctx, '/f');
-        expect(ctx._hashCacheMergedFolder).toBe('/f');
-        api.readFolderCache.mockClear();
-        ctx.perceptualHashes.set('/f/y.jpg', '0010');
-        await saveHashCache.call(ctx, '/f');
-        await saveHashCache.call(ctx, '/f');
-        expect(api.readFolderCache).not.toHaveBeenCalled();
-        expect(api.writeFolderCache).toHaveBeenCalledTimes(2);
-        expect(JSON.parse(api.writeFolderCache.mock.calls[1][2])).toEqual({ 'x.jpg': '0001', 'y.jpg': '0010' });
-    });
-
-    it('after a null load, the first save reads and merges into memory; the second does not read', async () => {
-        const api = useDisk(async () => null);
-        const ctx = hashCtx();
-        await loadHashCache.call(ctx, '/f');
-        expect(ctx._hashCacheMergedFolder).toBeNull();
-        // The file is readable again by the first save (a transient read error at load).
-        api.readFolderCache.mockReset();
-        api.readFolderCache.mockImplementation(async () => JSON.stringify({ 'x.jpg': '0001', 'y.jpg': '1111' }));
-        ctx.perceptualHashes.set('/f/y.jpg', '0010');
-        await saveHashCache.call(ctx, '/f');
-        expect(api.readFolderCache).toHaveBeenCalledOnce();
-        expect(JSON.parse(api.writeFolderCache.mock.calls[0][2])).toEqual({ 'x.jpg': '0001', 'y.jpg': '0010' });
-        // The disk-only entry reached memory, joined to its full path; memory won for y.
-        expect([...ctx.perceptualHashes.entries()]).toEqual([
-            ['/f/y.jpg', '0010'],
-            ['/f/x.jpg', '0001'],
-        ]);
-        expect(ctx._hashCacheMergedFolder).toBe('/f');
-
-        await saveHashCache.call(ctx, '/f');
-        expect(api.readFolderCache).toHaveBeenCalledOnce();
-        expect(JSON.parse(api.writeFolderCache.mock.calls[1][2])).toEqual({ 'x.jpg': '0001', 'y.jpg': '0010' });
-    });
-
-    it("a folder change during the merge's read leaves the new folder's map alone and still writes the merge", async () => {
-        const ctx = hashCtx([['/f/y.jpg', '0010']]);
-        const newMap = new Map([['/g/q.jpg', '0110']]);
-        const api = useDisk(async () => {
-            ctx.baseFolderPath = '/g'; // loadFolder for /g, during the read
-            ctx.perceptualHashes = newMap;
-            return JSON.stringify({ 'x.jpg': '0001' });
-        });
-        await saveHashCache.call(ctx, '/f');
-        expect(ctx.perceptualHashes).toBe(newMap);
-        expect([...newMap.entries()]).toEqual([['/g/q.jpg', '0110']]);
-        expect(ctx._hashCacheMergedFolder).toBeNull();
-        expect(api.writeFolderCache).toHaveBeenCalledOnce();
-        expect(api.writeFolderCache.mock.calls[0][0]).toBe('/f');
-        expect(JSON.parse(api.writeFolderCache.mock.calls[0][2])).toEqual({ 'x.jpg': '0001', 'y.jpg': '0010' });
-    });
-
-    it('a load that went stale leaves the marker as it was', async () => {
-        const ctx = hashCtx();
-        ctx._hashCacheMergedFolder = '/g';
-        useDisk(async () => {
-            ctx.baseFolderPath = '/g';
-            return JSON.stringify({ 'x.jpg': '0001' });
-        });
-        await loadHashCache.call(ctx, '/f');
-        expect(ctx._hashCacheMergedFolder).toBe('/g');
-    });
-});
-
 describe('enterTournamentMode resume validation (G1)', () => {
     const enterTournamentMode = extractAsyncMethod('enterTournamentMode');
     let origWindow;
@@ -8471,7 +7549,6 @@ describe('_fileOpInFlight — one file action at a time (G1)', () => {
             moduleHost: stubModuleHost(),
             _captureUndoFields: extractMethod('_captureUndoFields'),
             _tournamentPromptOpen: () => false,
-            perceptualHashes: new Map(), // the move sites stash a hash from it (PR #85 review #4)
             predictionScores: new Map(), // and a score and a label (G3 member 3)
             _heldBulkRated: new Map(),
             bulkRated: new Map(),
@@ -8656,7 +7733,6 @@ describe('_fileOpInFlight — compare pair moves and bulk rating (G1)', () => {
             moduleHost: stubModuleHost(),
             _captureUndoFields: extractMethod('_captureUndoFields'),
             _tournamentPromptOpen: () => false,
-            perceptualHashes: new Map(), // the move sites stash a hash from it (PR #85 review #4)
             predictionScores: new Map(), // and a score and a label (G3 member 3)
             _heldBulkRated: new Map(),
             bulkRated: new Map(),
@@ -9141,7 +8217,6 @@ describe('a refused folder check is not "missing" (deep review #7)', () => {
             moduleHost: stubModuleHost(),
             _captureUndoFields: extractMethod('_captureUndoFields'),
             _tournamentPromptOpen: () => false,
-            perceptualHashes: new Map(), // the move sites stash a hash from it (PR #85 review #4)
             predictionScores: new Map(), // and a score and a label (G3 member 3)
             _heldBulkRated: new Map(),
             bulkRated: new Map(),
@@ -9454,7 +8529,6 @@ describe('compare special move keeps its place (G2)', () => {
             _orderGeneration: 0,
             mlComparePairIndex: 0,
             _restoredPairFiles: null,
-            perceptualHashes: new Map(),
             predictionScores: new Map(),
             _heldBulkRated: new Map(),
             bulkRated: new Map(),

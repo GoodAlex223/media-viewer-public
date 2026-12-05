@@ -1,17 +1,12 @@
-// v2 P1b E2E fixture module (tests/e2e/p1b-host.test.js), loaded only from the E2E module root. It uses every P1b host
-// group the way the similarity module will: a control in the sort slot, a registered sorter, one run with the progress
-// card, an order through order.apply, Restore Order, the will-change and order signals, the file hooks, the hash JXL
-// queue, core's features service, and its own folder file.
+// v2 P1b E2E fixture module (tests/e2e/p1b-host.test.js), loaded only from the E2E module root. It uses the P1b host
+// groups the way the similarity module does: a registered sorter, one run with the progress card, an order through
+// order.apply, Restore Order, the will-change and order signals, the file hooks, the hash JXL queue, core's features
+// service, and its own folder file. The sort slot has one owner (C15), the app's similarity module since P1b PR 2, so
+// the probe claims none; p1b-host checks the slot with the similarity module's controls.
 export function activate(host) {
     const events = { willChange: [], orderChanged: [], removed: [], restored: [], toggled: [] };
     let stale = false; // this run's order is for an order that changed since (set by the will-change signal)
     let release = null; // a held run waits here before it applies
-
-    const button = document.createElement('button');
-    button.id = 'sortProbeBtn';
-    button.type = 'button';
-    button.textContent = 'Probe';
-    host.ui.sortSlot().appendChild(button);
 
     host.sorting.registerSorter({ id: 'probe', label: 'Probe order' });
     host.order.onWillChange((reason) => {

@@ -2,7 +2,7 @@
 // moved) with a one-off extraction script on three fixed 256x256 inputs.
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'module';
-import { blockhash, HASH_BITS, HASH_CANVAS_SIZE } from '../perceptual-hash.js';
+import { blockhash, HASH_BITS, HASH_CANVAS_SIZE } from '../modules/similarity/ui/perceptual-hash.js';
 
 const require = createRequire(import.meta.url);
 const fs = require('fs');
@@ -60,25 +60,35 @@ describe('blockhash', () => {
         ).toBe(NOISE);
     });
 
+    // The app's code: the root files, core/ and every module's (v2 P1b moved the hash files into the module).
+    const appFiles = () => [
+        ...fs.readdirSync(root).filter((f) => f.endsWith('.js')),
+        ...['core', 'modules'].flatMap((dir) =>
+            fs
+                .readdirSync(path.join(root, dir), { recursive: true })
+                .map((f) => `${dir}/${f.split(path.sep).join('/')}`)
+                .filter((f) => f.endsWith('.js'))
+        ),
+    ];
+
     it('is defined in exactly one file', () => {
-        const files = fs.readdirSync(root).filter((f) => f.endsWith('.js'));
-        const hits = files.filter((f) => {
+        const hits = appFiles().filter((f) => {
             const text = fs.readFileSync(path.join(root, f), 'utf-8');
             return /function\s+blockhash\s*\(/.test(text) || /^\s*blockhash\s*\([^)]*\)\s*\{/m.test(text);
         });
-        expect(hits).toEqual(['perceptual-hash.js']);
+        expect(hits).toEqual(['modules/similarity/ui/perceptual-hash.js']);
     });
 
     it('both routes import the one blockhash', () => {
-        const main = fs.readFileSync(path.join(root, 'main-thread-hash.js'), 'utf-8');
+        const main = fs.readFileSync(path.join(root, 'modules/similarity/ui/main-thread-hash.js'), 'utf-8');
         expect(main).toContain("from './perceptual-hash.js'");
         const renderer = fs.readFileSync(path.join(root, 'media-viewer.js'), 'utf-8');
         expect(renderer).not.toContain('blockhash(');
     });
 
     it('hash-worker.js imports the one blockhash', () => {
-        const worker = fs.readFileSync(path.join(root, 'hash-worker.js'), 'utf-8');
-        expect(worker).toContain("from './perceptual-hash.js'");
+        const worker = fs.readFileSync(path.join(root, 'modules/similarity/workers/hash-worker.js'), 'utf-8');
+        expect(worker).toContain("from '../ui/perceptual-hash.js'");
     });
 
     it('package.json has no blockhash dependency', () => {

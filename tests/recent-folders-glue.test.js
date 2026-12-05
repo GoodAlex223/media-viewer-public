@@ -176,12 +176,10 @@ describe('loadFolder records only a folder that showed media (spec § 5)', () =>
             mediaFiles: [],
             originalMediaFiles: [],
             moveHistory: [],
-            perceptualHashes: new Map(),
             featureCache: new Map(),
             clipCache: new Map(),
             featureMetadata: new Map(),
             predictionScores: new Map(),
-            sortSimilarityBtn: null,
             showLoadingSpinner: vi.fn(),
             hideLoadingSpinner: vi.fn(),
             showDropZone: vi.fn(),
@@ -190,7 +188,7 @@ describe('loadFolder records only a folder that showed media (spec § 5)', () =>
             showNotification: vi.fn(),
             exitTournamentMode: vi.fn(),
             cancelBackgroundExtraction: vi.fn(),
-            _invalidateSimilarityRun: vi.fn(),
+            willChangeListener: vi.fn(), // a module's (viewerOrder)
             get order() {
                 return (this.__order ??= viewerOrder(this));
             },

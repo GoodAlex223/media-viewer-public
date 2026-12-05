@@ -1,8 +1,11 @@
 // core/media.js (v2 P1b plan Task 4): the queue of JXL decodes a hash asks for, one at a time app-wide (PR #87 review
 // #1). The cases moved here from tests/similarity-sort-glue.test.js ("JXL decodes for hashing run one at a time") with
-// their assertions unchanged; a stopped run is now an aborted signal (the renderer passes a view over its isStopped).
+// their assertions unchanged; a stopped run is now an aborted signal (the similarity module passes a view over its hash
+// pool's isStopped: its own stoppedSignal, tests/modules/similarity/format.test.js).
 import { describe, it, expect, vi } from 'vitest';
-import { MediaService, HASH_JXL_TURN_TIMEOUT_MS, stoppedSignal } from '../core/media.js';
+import { MediaService, HASH_JXL_TURN_TIMEOUT_MS } from '../core/media.js';
+import { stoppedSignal } from '../modules/similarity/ui/format.js';
+import { MAIN_ROUTE_TIMEOUT_MS } from '../modules/similarity/ui/main-thread-hash.js';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
@@ -67,7 +70,6 @@ describe('MediaService.decodeJxlForHash: one at a time', () => {
         await a;
         await expect(b).rejects.toThrow('Stopped');
         expect(decodeJxl).toHaveBeenCalledOnce();
-        expect(stoppedSignal(null).aborted).toBe(false);
     });
 
     // Bounded like the main route: a decode that never settles must not hold the queue for the session.
@@ -167,5 +169,13 @@ describe('MediaService pass-throughs', () => {
         const video = {};
         svc.releaseVideo(video);
         expect(releaseVideo).toHaveBeenCalledWith(video);
+    });
+});
+
+// PR #2 review #7: core may not import a module's file, so core/media.js keeps its own copy of the main hash route's
+// bound. Before v2 the renderer passed the route's constant in; this pins the two together.
+describe('the hash JXL turn timeout', () => {
+    it("equals the main hash route's own timeout (MAIN_ROUTE_TIMEOUT_MS)", () => {
+        expect(HASH_JXL_TURN_TIMEOUT_MS).toBe(MAIN_ROUTE_TIMEOUT_MS);
     });
 });

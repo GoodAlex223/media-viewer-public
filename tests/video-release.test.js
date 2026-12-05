@@ -4,11 +4,15 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createRequire } from 'module';
 import * as MediaUrl from '../media-url.js';
-import { blockhash } from '../perceptual-hash.js';
-import { hashFile } from '../main-thread-hash.js';
+import { blockhash } from '../modules/similarity/ui/perceptual-hash.js';
+import { hashFile } from '../modules/similarity/ui/main-thread-hash.js';
 
 // hashFile hashes through the one blockhash; the fake canvas has no pixels worth hashing.
-vi.mock('../perceptual-hash.js', () => ({ blockhash: vi.fn(() => 'hash-1'), HASH_CANVAS_SIZE: 256, HASH_BITS: 16 }));
+vi.mock('../modules/similarity/ui/perceptual-hash.js', () => ({
+    blockhash: vi.fn(() => 'hash-1'),
+    HASH_CANVAS_SIZE: 256,
+    HASH_BITS: 16,
+}));
 // The extracted methods reach the namespace import through globalThis (like LikeOrSkip).
 globalThis.MediaUrl = MediaUrl;
 
@@ -217,6 +221,7 @@ describe('hashFile — video (G3)', () => {
         isJxl: () => false,
         decodeJxl: vi.fn(),
         releaseVideo: extract('_releaseVideo'),
+        toMediaUrl: MediaUrl.toMediaUrl,
     });
     beforeEach(() => {
         blockhash.mockReset();

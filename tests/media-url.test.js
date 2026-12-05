@@ -68,18 +68,11 @@ describe('renderer media URLs (G1 I1)', () => {
         'coalescing-saver.js',
         'face-detector.js',
         'feature-extractor.js',
-        'sorting-worker.js',
         'ml-worker.js',
         'feature-worker.js',
         'jxl-decode-worker.js',
-        'similarity-sort.js',
         'tournament-engine.js',
         'ml-model.js',
-        'perceptual-hash.js',
-        'main-thread-hash.js',
-        'hash-pool.js',
-        'hash-parity.js',
-        'hash-worker.js',
         'index.html',
     ];
     // v2: core code and every module's page-side code join by folder, so a new file cannot be left off.
@@ -119,7 +112,9 @@ describe('renderer media URLs (G1 I1)', () => {
 
     it('the list names every app file the page loads', () => {
         const loaded = loadedByThePage();
-        expect(loaded.has('main-thread-hash.js')).toBe(true); // the walk reaches a module two imports deep
+        // the walk reaches a file two imports deep (media-viewer.js → tournament.js → tournament-engine.js). A module's
+        // files are imported by the module host at run time, not by a static import: RENDERER_FILES names them by folder.
+        expect(loaded.has('tournament-engine.js')).toBe(true);
         expect([...loaded].filter((f) => !RENDERER_FILES.includes(f))).toEqual([]);
     });
     // Code only: full-line and block comments removed, so prose that quotes an assignment is not one.
@@ -131,12 +126,38 @@ describe('renderer media URLs (G1 I1)', () => {
         "''",
         "'./node_modules/@vladmandic/face-api/dist/face-api.js'",
         'MediaUrl.toMediaUrl(filePath)',
+        // The main-thread hash route's, handed in by its caller (v2 P1b D9); the next test checks what callers hand.
+        'toMediaUrl(filePath)',
         'fileUrl',
         'leftFileUrl',
         'rightFileUrl',
         'this.jxlFrameToObjectURL(decoded.frames[0])',
         'url',
     ]);
+
+    // A module imports only its own files, so the hash routes take toMediaUrl from their caller (v2 P1b D9). Every
+    // `toMediaUrl:` a renderer file hands on must be the one function: MediaUrl.toMediaUrl itself, or a module's
+    // host.media.toUrl, which is core/media.js's MediaService.toUrl over the toMediaUrl media-viewer.js hands it (this
+    // check covers that hand-off too).
+    const HANDED_TO_MEDIA_URL = new Set(['MediaUrl.toMediaUrl', 'this.host.media.toUrl']);
+    const handedToMediaUrls = (src) => [...src.matchAll(/\btoMediaUrl:\s*([^,\n}]+)/g)].map((m) => m[1].trim());
+
+    it('finds a planted toMediaUrl stand-in (control: the check fires)', () => {
+        const planted = handedToMediaUrls("hashFile(p, { isJxl, toMediaUrl: (x) => 'file:///' + x });");
+        expect(planted).toEqual(["(x) => 'file:///' + x"]);
+        expect(planted.every((rhs) => HANDED_TO_MEDIA_URL.has(rhs))).toBe(false);
+    });
+
+    it('every toMediaUrl a renderer file hands on is the one function', () => {
+        let handed = 0;
+        for (const f of RENDERER_FILES) {
+            for (const rhs of handedToMediaUrls(code(f))) {
+                handed++;
+                expect(HANDED_TO_MEDIA_URL.has(rhs), `${f}: toMediaUrl: ${rhs}`).toBe(true);
+            }
+        }
+        expect(handed).toBeGreaterThan(0);
+    });
 
     it('no renderer file names a file:// URL or converts a path to one', () => {
         for (const f of RENDERER_FILES) {

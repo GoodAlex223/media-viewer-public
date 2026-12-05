@@ -87,7 +87,6 @@ describe('member 1: removeFileFromList and the label maps', () => {
             clipCache: new Map(),
             jxlFrameCache: new Map(),
             featureMetadata: new Map(),
-            perceptualHashes: new Map(),
             bulkRated: new Map([['a.png', 'good']]),
             _heldBulkRated: new Map(),
             bulkRatedPairs: new Set(),

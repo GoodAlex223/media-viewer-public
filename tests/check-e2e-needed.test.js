@@ -82,6 +82,9 @@ describe('classifyPaths — paths the app never loads skip E2E', () => {
         'tests/feature-cache-harness.js',
         'tests/hash-pool-harness.js',
         'tests/ratchet-repo-harness.js',
+        // v2 P1b: a module's unit tests and their helpers, which only Vitest loads.
+        'tests/modules/similarity/run.test.js',
+        'tests/modules/similarity/harness.js',
         'vitest.config.js',
         'eslint.config.mjs',
         '.prettierrc.json',
@@ -130,6 +133,10 @@ describe('classifyPaths — near misses and look-alikes run E2E', () => {
         'modules/x/ui/index.js',
         'main/folder-files.js',
         'tests/e2e/fixtures/modules/x/module.json',
+        // v2 P1b: only tests/modules/ itself skips.
+        'tests/modulesx/a.test.js',
+        'tests/modules.js',
+        'tests/e2e/modules/a.test.js',
     ])('%s → RUN', (p) => {
         expect(classifyPaths([p])).toBe(true);
     });

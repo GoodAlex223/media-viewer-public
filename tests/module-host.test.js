@@ -798,6 +798,19 @@ const sortRow = (id, extra = {}) =>
     });
 
 describe('P1b host groups (§ 3.1)', () => {
+    // P1b PR 2: the similarity module's hash pool notes a failed file and a failed canary at warn level, as the
+    // renderer did, under the module's own source.
+    it('log.warn writes a warn-level line under the module id', async () => {
+        const mod = capturing();
+        const { api } = await p1bHost([sortRow('sim')], { sim: mod });
+        mod.host.log.warn('Hash failed: a.png', 'decode');
+        mod.host.log.warn('Hash canary failed: x');
+        expect(api.logError.mock.calls).toEqual([
+            [{ level: 'warn', message: 'Hash failed: a.png: decode', source: 'module:sim' }],
+            [{ level: 'warn', message: 'Hash canary failed: x', source: 'module:sim' }],
+        ]);
+    });
+
     it('maps every call to its dep, with the module id where core needs an owner', async () => {
         const mod = capturing();
         const { host, groups, slot } = await p1bHost([sortRow('sim')], { sim: mod });
