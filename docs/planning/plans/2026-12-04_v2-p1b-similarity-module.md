@@ -49,8 +49,8 @@
 - [x] Task 0's baseline recorded (the pinned build `8fa0586`; the 31,913-file stepping run after Task 1's commit, on that same build)
 - [x] PR 1 merged: the shared pieces in `core/`, the host groups with contract tests and a fixture module, all suites green, no behaviour change (`bbb91f4`, 2026-12-04)
 - [ ] PR 2 merged: the module, the renderer clusters gone, tests rewired with no assertion weakened, rules moved with the rule-loss check
-- [ ] Same orders for vptree, mst and clip (and simple below its cap); timings within the bar (design § 7)
-- [ ] Combined line count at or below its pre-PR-1 value
+- [x] Same orders for vptree, mst and clip (and simple below its cap); timings within the bar (design § 7), except the cache-hit apply (+31%), which the user accepted on 2026-12-05 (§ 4, Task 13)
+- [x] Combined line count at or below its pre-PR-1 value (11,543 against 12,383)
 
 ## 2. Analysis
 
@@ -383,9 +383,9 @@ Design § 7. On `main` after G2's merge (or today's `main` if G2 slips; the log 
 - Modify: their relative imports (`hash-parity.js` imports `../workers/hash-worker.js`; `main-thread-hash.js` takes `toMediaUrl` as an option, D9); `eslint.config.mjs`; `scripts/check-e2e-needed.js`; `media-viewer.js` imports (temporarily from the module path until Task 10 deletes them)
 - Test: import paths in `tests/sorting-worker.test.js`, `tests/hash-pool.test.js`, `tests/hash-pool-harness.js`, `tests/hash-worker.test.js`, `tests/main-thread-hash.test.js`, `tests/hash-parity.test.js`, `tests/similarity-sort.test.js`, `tests/feature-cache-harness.js`; `tests/perceptual-hash.test.js` scans `modules/similarity/**` instead of the root and the renderer (design § 6); `tests/lint-guard.test.js` and `tests/media-url.test.js` (their globs reach the module)
 
-- [ ] **Step 1: Move and fix imports**; `npm run lint`; `npx vitest run`. Expected: PASS with no assertion changes.
-- [ ] **Step 2: Plant**: a root-file import in a moved file fails `mv/module-imports`; a `file:` URL in `modules/similarity/ui/` fails `tests/media-url.test.js`; revert both.
-- [ ] **Step 3: Commit** `refactor(similarity): move the hash and sort files into modules/similarity`
+- [x] **Step 1: Move and fix imports**; `npm run lint`; `npx vitest run`. Expected: PASS with no assertion changes.
+- [x] **Step 2: Plant**: a root-file import in a moved file fails `mv/module-imports`; a `file:` URL in `modules/similarity/ui/` fails `tests/media-url.test.js`; revert both.
+- [x] **Step 3: Commit** `refactor(similarity): move the hash and sort files into modules/similarity`
 
 ### Task 9: The module
 
@@ -403,10 +403,10 @@ Design § 7. On `main` after G2's merge (or today's `main` if G2 slips; the log 
 - `onOrderChanged` and `onWillChange` handlers: the label from `host.order.current()` and the run state; `_invalidateSimilarityRun` as today.
 - `onEmbeddingsToggled(false)`: if `sortAlgorithm === 'clip'`, set it to `'vptree'` in the setting and the select, synchronously; then `deleteSortCache('clip')` (best effort, as today).
 
-- [ ] **Step 1: The wiring test** (`tests/modules/similarity/wiring.test.js`): the real `ModuleHost` over fakes of its deps, the real module: activation registers four sorters and renders four controls with today's IDs into the slot; a press with a cached order applies through `order.apply` and saves through `folderFile`; `deactivate` aborts a run. FAIL.
-- [ ] **Step 2: Implement** the module files.
-- [ ] **Step 3: Run** the wiring test. Expected: PASS.
-- [ ] **Step 4: Commit** `feat(similarity): the similarity module`
+- [x] **Step 1: The wiring test** (`tests/modules/similarity/wiring.test.js`): the real `ModuleHost` over fakes of its deps, the real module: activation registers four sorters and renders four controls with today's IDs into the slot; a press with a cached order applies through `order.apply` and saves through `folderFile`; `deactivate` aborts a run. FAIL.
+- [x] **Step 2: Implement** the module files.
+- [x] **Step 3: Run** the wiring test. Expected: PASS.
+- [x] **Step 4: Commit** `feat(similarity): the similarity module`
 
 ### Task 10: The renderer lets go
 
@@ -414,10 +414,10 @@ Design § 7. On `main` after G2's merge (or today's `main` if G2 slips; the log 
 - Modify: `media-viewer.js` (delete 7219–8805 except what core still needs; the state fields 160–177 and 179–180; the lookups 538–554 and `updateSortSettingsVisibility`; the handlers 2390–2425; the CLIP revert at 2533–2549; the `perceptualHashes` lines in `removeFileFromList`, `_captureUndoFields`, `restoreFeatureCachesFromHistory`, folder load 3119/3548; the label writes in core's restore paths; the renderer's `_invalidateSimilarityRun` subscription; the imports of moved files; the show and hide sites stop touching the three controls and toggle only `#sortSlot`, and `updateSortSettingsVisibility` goes, since the module owns K's visibility and a hidden slot hides it in Tournament mode; core's reads of `isComputingHashes`/`sortAbortController` become `sorting.isRunning('similarity')`/`sorting.controller` and the getters go, D15), `index.html` (the three controls' markup goes; `#sortSlot` stays), `core/order.js` (`restore` stops writing the module's label), `main.js` (`'hash'`/`'sort'` channels)
 - Test: `tests/caches.test.js` in `tests/modules/similarity/` for the read rules above
 
-- [ ] **Step 1: Write the cache-read tests**: `does not parse` → empty and the next save writes; `unreadable: not permitted` → empty, not merged, the save's failure warns once per run; values that are not `0`/`1` strings or longer than 4,096 are dropped; a read whose visit ended loads nothing. FAIL.
-- [ ] **Step 2: Delete and rewire**; `npm run lint`; `npx vitest run`. Expected: only the glue tests Task 11 rewires fail. **PR #1 review #1 (carried here):** core's "a sort is running" refusals read `this.sorting.isRunning()`, any owner, not `isRunning('similarity')`, per design § 4's table: the bulk dislike (`dislikeSkippedFiles`), its undo (`handleCancel`'s `skipBatch` branch), `switchMode`'s Tournament entry, and the Tournament prompt's Accept and Start; and, from PR #1's review round 2, the ML worker's `progress` router (`} else if (!this.isComputingHashes)`: with another owner's card on screen, a worker progress with no AI sort running rebuilds that card as text, destroying its bar and Cancel) and `OrderController.restore`'s re-check after its render-idle wait (`v.isComputingHashes || v.isPredictionSorting`: a module run that begins during the wait lets the restore commit under it; read `v.sorting.isRunning()`). PR 1 fixed only the two sort starts, where another owner's run made `sorting.begin` throw. Add one glue test per site with a module-owned run.
-- [ ] **Step 3: Measure** `wc -l media-viewer.js` and the combined count; log both.
-- [ ] **Step 4: Commit** `refactor(renderer): the similarity sort leaves media-viewer.js`
+- [x] **Step 1: Write the cache-read tests**: `does not parse` → empty and the next save writes; `unreadable: not permitted` → empty, not merged, the save's failure warns once per run; values that are not `0`/`1` strings or longer than 4,096 are dropped; a read whose visit ended loads nothing. FAIL.
+- [x] **Step 2: Delete and rewire**; `npm run lint`; `npx vitest run`. Expected: only the glue tests Task 11 rewires fail. **PR #1 review #1 (carried here):** core's "a sort is running" refusals read `this.sorting.isRunning()`, any owner, not `isRunning('similarity')`, per design § 4's table: the bulk dislike (`dislikeSkippedFiles`), its undo (`handleCancel`'s `skipBatch` branch), `switchMode`'s Tournament entry, and the Tournament prompt's Accept and Start; and, from PR #1's review round 2, the ML worker's `progress` router (`} else if (!this.isComputingHashes)`: with another owner's card on screen, a worker progress with no AI sort running rebuilds that card as text, destroying its bar and Cancel) and `OrderController.restore`'s re-check after its render-idle wait (`v.isComputingHashes || v.isPredictionSorting`: a module run that begins during the wait lets the restore commit under it; read `v.sorting.isRunning()`). PR 1 fixed only the two sort starts, where another owner's run made `sorting.begin` throw. Add one glue test per site with a module-owned run.
+- [x] **Step 3: Measure** `wc -l media-viewer.js` and the combined count; log both.
+- [x] **Step 4: Commit** `refactor(renderer): the similarity sort leaves media-viewer.js`
 
 ### Task 11: Rewire the glue tests to the module
 
@@ -427,34 +427,34 @@ Design § 7. On `main` after G2's merge (or today's `main` if G2 slips; the log 
 - Check, fix access only: `tests/keyboard-shortcuts.test.js`, `tests/logger.test.js`, `tests/ml-worker.test.js`, `tests/video-release.test.js`, `tests/rating-data-safety-glue.test.js`, `tests/rating-data-tail-glue.test.js`, `tests/recent-folders-glue.test.js`, `tests/check-e2e-needed.test.js`
 - Create: `tests/modules/similarity/fake-host.js` (built from Task 5's contract-test fakes)
 
-- [ ] **Step 1: Rewrite each case** against `SimilarityModule` and the fake host. Each keeps its assertions; a case whose setup cannot be expressed is listed in § 4 with what replaces it (none dropped silently).
-- [ ] **Step 2: D12** — create `tests/helpers/extract-method.js` if any renderer extraction remains in 3+ files, else note the reason for the BACKLOG closeout.
-- [ ] **Step 3: Review Focus tests** owned here: the offer appears after a navigation during the hash phase and Show applies it; a `willChange` during Show's apply makes it commit nothing; the card's Cancel aborts the module's run, never an `'ai-sort'` run; `onEmbeddingsToggled(false)` reverts the select before the `deleteSortCache` promise starts.
-- [ ] **Step 4: Run** `npx vitest run`. Expected: PASS; count ≥ the pre-PR-2 count minus the deleted renderer extractions, each accounted for in § 4.
-- [ ] **Step 5: Commit** `test(similarity): rewire the glue tests to the module and a fake host`
+- [x] **Step 1: Rewrite each case** against `SimilarityModule` and the fake host. Each keeps its assertions; a case whose setup cannot be expressed is listed in § 4 with what replaces it (none dropped silently).
+- [x] **Step 2: D12** — create `tests/helpers/extract-method.js` if any renderer extraction remains in 3+ files, else note the reason for the BACKLOG closeout. Not needed: the one module test that extracts renderer source uses `tests/feature-cache-harness.js`'s `extract` (§ 4, ledger ruling).
+- [x] **Step 3: Review Focus tests** owned here: the offer appears after a navigation during the hash phase and Show applies it; a `willChange` during Show's apply makes it commit nothing; the card's Cancel aborts the module's run, never an `'ai-sort'` run; `onEmbeddingsToggled(false)` reverts the select before the `deleteSortCache` promise starts.
+- [x] **Step 4: Run** `npx vitest run`. Expected: PASS; count ≥ the pre-PR-2 count minus the deleted renderer extractions, each accounted for in § 4.
+- [x] **Step 5: Commit** `test(similarity): rewire the glue tests to the module and a fake host`
 
 ### Task 12: E2E access paths
 
 **Files:** `tests/e2e/similarity-sort.test.js`, `tests/e2e/hash-parity.test.js`, `tests/e2e/sort-progress.test.js`, `tests/e2e/security-csp-walk.test.js`, `tests/e2e/rating-safety.test.js` (its one similarity reference), plus a new case in `tests/e2e/similarity-sort.test.js`
 
-- [ ] **Step 1: Access paths only.** `mediaViewer.handleSortBySimilarity` → `mediaViewer.modules.similarity.handleSortBySimilarity`, and the same for `isComputingHashes`, `_createHashPool`, `computePerceptualHash`, `runSortingWorker`, `hashParityMode`, `lastHashParityReport`, `sortAlgorithm` (testApi, Task 9). `isSortedBySimilarity` stays on `mediaViewer` (core's flag). `sortAbortController` → `mediaViewer.sorting.controller`. `updateSortProgress` stays (delegate). No assertion changes; the diff shows only access paths.
-- [ ] **Step 2: New cases** (Review Focus 4–5): with `sortAlgorithm: 'mst'` seeded, the select shows `mst` on launch; with CLIP on and `clip` selected, unchecking CLIP shows `vptree` in the select; with the module disabled (`modulesEnabled: []` over the real module root), the slot is empty and an AI-sort Restore Order still works.
-- [ ] **Step 3: Run** `npm run test:e2e`. Expected: PASS; count logged.
-- [ ] **Step 4: Commit** `test(e2e): similarity tests reach moved state through modules.similarity`
+- [x] **Step 1: Access paths only.** `mediaViewer.handleSortBySimilarity` → `mediaViewer.modules.similarity.handleSortBySimilarity`, and the same for `isComputingHashes`, `_createHashPool`, `computePerceptualHash`, `runSortingWorker`, `hashParityMode`, `lastHashParityReport`, `sortAlgorithm` (testApi, Task 9). `isSortedBySimilarity` stays on `mediaViewer` (core's flag). `sortAbortController` → `mediaViewer.sorting.controller`. `updateSortProgress` stays (delegate). No assertion changes; the diff shows only access paths.
+- [x] **Step 2: New cases** (Review Focus 4–5): with `sortAlgorithm: 'mst'` seeded, the select shows `mst` on launch; with CLIP on and `clip` selected, unchecking CLIP shows `vptree` in the select; with the module disabled (`modulesEnabled: []` over the real module root), the slot is empty and an AI-sort Restore Order still works.
+- [x] **Step 3: Run** `npm run test:e2e`. Expected: PASS; count logged.
+- [x] **Step 4: Commit** `test(e2e): similarity tests reach moved state through modules.similarity`
 
 ### Task 13: Verify behaviour and timings
 
-- [ ] **Step 1: Header unchanged.** Screenshot the header with a folder loaded on the baseline worktree and on the branch (same window size), and compare pixels; any difference is fixed or shown to the user.
-- [ ] **Step 2: Same orders.** Re-run Task 0 Step 6 on the branch; each `sortedPaths` equals the baseline's (simple only below its cap).
-- [ ] **Step 3: Timings.** Alternate baseline and branch, three pairs per measure (Task 0 Step 3), then one cold run on the 31,913-file folder with the stepping of Task 0 Step 7; the store's load and save at that size. Each median within the bar, and the stepping's 95th percentile too; the longest step goes to the user beside the baseline's. Record in § 4. Past the bar: investigate before the merge (design § 7).
-- [ ] **Step 4: Manual smoke** on the profile copy: sort, navigate during the hash phase, Show; Restore Order; Shift+click; switch CLIP off with CLIP selected; turn the module off in F1, restart, sort controls gone, AI sort works; on again.
+- [x] **Step 1: Header unchanged.** Screenshot the header with a folder loaded on the baseline worktree and on the branch (same window size), and compare pixels; any difference is fixed or shown to the user.
+- [x] **Step 2: Same orders.** Re-run Task 0 Step 6 on the branch; each `sortedPaths` equals the baseline's (simple only below its cap).
+- [x] **Step 3: Timings.** Alternate baseline and branch, three pairs per measure (Task 0 Step 3), then one cold run on the 31,913-file folder with the stepping of Task 0 Step 7; the store's load and save at that size. Each median within the bar, and the stepping's 95th percentile too; the longest step goes to the user beside the baseline's. Record in § 4. Past the bar: investigate before the merge (design § 7).
+- [x] **Step 4: Manual smoke** on the profile copy: sort, navigate during the hash phase, Show; Restore Order; Shift+click; switch CLIP off with CLIP selected; turn the module off in F1, restart, sort controls gone, AI sort works; on again.
 
 ### Task 14: Rules, docs, PR
 
-- [ ] **Step 1: Rules move.** Create `.claude/rules/similarity.md` scoped to `modules/similarity/**`; move the bullets named in the live-surface preflight. Rule-loss check: list every rule sentence before and after, plant one deletion and see the check catch it (G5 audit spec :100, :140). Caller-facing rules stay in `CLAUDE.md` (memory: a path-scoped rule follows its readers).
-- [ ] **Step 2: Sweep** every moved symbol across tests, comments, `CLAUDE.md`, `.claude/`, `docs/` (not archives or frozen specs); re-read every comment attached to changed code.
-- [ ] **Step 3: Docs.** `docs/ARCHITECTURE.md` (the module, the file tree); `PROJECT.md` (structure, renderer count); `docs/README.md` (the design and this plan); the v2 spec § 21 row (design § 5.2 "Docs"); the parent § 14 table: "Extract ShortcutManager module" moves to P4b.
-- [ ] **Step 4: Lines.** Combined count at or below its pre-PR-1 value; lower `scripts/renderer-line-ceiling.txt` to the final count.
+- [x] **Step 1: Rules move.** Create `.claude/rules/similarity.md` scoped to `modules/similarity/**`; move the bullets named in the live-surface preflight. Rule-loss check: list every rule sentence before and after, plant one deletion and see the check catch it (G5 audit spec :100, :140). Caller-facing rules stay in `CLAUDE.md` (memory: a path-scoped rule follows its readers).
+- [x] **Step 2: Sweep** every moved symbol across tests, comments, `CLAUDE.md`, `.claude/`, `docs/` (not archives or frozen specs); re-read every comment attached to changed code.
+- [x] **Step 3: Docs.** `docs/ARCHITECTURE.md` (the module, the file tree); `PROJECT.md` (structure, renderer count); `docs/README.md` (the design and this plan); the v2 spec § 21 row (design § 5.2 "Docs"); the parent § 14 table: "Extract ShortcutManager module" moves to P4b.
+- [x] **Step 4: Lines.** Combined count at or below its pre-PR-1 value; lower `scripts/renderer-line-ceiling.txt` to the final count.
 - [ ] **Step 5: Push, PR, review** (ask the depth first), rounds, merge with the user's consent; then closeout per WEEKLY (Status `✅ <merge-SHA>`, BACKLOG per design § 10, the baseline worktree removed).
 
 ---
@@ -598,6 +598,10 @@ Branch at `e91a81d` plus docs; the same harness and frozen launcher as Task 0, e
 | `modules.md`: "today's five per-folder files are reserved for core" | Reworded: three, since the hash and sort caches are the module's |
 
 **Rule-loss check** (G5 spec § 7): a fresh agent on the session's model got every removed or rewritten line as it read before (29 lines) and the four new files, with one more rule quietly deleted from the rules file's copy (the hash-cache value rule). It flagged the planted deletion, so the check can fail. Its other findings: the CLIP order's reason was lost (restored), the `read-folder-cache` reason (dropped on purpose, above), three symbols no longer named (`deleteSortCache`, `_similarityRunGen`, `_decodeJxlForHash`: named again), and the tree blurbs (restored to the Layout bullet). It also found a stale comment in `ui/similarity-sort.js` (fixed).
+
+### 2026-12-05 — PR 2 pushed
+
+[PR #2](https://github.com/GoodAlex223/media-viewer-public/pull/2) on the public repository (14 commits, all this plan's), pushed at `8212e65`. The pre-push hook's line check read 9,911, at the ceiling, and its full E2E run passed (297 passed, 8 skipped, 11.2 min). The review runs at `/code-review xhigh` in a separate chat (the user's choice, 2026-12-05); the merge waits for the user's consent.
 
 ## 5. Key Discoveries
 
