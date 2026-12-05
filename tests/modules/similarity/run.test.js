@@ -3,8 +3,7 @@
 // failure, and writes nothing once stale. Each case keeps its assertions; the old mock `this` became the harness's
 // viewer (the list, the cursor, the sort run) and the module's own members.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { fakeHashPool } from '../../hash-pool-harness.js';
-import { similarityHarness, media, settledWithin, FakeWorker } from './harness.js';
+import { runHarness as makeRunHarness, media, settledWithin, FakeWorker } from './harness.js';
 
 let h;
 let errorSpy;
@@ -17,40 +16,8 @@ afterEach(() => {
     errorSpy.mockRestore();
 });
 
-/**
- * Three images a, b, c in /f, past every guard, with the run's collaborators stubbed on the module. The run's end is
- * stubbed too (T4): with the real apply function the placement would hash files restored mid-run.
- */
-async function runHarness({ files = media('a', 'b', 'c'), settings = {}, viewer = {} } = {}) {
-    h = await similarityHarness({
-        files,
-        settings: { sortAlgorithm: 'vptree', sortKValue: '50', ...settings },
-        viewer,
-    });
-    const m = h.mod;
-    m.computePerceptualHash = vi.fn(async () => '0101');
-    m.runSortingWorker = vi.fn(async ({ mediaFiles }) => mediaFiles.map((f) => f.path).reverse());
-    m.loadSortCache = vi.fn(async () => null);
-    m.loadHashCache = vi.fn(async () => 0);
-    m.saveHashCache = vi.fn(async () => {});
-    m.saveSortCache = vi.fn(async () => {});
-    m.deleteSortCache = vi.fn(async () => {});
-    m.formatTimeAgo = () => 'just now';
-    m._applySimilarityOrder = vi.fn(async () => ({
-        applied: true,
-        stats: { cached: 0, added: 0, removed: 0 },
-        committedPaths: [],
-    }));
-    m._offerSimilarityOrder = vi.fn();
-    m._dismissSimilarityOffer = vi.fn();
-    // G2 PR 2 T5: the run hashes through a pool. The fake hashes through the module's own computePerceptualHash,
-    // serially and in path order, so every mock of it keeps its meaning. Each pool made is recorded.
-    m.hashPools = [];
-    m._createHashPool = () => {
-        const pool = fakeHashPool((p) => m.computePerceptualHash(p));
-        m.hashPools.push(pool);
-        return pool;
-    };
+async function runHarness(options) {
+    h = await makeRunHarness(options);
     return h;
 }
 

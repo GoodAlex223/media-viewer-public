@@ -9,6 +9,7 @@ import { ModuleHost } from '../../../core/module-host.js';
 import { OrderController, takeUserMark } from '../../../core/order.js';
 import { SortState, formatSortPerf } from '../../../core/sorting.js';
 import * as SimilarityEntry from '../../../modules/similarity/ui/index.js';
+import { fakeHashPool } from '../../hash-pool-harness.js';
 import { fakeDocument } from './fake-dom.js';
 import { memFolderFiles, memStorage } from './fake-host.js';
 
@@ -260,4 +261,43 @@ export async function similarityHarness({
             globalThis.document = realDocument;
         },
     };
+}
+
+/**
+ * Three images a, b, c in /f, past every guard, with the run's collaborators stubbed on the module (the old cases'
+ * run context). The run's end is stubbed too (T4): with the real apply function the placement would hash files
+ * restored mid-run. A case un-stubs a member with `delete h.mod.<name>` (the prototype's real one).
+ */
+export async function runHarness({ files = media('a', 'b', 'c'), settings = {}, viewer = {} } = {}) {
+    const h = await similarityHarness({
+        files,
+        settings: { sortAlgorithm: 'vptree', sortKValue: '50', ...settings },
+        viewer,
+    });
+    const m = h.mod;
+    m.computePerceptualHash = vi.fn(async () => '0101');
+    m.runSortingWorker = vi.fn(async ({ mediaFiles }) => mediaFiles.map((f) => f.path).reverse());
+    m.loadSortCache = vi.fn(async () => null);
+    m.loadHashCache = vi.fn(async () => 0);
+    m.saveHashCache = vi.fn(async () => {});
+    m.saveSortCache = vi.fn(async () => {});
+    m.deleteSortCache = vi.fn(async () => {});
+    m.formatTimeAgo = () => 'just now';
+    m._applySimilarityOrder = vi.fn(async () => ({
+        applied: true,
+        stats: { cached: 0, added: 0, removed: 0 },
+        committedPaths: [],
+    }));
+    m._offerSimilarityOrder = vi.fn();
+    m._dismissSimilarityOffer = vi.fn();
+    m._reportHashCanaryFailure = vi.fn();
+    // G2 PR 2 T5: the run hashes through a pool. The fake hashes through the module's own computePerceptualHash,
+    // serially and in path order, so every mock of it keeps its meaning. Each pool made is recorded.
+    m.hashPools = [];
+    m._createHashPool = function () {
+        const pool = fakeHashPool((p) => this.computePerceptualHash(p));
+        this.hashPools.push(pool);
+        return pool;
+    };
+    return h;
 }
