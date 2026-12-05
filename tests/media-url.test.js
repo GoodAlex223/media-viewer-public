@@ -135,8 +135,10 @@ describe('renderer media URLs (G1 I1)', () => {
     ]);
 
     // A module imports only its own files, so the hash routes take toMediaUrl from their caller (v2 P1b D9). Every
-    // `toMediaUrl:` a renderer file hands on must be the one function.
-    const HANDED_TO_MEDIA_URL = new Set(['MediaUrl.toMediaUrl']);
+    // `toMediaUrl:` a renderer file hands on must be the one function: MediaUrl.toMediaUrl itself, or a module's
+    // host.media.toUrl, which is core/media.js's MediaService.toUrl over the toMediaUrl media-viewer.js hands it (this
+    // check covers that hand-off too).
+    const HANDED_TO_MEDIA_URL = new Set(['MediaUrl.toMediaUrl', 'this.host.media.toUrl']);
     const handedToMediaUrls = (src) => [...src.matchAll(/\btoMediaUrl:\s*([^,\n}]+)/g)].map((m) => m[1].trim());
 
     it('finds a planted toMediaUrl stand-in (control: the check fires)', () => {

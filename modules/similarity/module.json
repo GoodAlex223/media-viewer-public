@@ -1,0 +1,19 @@
+{
+    "id": "similarity",
+    "name": "Similarity sort",
+    "version": "1.0.0",
+    "apiVersion": 1,
+    "description": "Sort a folder so that similar images sit together.",
+    "entry": "ui/index.js",
+    "defaultEnabled": true,
+    "requires": [],
+    "optional": [],
+    "uses": [{ "name": "features", "optional": false }],
+    "contributes": { "sortSlot": true },
+    "folderFiles": [
+        { "name": ".hash_cache.json", "kind": "cache", "maxBytes": 134217728 },
+        { "name": ".sort_cache.json", "kind": "cache", "maxBytes": 67108864 }
+    ],
+    "workers": ["workers/sorting-worker.js", "workers/hash-worker.js"],
+    "legacySettingsKeys": ["sortAlgorithm", "sortKValue"]
+}

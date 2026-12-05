@@ -328,9 +328,9 @@ export class ModuleHost {
         return Object.freeze(Array.from(files, fileEntry));
     }
 
-    _log(source, message) {
+    _log(source, message, level = 'error') {
         try {
-            this.api.logError({ level: 'error', message, source });
+            this.api.logError({ level, message, source });
         } catch (_err) {
             // logging must not turn into a module failure
         }
@@ -462,6 +462,7 @@ export class ModuleHost {
             module: Object.freeze({ id, version: row.version }),
             log: Object.freeze({
                 error: (msg, detail) => this._log(`module:${id}`, detail ? `${msg}: ${detail}` : String(msg)),
+                warn: (msg, detail) => this._log(`module:${id}`, detail ? `${msg}: ${detail}` : String(msg), 'warn'),
                 perf: (line) => {
                     try {
                         this.api.logPerf(`[${id}] ${line}`);
