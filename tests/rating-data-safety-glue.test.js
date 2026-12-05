@@ -2,6 +2,7 @@
 // the MediaViewer methods behind each member, tested by extracting their source.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { stubModuleHost } from './feature-cache-harness.js';
+import { SortState } from '../core/sorting.js';
 import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
@@ -52,7 +53,7 @@ describe('member 1: nothing acts on files while a folder opens', () => {
             isCompareMode: true,
             isTournamentMode: false,
             isPredictionSorting: false,
-            isComputingHashes: false,
+            sorting: new SortState(), // no sort runs (core/sorting.js)
             showNotification: vi.fn(),
             showDropZone: vi.fn(),
             signalUserActivity: vi.fn(),
@@ -234,7 +235,6 @@ describe('member 3: an undo gives a file back what its removal destroyed', () =>
         return {
             moduleHost: stubModuleHost(),
             _bulkPairKeysReferencing: () => [],
-            perceptualHashes: new Map(),
             predictionScores: new Map(),
             bulkRated: new Map(),
             ...over,
@@ -245,25 +245,25 @@ describe('member 3: an undo gives a file back what its removal destroyed', () =>
         return {
             moduleHost: stubModuleHost(),
             bulkRatedPairs: new Set(),
-            perceptualHashes: new Map(),
             predictionScores: new Map(),
             bulkRated: new Map(),
             saveBulkRatedFile: vi.fn(async () => {}),
         };
     }
 
+    // The perceptual hash is the similarity module's since v2 P1b: it rides the entry as that module's stash (D5).
     it('captures all four fields', () => {
         const ctx = captureCtx({
             _bulkPairKeysReferencing: () => ['a.jpg|b.jpg'],
-            perceptualHashes: new Map([[file.path, '0101']]),
             predictionScores: new Map([[file.path, 0.9]]),
             bulkRated: new Map([[file.name, 'good']]),
         });
+        ctx.moduleHost.collectStashes = vi.fn((p) => (p === file.path ? { similarity: '0101' } : {}));
         expect(captureUndoFields.call(ctx, file)).toEqual({
             prunedPairKeys: ['a.jpg|b.jpg'],
-            perceptualHash: '0101',
             score: 0.9,
             bulkBucket: 'good',
+            moduleStashes: { similarity: '0101' },
         });
     });
 
@@ -339,7 +339,7 @@ describe('member 5: Continue reads the list when it is pressed', () => {
     function makeCtx(over = {}) {
         return {
             mediaFiles: [{ path: '/f/a' }, { path: '/f/b' }],
-            isComputingHashes: false,
+            sorting: new SortState(), // no sort runs (core/sorting.js)
             isPredictionSorting: false,
             restoreOriginalOrderForTournament: vi.fn(),
             _refuseIfFileOpInFlight: vi.fn(() => false),
@@ -586,6 +586,7 @@ describe('member 6: _saveThenAllowClose', () => {
             featureCacheStore: { flush: vi.fn(async () => {}) },
             tournament: { flushPending: vi.fn(async () => {}) },
             moduleHost: { endVisit: vi.fn(), deactivateAll: vi.fn(async () => {}) }, // v2 P1a: no modules
+            sorting: { abort: vi.fn() }, // the one sort run (core/sorting.js)
             showNotification: vi.fn(),
             ...over,
         };
@@ -716,7 +717,7 @@ describe('member 6: _saveThenAllowClose', () => {
     // PR #95 review 11: a running sort kept collecting vectors behind the flush.
     it('stops a running sort as well as the extraction', async () => {
         const abort = vi.fn();
-        await saveThenAllowClose.call(makeCtx({ sortAbortController: { abort } }));
+        await saveThenAllowClose.call(makeCtx({ sorting: { abort } }));
         expect(abort).toHaveBeenCalledOnce();
     });
 
@@ -1050,7 +1051,7 @@ describe('v2 P1a: the module host at each folder visit', () => {
             mediaFiles: [{ name: 'a.jpg' }],
             _refuseIfFileOpInFlight: () => false,
             _refuseIfFolderLoadInFlight: () => false,
-            _invalidateSimilarityRun: vi.fn(),
+            willChangeListener: vi.fn(), // a module's (viewerOrder)
             cleanupCurrentMedia: vi.fn(async () => {}),
             cancelBackgroundExtraction: vi.fn(),
             featureCacheStore: { endVisit: vi.fn() },

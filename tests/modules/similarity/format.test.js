@@ -1,7 +1,7 @@
 // The similarity module's own pure helpers (modules/similarity/ui/format.js; v2 P1b plan Task 11). formatTimeAgo's
 // cases moved from tests/media-viewer-utils.test.js unchanged (the module's copy is now the only one, D11);
-// marksDiffer and stoppedSignal are the module's stand-ins for core/order.js's userActedSince and core/media.js's
-// stoppedSignal, which a module may not import.
+// marksDiffer is the module's stand-in for core/order.js's userActedSince, which a module may not import, and
+// stoppedSignal the view over the hash pool's isStopped that host.media.decodeJxl reads at a queued turn.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { formatTimeAgo, marksDiffer, stoppedSignal } from '../../../modules/similarity/ui/format.js';
 import { takeUserMark, userActedSince } from '../../../core/order.js';

@@ -27,7 +27,7 @@ export function marksDiffer(before, after) {
 
 /**
  * A signal-like view over an `isStopped()` function, read when a queued JXL decode's turn comes up (host.media.decodeJxl
- * reads `.aborted` then). The hash pool stops a file through such a function; core/media.js's stoppedSignal, copied.
+ * reads `.aborted` then). The hash pool stops a file through such a function (it was core/media.js's until P1b PR 2).
  */
 export function stoppedSignal(isStopped) {
     return {

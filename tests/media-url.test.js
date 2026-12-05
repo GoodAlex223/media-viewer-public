@@ -112,8 +112,9 @@ describe('renderer media URLs (G1 I1)', () => {
 
     it('the list names every app file the page loads', () => {
         const loaded = loadedByThePage();
-        // the walk reaches a module two imports deep
-        expect(loaded.has('modules/similarity/ui/main-thread-hash.js')).toBe(true);
+        // the walk reaches a file two imports deep (media-viewer.js → tournament.js → tournament-engine.js). A module's
+        // files are imported by the module host at run time, not by a static import: RENDERER_FILES names them by folder.
+        expect(loaded.has('tournament-engine.js')).toBe(true);
         expect([...loaded].filter((f) => !RENDERER_FILES.includes(f))).toEqual([]);
     });
     // Code only: full-line and block comments removed, so prose that quotes an assignment is not one.

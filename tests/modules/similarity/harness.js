@@ -112,13 +112,6 @@ export async function similarityHarness({
         _orderGeneration: 0,
         clipCache: new Map(),
         sorting: new SortState(),
-        // core/order.js's restore re-check reads this name (D15's getter, until P1b's PR 2 rewires it).
-        get isComputingHashes() {
-            return this.sorting.isRunning('similarity');
-        },
-        get sortAbortController() {
-            return this.sorting.controller;
-        },
         _waitForRenderIdle: vi.fn(async () => true),
         _onOrderChanged: vi.fn(function (kind) {
             this._orderGeneration++;
@@ -127,8 +120,6 @@ export async function similarityHarness({
         showMedia: vi.fn(async () => {}),
         showNotification: vi.fn(() => ({ remove: vi.fn() })),
         updateSortPredictionButton: vi.fn(),
-        // core/order.js's restore still writes the old button's label until P1b's Task 10 removes that line.
-        sortSimilarityBtn: { querySelector: () => ({ textContent: '' }) },
         // MediaViewer's own refusal helpers, as written there.
         _refuseIfFileOpInFlight() {
             if (!this._fileOpInFlight) {

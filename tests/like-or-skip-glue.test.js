@@ -4,10 +4,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createRequire } from 'module';
 import * as LikeOrSkip from '../like-or-skip.js';
 import * as CompareQueue from '../compare-queue.js';
-import * as SimilaritySort from '../modules/similarity/ui/similarity-sort.js';
-import * as HashPool from '../modules/similarity/ui/hash-pool.js';
 import { fieldSortState, stubFeatureCacheStore, stubModuleHost, viewerOrder } from './feature-cache-harness.js';
 import * as Order from '../core/order.js';
+import { SortState } from '../core/sorting.js';
 
 const require = createRequire(import.meta.url);
 const fs = require('fs');
@@ -15,12 +14,10 @@ const path = require('path');
 const source = fs.readFileSync(path.join(__dirname, '..', 'media-viewer.js'), 'utf-8');
 
 // media-viewer.js imports each module as a namespace. An extracted method runs in the global scope, so
-// it resolves `LikeOrSkip` and `SimilaritySort` through the global object.
+// it resolves `LikeOrSkip` and `Order` through the global object.
 globalThis.LikeOrSkip = LikeOrSkip;
 globalThis.CompareQueue = CompareQueue;
-globalThis.SimilaritySort = SimilaritySort;
 globalThis.Order = Order;
-globalThis.HashPool = HashPool;
 
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 // The parameter list may hold one level of parentheses (a default like `isLive = () => true`).
@@ -65,6 +62,13 @@ function withUndoHelpers(method) {
 }
 
 const media = (...names) => names.map((n) => ({ name: n, path: `/f/${n}`, size: 10, type: 'image/jpeg' }));
+// A run another module holds (the E2E fixture's id): core's refusals read any owner's run (PR #1 review #1).
+const moduleRun = () => {
+    const sorting = new SortState();
+    sorting.begin('sort-probe', new AbortController());
+    return sorting;
+};
+
 const activeTracker = (...skippedPaths) => {
     const t = new LikeOrSkip.SkipTracker();
     t.activate();
@@ -198,7 +202,6 @@ describe('removeFileFromList forgets the skip and can defer the bulk-rated save'
             clipCache: new Map(),
             jxlFrameCache: new Map(),
             featureMetadata: new Map(),
-            perceptualHashes: new Map(),
             bulkRated: new Map([['a', 'good']]),
             _heldBulkRated: new Map(),
             bulkRatedPairs: new Set(),
@@ -226,79 +229,6 @@ describe('removeFileFromList forgets the skip and can defer the bulk-rated save'
         removeFileFromList.call(ctx, '/f/a', { deferBulkSave: true, dropLabel: true });
         expect(ctx.saveBulkRatedFile).not.toHaveBeenCalled();
         expect(ctx.bulkRated.has('a')).toBe(false);
-    });
-});
-
-describe('a failed similarity sort leaves the list and the skips as they are (spec D1; G2 PR 1, T3)', () => {
-    const handleSortBySimilarity = extract('handleSortBySimilarity');
-    let origStorage;
-    beforeEach(() => {
-        origStorage = globalThis.localStorage;
-        globalThis.localStorage = { getItem: () => null };
-    });
-    afterEach(() => {
-        globalThis.localStorage = origStorage;
-    });
-
-    it('writes nothing to the list, announces no reorder and leaves the generation alone', async () => {
-        const files = media('a', 'b', 'c');
-        const list = [...files];
-        const ctx = {
-            get sorting() {
-                return fieldSortState(this);
-            },
-            isTournamentMode: false,
-            isPredictionSorting: false,
-            isComputingHashes: false,
-            isSortedBySimilarity: false,
-            sortAbortController: null,
-            sortAlgorithm: 'vptree',
-            baseFolderPath: '/f',
-            mediaFiles: list,
-            originalMediaFiles: [],
-            currentIndex: 0,
-            moveHistory: [],
-            likeOrSkip: activeTracker('/f/a', '/f/b'),
-            _orderGeneration: 0,
-            _similarityRunGen: 0,
-            _similarityGenAbort: new AbortController(),
-            _bumpSimilarityRunGen: extract('_bumpSimilarityRunGen'),
-            _beginSimilarityRunState: extract('_beginSimilarityRunState'),
-            _endSimilarityRunState: extract('_endSimilarityRunState'),
-            _onOrderChanged: vi.fn(),
-            _refuseIfFileOpInFlight: extract('_refuseIfFileOpInFlight'),
-            _isStaleSimilarityRun: extract('_isStaleSimilarityRun'),
-            _assertSimilarityRunLive: extract('_assertSimilarityRunLive'),
-            _dismissSimilarityOffer: vi.fn(),
-            _logSortPerf: vi.fn(),
-            saveHashCache: vi.fn(),
-            showNotification: vi.fn(),
-            clearProgressNotification: vi.fn(),
-            showMedia: vi.fn(),
-            sortSimilarityBtn: { disabled: false, querySelector: () => ({ textContent: '' }) },
-            // loadSortCache is the run's first collaborator (forceResort is false, so deleteSortCache is
-            // skipped): its throw drives the catch.
-            loadSortCache: vi.fn(() => {
-                throw new Error('boom');
-            }),
-        };
-        const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-        try {
-            await handleSortBySimilarity.call(ctx, false);
-        } finally {
-            errorSpy.mockRestore();
-        }
-
-        expect(ctx.loadSortCache).toHaveBeenCalledOnce();
-        expect(ctx._onOrderChanged).not.toHaveBeenCalled();
-        expect(ctx._orderGeneration).toBe(0);
-        expect(ctx.likeOrSkip.active).toBe(true);
-        expect([...ctx.likeOrSkip.skipped]).toEqual(['/f/a', '/f/b']);
-        expect(ctx.mediaFiles).toBe(list);
-        expect(ctx.mediaFiles.map((f) => f.path)).toEqual(['/f/a', '/f/b', '/f/c']);
-        expect(ctx._logSortPerf.mock.calls[0][0].outcome).toBe('failed');
-        const messages = ctx.showNotification.mock.calls.map((c) => String(c[0]));
-        expect(messages.filter((m) => m.includes('Skipped list cleared'))).toEqual([]);
     });
 });
 
@@ -453,6 +383,9 @@ describe('dislikeSkippedFiles — one guarded batch (spec § 6)', () => {
             isCompareMode: false,
             isTournamentMode: false,
             isPredictionSorting: false,
+            get sorting() {
+                return fieldSortState(this);
+            },
             isComputingHashes: false,
             likeOrSkip: activeTracker(...skipped.map((n) => `/f/${n}`)),
             mediaFiles: media('a', 'b', 'c', 'd'),
@@ -466,7 +399,6 @@ describe('dislikeSkippedFiles — one guarded batch (spec § 6)', () => {
             clipCache: new Map(),
             jxlFrameCache: new Map(),
             featureMetadata: new Map(),
-            perceptualHashes: new Map(),
             bulkRated: new Map(),
             bulkRatedPairs: new Set(),
             _bulkPairKeysReferencing: () => [],
@@ -556,6 +488,7 @@ describe('dislikeSkippedFiles — one guarded batch (spec § 6)', () => {
             [{ likeOrSkip: new LikeOrSkip.SkipTracker() }, null],
             [{ isPredictionSorting: true }, ['Wait for the sort to finish', 'info']],
             [{ isComputingHashes: true }, ['Wait for the sort to finish', 'info']],
+            [{ sorting: moduleRun() }, ['Wait for the sort to finish', 'info']], // PR #1 review #1
             [{ customDislikeFolder: '' }, ['Configure like/dislike folders in Settings (F1)', 'error']],
             [{ _refuseIfNeedsRegrant: () => true }, null],
         ];
@@ -948,6 +881,9 @@ describe('handleCancel routes a skipBatch entry to _undoSkipBatch, and only that
 
     function cancelCtx(history, overrides = {}) {
         return {
+            get sorting() {
+                return fieldSortState(this);
+            },
             _fileOpInFlight: false,
             isLoading: false,
             mediaNavigationInProgress: false,
@@ -1140,6 +1076,9 @@ describe('header actions refuse while a file action is in flight (G2 review R6)'
             isCompareMode: false,
             isTournamentMode: false,
             isPredictionSorting: false,
+            get sorting() {
+                return fieldSortState(this);
+            },
             isComputingHashes: false,
             sortAbortController: null,
             moveHistory: [{ actionType: 'like' }],
@@ -1175,62 +1114,6 @@ describe('header actions refuse while a file action is in flight (G2 review R6)'
             expect(ctx.showNotification.mock.calls).toEqual([WAIT]);
             expect(ctx.showTournamentLeavePrompt).not.toHaveBeenCalled();
             expect(untouched(ctx)).toEqual(before);
-        });
-    });
-
-    describe('handleSortBySimilarity', () => {
-        const handleSortBySimilarity = extract('handleSortBySimilarity');
-
-        function similarityCtx(overrides = {}) {
-            const label = { textContent: 'Sort by Similarity' };
-            return baseCtx({
-                sortAlgorithm: 'vptree',
-                baseFolderPath: '/f',
-                sortSimilarityBtn: { disabled: false, querySelector: () => label },
-                loadSortCache: vi.fn(async () => ({ sortedPaths: ['/f/d', '/f/c', '/f/b', '/f/a'], timestamp: null })),
-                loadHashCache: vi.fn(async () => 0),
-                applyCachedSortOrder: vi.fn(async function () {
-                    return { order: [...this.mediaFiles].reverse(), stats: { cached: 4, added: 0, removed: 0 } };
-                }),
-                saveHashCache: vi.fn(async () => {}),
-                saveSortCache: vi.fn(async () => {}),
-                deleteSortCache: vi.fn(async () => {}),
-                updateSortProgress: vi.fn(),
-                clearProgressNotification: vi.fn(),
-                formatTimeAgo: () => 'just now',
-                ...overrides,
-            });
-        }
-
-        it.each([false, true])('refuses to start a sort (force re-sort: %s)', async (force) => {
-            const ctx = similarityCtx();
-            const before = untouched(ctx);
-            await handleSortBySimilarity.call(ctx, force);
-            expect(ctx.showNotification.mock.calls).toEqual([WAIT]);
-            expect(ctx.loadSortCache).not.toHaveBeenCalled();
-            expect(ctx.deleteSortCache).not.toHaveBeenCalled();
-            expect(ctx.isComputingHashes).toBe(false);
-            expect(ctx.originalMediaFiles).toEqual([]);
-            expect(untouched(ctx)).toEqual(before);
-        });
-
-        it('refuses to restore the original order', async () => {
-            const ctx = similarityCtx({ isSortedBySimilarity: true, originalMediaFiles: media('d', 'c', 'b', 'a') });
-            const before = untouched(ctx);
-            await handleSortBySimilarity.call(ctx);
-            expect(ctx.showNotification.mock.calls).toEqual([WAIT]);
-            expect(ctx._onOrderChanged).not.toHaveBeenCalled();
-            expect(ctx.showMedia).not.toHaveBeenCalled();
-            expect(untouched(ctx)).toEqual(before);
-        });
-
-        // The press only aborts (G2 PR 1, A3): the run's end shows "❌ Sorting cancelled" once it unwinds.
-        it('Cancel stays live: a running similarity sort still aborts', async () => {
-            const controller = new AbortController();
-            const ctx = similarityCtx({ isComputingHashes: true, sortAbortController: controller });
-            await handleSortBySimilarity.call(ctx);
-            expect(controller.signal.aborted).toBe(true);
-            expect(ctx.showNotification).not.toHaveBeenCalled();
         });
     });
 
@@ -1324,13 +1207,11 @@ describe('the change-folder button refuses before it wipes anything (G2 final re
             isLoading: true,
             isSortedBySimilarity: false,
             originalMediaFiles: [],
-            perceptualHashes: new Map([['/f/a', '01']]),
-            sortSimilarityBtn: null,
             cleanupCurrentMedia: vi.fn(async () => {}),
             hideDropZone: vi.fn(),
             loadFolder: vi.fn(async () => {}),
             showNotification: vi.fn(),
-            _invalidateSimilarityRun: vi.fn(),
+            willChangeListener: vi.fn(), // a module's (viewerOrder)
             get order() {
                 return (this.__order ??= viewerOrder(this));
             },
@@ -1364,7 +1245,9 @@ describe('the change-folder button refuses before it wipes anything (G2 final re
         expect(ctx.baseFolderPath).toBe('/f');
         expect(ctx.moveHistory).toBe(history);
         expect(ctx.moveHistory).toHaveLength(1);
-        expect(ctx.perceptualHashes.size).toBe(1);
+        // The folder's visit did not end: a module's state for it (the similarity module's hashes) is kept.
+        expect(ctx.moduleHost.endVisit).not.toHaveBeenCalled();
+        expect(ctx.willChangeListener).not.toHaveBeenCalled();
         expect(ctx.isLoading).toBe(true);
     });
 
@@ -1487,6 +1370,9 @@ describe('handleCancel: a skipBatch undo waits for a running sort (G2 final revi
 
     function cancelCtx(history, overrides = {}) {
         return {
+            get sorting() {
+                return fieldSortState(this);
+            },
             _fileOpInFlight: false,
             isLoading: false,
             mediaNavigationInProgress: false,
@@ -1509,6 +1395,15 @@ describe('handleCancel: a skipBatch undo waits for a running sort (G2 final revi
         expect(ctx._undoSkipBatch).not.toHaveBeenCalled();
         expect(ctx.moveHistory).toEqual([entry]);
         expect(ctx._fileOpInFlight).toBe(false);
+    });
+
+    it("refused while another module's run is on, the entry kept (PR #1 review #1)", async () => {
+        const entry = { skipBatch: true, files: [] };
+        const ctx = cancelCtx([entry], { sorting: moduleRun() });
+        await handleCancel.call(ctx);
+        expect(ctx.showNotification.mock.calls).toEqual([WAIT_SORT]);
+        expect(ctx._undoSkipBatch).not.toHaveBeenCalled();
+        expect(ctx.moveHistory).toEqual([entry]);
     });
 
     it('another entry kind still undoes while a sort runs', async () => {
@@ -1581,6 +1476,9 @@ describe('handleCancel: the compare-pair branch never pops a skipBatch (G2 final
             mediaNavigationInProgress: false,
             isCompareMode: true,
             isPredictionSorting: false,
+            get sorting() {
+                return fieldSortState(this);
+            },
             isComputingHashes: false,
             baseFolderPath: '/f',
             mediaFiles: media('x', 'y'),
@@ -1637,6 +1535,9 @@ describe('switchMode: Tournament mode waits for a running sort (G2 final review 
             _fileOpInFlight: false,
             isTournamentMode: false,
             isPredictionSorting: false,
+            get sorting() {
+                return fieldSortState(this);
+            },
             isComputingHashes: false,
             tournament: { engine: null },
             showNotification: vi.fn(),
@@ -1649,6 +1550,13 @@ describe('switchMode: Tournament mode waits for a running sort (G2 final review 
 
     it.each(['isPredictionSorting', 'isComputingHashes'])('refused while %s', async (flag) => {
         const ctx = modeCtx({ [flag]: true });
+        await switchMode.call(ctx, 'tournament');
+        expect(ctx.showNotification.mock.calls).toEqual([WAIT_SORT]);
+        expect(ctx._applyModeSwitch).not.toHaveBeenCalled();
+    });
+
+    it("refused while another module's run is on (PR #1 review #1)", async () => {
+        const ctx = modeCtx({ sorting: moduleRun() });
         await switchMode.call(ctx, 'tournament');
         expect(ctx.showNotification.mock.calls).toEqual([WAIT_SORT]);
         expect(ctx._applyModeSwitch).not.toHaveBeenCalled();
@@ -1885,6 +1793,9 @@ describe('a batch and its undo round-trip the per-file caches (G2 final review F
             isCompareMode: false,
             isTournamentMode: false,
             isPredictionSorting: false,
+            get sorting() {
+                return fieldSortState(this);
+            },
             isComputingHashes: false,
             likeOrSkip: activeTracker('/f/a'),
             mediaFiles: media('a', 'b'),
@@ -1899,7 +1810,6 @@ describe('a batch and its undo round-trip the per-file caches (G2 final review F
             clipCache: new Map(),
             jxlFrameCache: new Map(),
             featureMetadata: new Map([['/f/a', { size: 10, mtime: 99 }]]),
-            perceptualHashes: new Map(),
             bulkRated: new Map(),
             bulkRatedPairs: new Set([KEY]),
             _bulkPairKeysReferencing: (name) => (name === 'a' ? [KEY] : []),
@@ -1959,16 +1869,18 @@ describe('a batch and its undo round-trip the per-file caches (G2 final review F
         expect(ctx.featureMetadata.get('/f/a')).toEqual({ size: 10, mtime: 0 });
     });
 
-    // PR #85 review #4: removeFileFromList drops the file's perceptual hash, so the batch stashes it per file and
-    // the undo restores it; otherwise a similarity sort running across the batch and its undo sorts the file last.
-    it('the perceptual hash is stashed per file and comes back with the undo (#4)', async () => {
+    // PR #85 review #4: removeFileFromList drops a file's module state (the similarity module's perceptual hash, through
+    // moduleHost.fileRemoved), so the batch takes each module's stash per file and the undo hands it back; otherwise a
+    // similarity sort running across the batch and its undo sorts the file last (v2 P1b D5).
+    it("each module's stash is taken per file and comes back with the undo (#4)", async () => {
         const ctx = tripCtx(combined(true));
-        ctx.perceptualHashes.set('/f/a', '0101');
+        const stashes = { similarity: '0101' };
+        ctx.moduleHost.collectStashes = vi.fn((p) => (p === '/f/a' ? stashes : {}));
         await dislikeSkippedFiles.call(ctx);
-        expect(ctx.moveHistory[0].files[0].perceptualHash).toBe('0101');
-        expect(ctx.perceptualHashes.has('/f/a')).toBe(false);
+        expect(ctx.moveHistory[0].files[0].moduleStashes).toEqual(stashes);
+        expect(ctx.moduleHost.fileRemoved).toHaveBeenCalledWith('/f/a');
         await undoSkipBatch.call(ctx, ctx.moveHistory.pop());
-        expect(ctx.perceptualHashes.get('/f/a')).toBe('0101');
+        expect(ctx.moduleHost.fileRestored).toHaveBeenCalledWith('/f/a', stashes);
     });
 });
 
@@ -2000,6 +1912,9 @@ describe('the batch releases an on-screen video BEFORE the first rename (G2 fina
             isCompareMode: false,
             isTournamentMode: false,
             isPredictionSorting: false,
+            get sorting() {
+                return fieldSortState(this);
+            },
             isComputingHashes: false,
             likeOrSkip: activeTracker('/f/a', '/f/b'),
             mediaFiles: media('a', 'b', 'c'),
@@ -2013,7 +1928,6 @@ describe('the batch releases an on-screen video BEFORE the first rename (G2 fina
             clipCache: new Map(),
             jxlFrameCache: new Map(),
             featureMetadata: new Map(),
-            perceptualHashes: new Map(),
             bulkRated: new Map(),
             bulkRatedPairs: new Set(),
             _bulkPairKeysReferencing: () => [],

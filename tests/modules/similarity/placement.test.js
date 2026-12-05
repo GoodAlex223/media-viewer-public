@@ -3,7 +3,7 @@
 // "applyCachedSortOrder (algorithm threading)"). The list is the viewer's (the placement only reads it, through
 // host.files.list), CLIP vectors come from core's features service, and the default liveness is the module's own run
 // where it was the shared sortAbortController. Each case keeps its assertions.
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { fakeHashPool } from '../../hash-pool-harness.js';
 import { similarityHarness } from './harness.js';
 

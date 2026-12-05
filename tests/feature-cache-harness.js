@@ -13,6 +13,7 @@ import { createRequire } from 'node:module';
 import { vi } from 'vitest';
 import { FeatureCacheStore } from '../feature-cache-store.js';
 import { OrderController } from '../core/order.js';
+import { SortState } from '../core/sorting.js';
 
 const require = createRequire(import.meta.url);
 const { createFeatureCacheLedger, validateWriteHeader, checkClose } = require('../feature-cache-ledger.js');
@@ -275,9 +276,6 @@ const REAL_METHODS = [
     '_switchToFolderNow',
     'loadFolder',
     '_abortInFlightPredictionSort',
-    '_invalidateSimilarityRun',
-    '_bumpSimilarityRunGen',
-    '_isStaleSimilarityRun',
     'prioritizeDisplayedFilesExtraction',
     'startBackgroundFeatureExtraction',
     'cancelBackgroundExtraction',
@@ -317,7 +315,6 @@ let captured = null; // the autosave interval: { fn, ms }
 export function makeHost(main, { enableClipFeatures = false } = {}) {
     globalThis.window = { electronAPI: main.api };
     globalThis.MediaViewer = { FEATURE_CACHE_VERSION: 4 };
-    const label = { textContent: '' };
     const worker = {
         busy: false,
         posted: [],
@@ -356,17 +353,12 @@ export function makeHost(main, { enableClipFeatures = false } = {}) {
         customLikeFolder: null,
         customDislikeFolder: null,
         customSpecialFolder: null,
-        sortSimilarityBtn: { querySelector: () => label },
         _fileOpInFlight: false,
         _folderLoadInFlight: false,
         _folderIntentGen: 0,
         _closeTournamentPrompts() {},
         _grantRefreshGen: 0,
-        _similarityRunGen: 0,
-        _similarityGenAbort: new AbortController(),
-        _hashCacheMergedFolder: null,
-        isComputingHashes: false,
-        sortAbortController: null,
+        sorting: new SortState(), // the one sort run (core/sorting.js)
         sortRunId: 0,
         _mlSortResolve: null,
         _mlSortReject: null,
@@ -374,7 +366,6 @@ export function makeHost(main, { enableClipFeatures = false } = {}) {
         featureCache: new Map(),
         clipCache: new Map(),
         featureMetadata: new Map(),
-        perceptualHashes: new Map(),
         predictionScores: new Map(),
         // Extraction
         isMlEnabled: true,
@@ -502,9 +493,10 @@ export function stubFeatureCacheStore(host) {
 }
 
 /**
- * A `sorting` (core/sorting.js SortState) kept on a glue mock's two plain fields (v2 P1b, plan Task 1): the mocks set
- * and read `isComputingHashes` and `sortAbortController`, which MediaViewer now reads through getters onto
- * `this.sorting`. Same rules as SortState: one run at a time, and `end` clears only the run its controller owns.
+ * A `sorting` (core/sorting.js SortState) kept on a glue mock's two plain fields (v2 P1b, plan Task 1): a mock sets
+ * `isComputingHashes` (a similarity module's run is on) and `sortAbortController` (the run's controller), and
+ * MediaViewer reads `this.sorting`. Same rules as SortState: one run at a time, and `end` clears only the run its
+ * controller owns.
  * A mock adds `get sorting() { return fieldSortState(this); }`, so it stays bound to the mock it is read from.
  */
 export function fieldSortState(ctx) {
@@ -537,13 +529,14 @@ export function fieldSortState(ctx) {
 }
 
 /**
- * A real OrderController (core/order.js) on a glue mock (v2 P1b, plan Task 3), with the renderer's one listener: the
- * will-change signal calls the mock's own _invalidateSimilarityRun, as MediaViewer's constructor wires it. A mock adds
+ * A real OrderController (core/order.js) on a glue mock (v2 P1b, plan Task 3), with a module's listener standing by: the
+ * will-change signal calls the mock's `willChangeListener(reason)` when it has one, as the module host fans it out to a
+ * module (the similarity module's run and offer; v2 P1b PR 2 moved the renderer's own listener there). A mock adds
  * `get order() { return (this.__order ??= viewerOrder(this)); }`.
  */
 export function viewerOrder(ctx) {
     const order = new OrderController(ctx);
-    order.onWillChange(() => ctx._invalidateSimilarityRun?.());
+    order.onWillChange((reason) => ctx.willChangeListener?.(reason));
     return order;
 }
 
