@@ -13,7 +13,7 @@ import { launchApp, closeApp, loadFolder, seedLocalStorage, createTempFixtureDir
 // real one: the consumer's return() reaches the real generator, and the pool stops.
 async function gateHashing(page) {
     await page.evaluate(() => {
-        const viewer = window.mediaViewer;
+        const viewer = window.mediaViewer.modules.similarity; // the module's hash pool (v2 P1b)
         const createPool = viewer._createHashPool.bind(viewer);
         let open;
         window.__hashGate = new Promise((resolve) => {
@@ -46,7 +46,7 @@ async function gateHashing(page) {
 // Starts a run and does not wait for it.
 async function startSort(page) {
     await page.evaluate(() => {
-        window.__sortDone = window.mediaViewer.handleSortBySimilarity();
+        window.__sortDone = window.mediaViewer.modules.similarity.handleSortBySimilarity();
     });
 }
 
@@ -94,7 +94,7 @@ test.describe('Similarity sort: Show, Cancel and folder switch', () => {
     const offerLocator = () => page.locator('.notification.sticky', { hasText: 'Similarity order ready' });
 
     test('a run the user waited for applies at once', async () => {
-        await page.evaluate(() => window.mediaViewer.handleSortBySimilarity());
+        await page.evaluate(() => window.mediaViewer.modules.similarity.handleSortBySimilarity());
 
         expect(await page.evaluate(() => window.mediaViewer.isSortedBySimilarity)).toBe(true);
         await expect(page.locator('.notification.sticky')).toHaveCount(0);
@@ -127,7 +127,7 @@ test.describe('Similarity sort: Show, Cancel and folder switch', () => {
         // A render in flight, then Restore Order.
         await page.evaluate(() => {
             window.mediaViewer.isLoading = true;
-            window.__restoreDone = window.mediaViewer.handleSortBySimilarity();
+            window.__restoreDone = window.mediaViewer.modules.similarity.handleSortBySimilarity();
         });
         await page.waitForTimeout(200);
         expect(await page.evaluate(() => window.mediaViewer.isSortedBySimilarity)).toBe(true);
@@ -292,7 +292,7 @@ test.describe('Similarity sort: Show, Cancel and folder switch', () => {
         // The order was saved when the run ended, before the offer: the second press can take the cache hit.
         // A full re-sort would also hash nothing (both paths reload .hash_cache.json), so the hash count alone
         // cannot tell the two apart; the worker count and the cache-hit notice can.
-        const algorithm = await page.evaluate(() => window.mediaViewer.sortAlgorithm);
+        const algorithm = await page.evaluate(() => window.mediaViewer.modules.similarity.sortAlgorithm);
         const sortCacheFile = join(tmpFixtures.dir, '.sort_cache.json');
         expect(existsSync(sortCacheFile)).toBe(true);
         const sortCache = JSON.parse(await readFile(sortCacheFile, 'utf8'));
@@ -301,9 +301,10 @@ test.describe('Similarity sort: Show, Cancel and folder switch', () => {
         await page.evaluate(() => {
             window.__hashCalls = 0;
             const viewer = window.mediaViewer;
+            const sim = viewer.modules.similarity; // the module's sort worker (v2 P1b)
             window.__workerCalls = 0;
-            const runSortingWorker = viewer.runSortingWorker.bind(viewer);
-            viewer.runSortingWorker = (...args) => {
+            const runSortingWorker = sim.runSortingWorker.bind(sim);
+            sim.runSortingWorker = (...args) => {
                 window.__workerCalls++;
                 return runSortingWorker(...args);
             };
@@ -314,7 +315,7 @@ test.describe('Similarity sort: Show, Cancel and folder switch', () => {
                 return showNotification(message, ...rest);
             };
         });
-        await page.evaluate(() => window.mediaViewer.handleSortBySimilarity());
+        await page.evaluate(() => window.mediaViewer.modules.similarity.handleSortBySimilarity());
 
         expect(await page.evaluate(() => window.mediaViewer.isSortedBySimilarity)).toBe(true);
         expect(await page.evaluate(() => window.__hashCalls)).toBe(0);
@@ -331,7 +332,7 @@ test.describe('Similarity sort: Show, Cancel and folder switch', () => {
         await startSort(page);
         await waitForHashCalls(page, 2);
         // A press while a run computes only aborts it.
-        await page.evaluate(() => window.mediaViewer.handleSortBySimilarity());
+        await page.evaluate(() => window.mediaViewer.modules.similarity.handleSortBySimilarity());
         await finishSort(page);
 
         expect(await listedPaths(page)).toEqual(before);
@@ -359,7 +360,7 @@ test.describe('Similarity sort: Show, Cancel and folder switch', () => {
             expect(existsSync(join(dir, '.sort_cache.json'))).toBe(false);
         }
         expect((await listedNames(page)).sort()).toEqual(['normal-320x240.png', 'wide-short-64x4.png']);
-        expect(await page.evaluate(() => window.mediaViewer.isComputingHashes)).toBe(false);
+        expect(await page.evaluate(() => window.mediaViewer.modules.similarity.isComputingHashes)).toBe(false);
         await expect(page.locator('.notification.sticky')).toHaveCount(0);
     });
 
@@ -375,8 +376,97 @@ test.describe('Similarity sort: Show, Cancel and folder switch', () => {
         expect(existsSync(join(tmpFixtures.dir, '.hash_cache.json'))).toBe(false);
         expect(existsSync(join(tmpFixtures.dir, '.sort_cache.json'))).toBe(false);
         expect(await page.evaluate(() => window.mediaViewer.isSortedBySimilarity)).toBe(false);
-        expect(await page.evaluate(() => window.mediaViewer.isComputingHashes)).toBe(false);
+        expect(await page.evaluate(() => window.mediaViewer.modules.similarity.isComputingHashes)).toBe(false);
         expect(await listedNames(page)).toHaveLength(3);
         await expect(page.locator('.notification.sticky')).toHaveCount(0);
+    });
+});
+
+// v2 P1b (plan Task 12 Step 2; Review Focus 4–5): the similarity module keeps an existing user's settings, puts its
+// picker back on vptree when CLIP is switched off, and the app works without it. The E2E profile's localStorage is
+// shared across launches, so each case puts back what it changed.
+test.describe('the similarity module: settings, CLIP off, and the app without it (v2 P1b)', () => {
+    let electronApp, page, tmpFixtures;
+
+    test.afterEach(async () => {
+        if (electronApp) {
+            await closeApp(electronApp).catch(() => {});
+        }
+        if (tmpFixtures) {
+            await tmpFixtures.cleanup().catch(() => {});
+        }
+        electronApp = page = tmpFixtures = undefined;
+    });
+
+    const setStorage = (p, key, value) =>
+        p.evaluate(([k, v]) => (v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v)), [key, value]);
+    const setClip = (p, on) =>
+        p.evaluate((v) => {
+            const toggle = document.getElementById('clipFeaturesToggle');
+            toggle.checked = v;
+            toggle.dispatchEvent(new Event('change'));
+        }, on);
+
+    test("an existing user's saved algorithm reaches the picker at launch (Review Focus 5)", async () => {
+        tmpFixtures = await createTempFixtureDir();
+        ({ electronApp, page } = await launchApp());
+        const original = await page.evaluate(() => localStorage.getItem('sortAlgorithm'));
+        try {
+            await setStorage(page, 'sortAlgorithm', 'mst'); // as a build before v2 saved it: the raw key
+            await closeApp(electronApp);
+            ({ electronApp, page } = await launchApp());
+            await page.evaluate(() => window.mediaViewer.moduleHost.ready);
+            await loadFolder(page, tmpFixtures.dir);
+            await expect(page.locator('#sortAlgorithmSelect')).toHaveValue('mst');
+            expect(await page.evaluate(() => window.mediaViewer.modules.similarity.sortAlgorithm)).toBe('mst');
+        } finally {
+            await setStorage(page, 'sortAlgorithm', original);
+        }
+    });
+
+    test('switching CLIP off with CLIP selected puts the picker back on vptree (Review Focus 4)', async () => {
+        tmpFixtures = await createTempFixtureDir();
+        ({ electronApp, page } = await launchApp());
+        await loadFolder(page, tmpFixtures.dir);
+        const [algorithm, clipOn] = await page.evaluate(() => [
+            localStorage.getItem('sortAlgorithm'),
+            document.getElementById('clipFeaturesToggle').checked,
+        ]);
+        try {
+            await setClip(page, true);
+            const select = page.locator('#sortAlgorithmSelect');
+            await select.selectOption('clip');
+            await setClip(page, false);
+            await expect(select).toHaveValue('vptree');
+            expect(await page.evaluate(() => localStorage.getItem('sortAlgorithm'))).toBe('vptree');
+            expect(await page.evaluate(() => window.mediaViewer.modules.similarity.sortAlgorithm)).toBe('vptree');
+        } finally {
+            await setClip(page, clipOn);
+            await setStorage(page, 'sortAlgorithm', algorithm);
+        }
+    });
+
+    test("with the module off, the sort slot is empty and the AI sort's Restore Order still works", async () => {
+        tmpFixtures = await createTempFixtureDir();
+        ({ electronApp, page } = await launchApp({ modulesEnabled: { similarity: false } }));
+        await page.evaluate(() => window.mediaViewer.moduleHost.ready);
+        await loadFolder(page, tmpFixtures.dir);
+        await waitForIdle(page);
+        expect(await page.evaluate(() => window.mediaViewer.modules)).toEqual({});
+        expect(await page.evaluate(() => document.getElementById('sortSlot').children.length)).toBe(0);
+        await expect(page.locator('#sortSimilarityBtn')).toHaveCount(0);
+
+        // An AI order on screen (the sorted state core keeps), then the AI sort's toggle-off: core's Restore Order.
+        const folderOrder = await listedPaths(page);
+        await page.evaluate(() => {
+            const v = window.mediaViewer;
+            v.isMlEnabled = true;
+            v.originalMediaFiles = [...v.mediaFiles];
+            v.mediaFiles = [...v.mediaFiles].reverse();
+            v.isSortedByPrediction = true;
+        });
+        await page.evaluate(() => window.mediaViewer.handleSortByPrediction());
+        await expect.poll(() => listedPaths(page)).toEqual(folderOrder);
+        expect(await page.evaluate(() => window.mediaViewer.isSortedByPrediction)).toBe(false);
     });
 });

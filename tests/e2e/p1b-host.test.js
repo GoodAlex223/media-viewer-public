@@ -1,5 +1,5 @@
-// v2 P1b (plan Task 6): a fixture module, sort-probe, uses every P1b host group the way the similarity module will, in
-// the real app: its control in the sort slot, one sort run with the progress card, an order through order.apply,
+// v2 P1b (plan Task 6): a fixture module, sort-probe, uses the P1b host groups the way the similarity module does, in
+// the real app: one sort run with the progress card, an order through order.apply,
 // Restore Order, the will-change signal making a held order stale, the file hooks across a move and its undo, the hash
 // JXL queue, core's features service and a legacy setting. The store-at-scale measurement (Step 2) runs only with
 // MV_P1B_BENCH_OUT set: it times, and records, but asserts nothing.
@@ -83,16 +83,17 @@ test.describe('v2 P1b: the host groups, through a fixture module', () => {
         electronApp = page = fixtures = other = undefined;
     });
 
-    // The slot follows today's sort controls (plan D6): shown with a folder, hidden at the drop zone and while Tournament
-    // mode hides the controls (at Start, through setSortControlsVisible).
-    test('its control sits in the sort slot, shown and hidden with the similarity button', async () => {
-        const probe = page.locator('#sortSlot #sortProbeBtn');
-        const similarity = page.locator('#sortSimilarityBtn');
+    // The slot holds a module's sort controls (plan D6), since P1b PR 2 the similarity module's own (the slot's one
+    // owner, C15): shown with a folder, hidden at the drop zone and while Tournament mode hides the controls (at Start,
+    // through setSortControlsVisible).
+    test("the similarity module's controls sit in the sort slot, shown and hidden with it", async () => {
+        const button = page.locator('#sortSlot [data-module="similarity"] #sortSimilarityBtn');
+        const select = page.locator('#sortSlot [data-module="similarity"] #sortAlgorithmSelect');
         const same = async (visible) => {
-            await expect(probe).toBeVisible({ visible });
-            await expect(similarity).toBeVisible({ visible });
+            await expect(button).toBeVisible({ visible });
+            await expect(select).toBeVisible({ visible });
         };
-        await expect(probe).toBeAttached();
+        await expect(button).toBeAttached();
         await same(false);
         await loadFolder(page, fixtures.dir);
         await waitForMedia(page);

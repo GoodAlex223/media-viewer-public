@@ -134,7 +134,7 @@ test.describe('Held keys fire once (G1)', () => {
             await waitForIdle(page);
 
             expect(await page.evaluate(() => window.mediaViewer.currentIndex)).toBe(before + 1);
-            expect(await page.evaluate(() => window.mediaViewer.sortAlgorithm)).toBe('mst');
+            expect(await page.evaluate(() => window.mediaViewer.modules.similarity.sortAlgorithm)).toBe('mst');
             await expect(select).toHaveValue('mst');
         } finally {
             // E2E localStorage persists across runs — never leave a changed algorithm behind.
