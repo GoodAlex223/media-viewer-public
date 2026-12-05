@@ -70,7 +70,7 @@ Single-mode defaults; the rating, navigation and undo bindings can be remapped i
 | Framework | Electron 39.x |
 | Language | JavaScript (ES6+) |
 | UI | HTML/CSS (no framework) |
-| Image Hashing | own block-mean hash (`perceptual-hash.js`) |
+| Image Hashing | own block-mean hash (`modules/similarity/ui/perceptual-hash.js`) |
 | Face Detection | @vladmandic/face-api |
 | Video Metadata | ffprobe-static |
 
@@ -81,7 +81,7 @@ media_viewer/
 ├── main.js              # Electron main process
 ├── preload.js           # Security bridge (context isolation)
 ├── media-viewer.js      # Renderer process (UI logic)
-├── sorting-worker.js    # Web Worker for sorting algorithms
+├── modules/similarity/  # The similarity sort, the first v2 module (its sorting and hash workers)
 ├── ml-worker.js         # Web Worker for ML predictions
 ├── feature-extractor.js # Image feature extraction
 ├── face-detector.js     # Face detection features

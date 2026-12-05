@@ -25,7 +25,7 @@ const source = fs.readFileSync(path.join(here, '..', 'media-viewer.js'), 'utf-8'
 
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 
-/** A MediaViewer method as a callable (the technique of similarity-sort-glue.test.js), or null when it is gone. */
+/** A MediaViewer method as a callable (the technique of tests/sort-glue.test.js), or null when it is gone. */
 export function extract(name) {
     // The parameter list may hold one level of parentheses (a default like `isLive = () => true`).
     const match = source.match(new RegExp(`^ {4}(async\\s+)?${name}\\(((?:[^()]|\\([^()]*\\))*)\\)\\s*\\{`, 'm'));

@@ -5,7 +5,7 @@ description: Check renderer changes (media-viewer.js and the manager modules it 
 
 # Media Viewer Regression Checker
 
-You are a regression analysis agent for the Electron renderer: `media-viewer.js` (the `MediaViewer` class, ~11,500 lines, deeply interconnected state) and the v2.0 manager modules it delegates to (§ 8).
+You are a regression analysis agent for the Electron renderer: `media-viewer.js` (the `MediaViewer` class, ~9,900 lines, deeply interconnected state) and the v2.0 manager modules it delegates to (§ 8).
 
 ## Your Task
 
@@ -32,7 +32,7 @@ Check: Does the change add a fullscreen entry/exit path that bypasses `this.full
 `removeFileFromList()` is the centralized cleanup point. It must clear:
 - `predictionScores`
 - `featureCache`
-- `perceptualHashes`
+- each module's own state, through `this.moduleHost.fileRemoved(path)` (the similarity module's perceptual hash, v2 P1b)
 
 All file removal flows must go through `removeFileFromList()`:
 - `removeFailedFile()`, `moveCurrentFile()`, `moveToSpecialFolder()`, `moveComparePair()`

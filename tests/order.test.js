@@ -1,7 +1,7 @@
 // core/order.js (v2 P1b plan Task 3): the one commit a module's order goes through, Restore Order, and the
 // will-change signal. alignToLive and the user mark moved here from tests/similarity-sort.test.js unchanged (D3).
-// The Restore Order cases that run through both sort handlers stay in tests/similarity-sort-glue.test.js, against a
-// real OrderController on the mock.
+// The Restore Order cases that run through a sort's handler live beside it, each against a real OrderController: the
+// AI sort's in tests/sort-glue.test.js, the similarity module's in tests/modules/similarity/restore.test.js.
 import { describe, it, expect, vi } from 'vitest';
 import * as Order from '../core/order.js';
 import { SortState } from '../core/sorting.js';
