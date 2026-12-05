@@ -526,6 +526,38 @@ describe('dislikeSkippedFiles — one guarded batch (spec § 6)', () => {
         expect(ctx.mediaFiles[ctx.currentIndex].name).toBe('d');
     });
 
+    // PR #2 review #2: collecting a module's stash takes it (the similarity module's hash leaves with it), so a stash
+    // collected before the renames lost the hash of a file that then failed to move and stayed listed.
+    it("a file that fails to move keeps its module state; a moved file's stash goes into the history", async () => {
+        globalThis.window = { electronAPI: api({ failNames: ['b'] }) };
+        const hashes = new Map([
+            ['/f/a', '0001'],
+            ['/f/b', '0010'],
+            ['/f/c', '0100'],
+        ]);
+        const take = (filePath) => {
+            const hash = hashes.get(filePath);
+            hashes.delete(filePath);
+            return hash;
+        };
+        const moduleHost = {
+            ...stubModuleHost(),
+            collectStashes: vi.fn((filePath) => {
+                const hash = take(filePath);
+                return hash === undefined ? {} : { similarity: hash };
+            }),
+            fileRemoved: vi.fn(take),
+        };
+        const ctx = batchCtx(['a', 'b', 'c'], { moduleHost });
+        await dislikeSkippedFiles.call(ctx);
+        expect(ctx.mediaFiles.map((f) => f.name)).toEqual(['b', 'd']);
+        expect([...hashes.entries()]).toEqual([['/f/b', '0010']]);
+        expect(ctx.moveHistory[0].files.map((s) => [s.fileName, s.moduleStashes])).toEqual([
+            ['a', { similarity: '0001' }],
+            ['c', { similarity: '0100' }],
+        ]);
+    });
+
     it('the file on screen in the batch: the cursor goes to the next survivor and the view renders', async () => {
         globalThis.window = { electronAPI: api() };
         const ctx = batchCtx(['a', 'b'], { currentIndex: 1 });

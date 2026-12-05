@@ -2,7 +2,7 @@
 // moved out of media-viewer.js unchanged, and pass-throughs to the viewer's own media helpers.
 
 // A queued turn's bound: the main hash route's own (the similarity module's main-thread-hash.js
-// MAIN_ROUTE_TIMEOUT_MS), kept equal by hand, since core may not import a module's file.
+// MAIN_ROUTE_TIMEOUT_MS), a copy since core may not import a module's file; tests/media-service.test.js keeps them equal.
 export const HASH_JXL_TURN_TIMEOUT_MS = 30_000;
 
 export class MediaService {

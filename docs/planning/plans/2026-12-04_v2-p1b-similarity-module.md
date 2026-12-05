@@ -603,6 +603,16 @@ Branch at `e91a81d` plus docs; the same harness and frozen launcher as Task 0, e
 
 [PR #2](https://github.com/GoodAlex223/media-viewer-public/pull/2) on the public repository (14 commits, all this plan's), pushed at `8212e65`. The pre-push hook's line check read 9,911, at the ceiling, and its full E2E run passed (297 passed, 8 skipped, 11.2 min). The review runs at `/code-review xhigh` in a separate chat (the user's choice, 2026-12-05); the merge waits for the user's consent.
 
+### 2026-12-06 — PR 2 review round 1
+
+The xhigh review ([comment](https://github.com/GoodAlex223/media-viewer-public/pull/2#issuecomment-7446392708), reviewer session `485ef1bf`) found 8 issues and held none back. Each was checked first-hand at its coordinates, and all 8 hold; each fix has a test that failed first (13 failing cases, all for the expected reason).
+- **#1 (important): a quit during a folder's first sort saved nothing.** `saveHashCache` read before writing unless the visit was marked merged, and only a parsed load marked it, so the quit's save, issued in `onVisitEnd`, came back to an ended visit. A load now counts as the merge unless the file is unreadable for a reason other than not parsing. **Withdrawn**: PR #85 #20's "a load that found no file leaves the first save to read" (its test is rewritten): a file another app window writes between that load and the first save is now written over, as it already was after any merge (the app has no single-instance lock). Both costs are recomputable hashes.
+- **#2 (important): a bulk dislike with failed moves dropped those files' hashes.** Collecting a module's stash takes it; the batch collected every file's before any rename. It now collects each file's undo fields once its rename succeeded, as the single moves do.
+- **#3 (on main too): a `sortedPaths` that is not an array** passed `loadSortCache` and threw "not iterable" in the cached apply, failing every sort with that algorithm. The entry now counts only with an array, keeping its string names.
+- **#4–#8 (nits), all fixed:** the visit's end resets the label to "Sort by Similarity"; a quit ends a live run as `cancelled` again (the visit-based staleness made it `stale`; `run.closed`); a saved `'clip'` with CLIP off reverts to vptree at the module's start; `tests/media-service.test.js` pins `HASH_JXL_TURN_TIMEOUT_MS` to `MAIN_ROUTE_TIMEOUT_MS`; the `clearTimeout` spy restores in `finally`.
+
+Unit 3,752 → 3,765 passed, 1 skipped. `media-viewer.js` stays at 9,911 (the batch's comment was shortened to fit).
+
 ## 5. Key Discoveries
 
 - **The module store is about 2× slower than the text channel at 31,913 entries**, and a picture load during a save waits about 2.5× longer: the store moves the JSON work onto main, which serves the pictures (§ 4, Task 6). The user ruled to keep it; Task 13 decides with the real stepping run.

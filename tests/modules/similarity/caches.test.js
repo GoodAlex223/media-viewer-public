@@ -140,6 +140,29 @@ describe('the sort cache treats a non-object file as empty (PR #85 #17)', () => 
         });
     });
 
+    // PR #2 review #3 (on main too): an entry whose sortedPaths was truthy but not an array passed the load and threw
+    // "not iterable" in the cached apply, failing every sort with that algorithm until a Shift+click re-sort.
+    it.each([[{ length: 3 }], ['ab'], [7], [true]])(
+        'loadSortCache gives no entry when sortedPaths is %j, not an array',
+        async (sortedPaths) => {
+            await cacheHarness();
+            h.store.set(FOLDER, SORT, { vptree: { algorithm: 'vptree', sortedPaths } });
+            expect(await h.mod.loadSortCache('vptree', h.visit)).toBeNull();
+        }
+    );
+
+    it('loadSortCache keeps only the string names of sortedPaths', async () => {
+        await cacheHarness();
+        h.store.set(FOLDER, SORT, {
+            vptree: { algorithm: 'vptree', sortedPaths: ['a.jpg', 7, null, { n: 1 }, 'b.jpg'], timestamp: 5 },
+        });
+        expect(await h.mod.loadSortCache('vptree', h.visit)).toEqual({
+            algorithm: 'vptree',
+            sortedPaths: ['a.jpg', 'b.jpg'],
+            timestamp: 5,
+        });
+    });
+
     it("saveSortCache keeps another algorithm's entry", async () => {
         await cacheHarness();
         const mst = { algorithm: 'mst', sortedPaths: ['b.jpg'] };
@@ -229,13 +252,23 @@ describe('saveHashCache merges once per visit (PR #85 #20)', () => {
         expect(writesOf(HASH)[1][3]).toEqual({ 'x.jpg': '0001', 'y.jpg': '0010' });
     });
 
-    it('after a load that found no file, the first save reads and merges into memory; the second does not read', async () => {
+    // PR #2 review #1: a load that found no file counts as the merge, since memory then holds all there is, so a save
+    // asked for in onVisitEnd (the quit) is written at the call. A file another app window writes meanwhile is written
+    // over, as after any merge.
+    it('after a load that found no file, saves write memory without reading', async () => {
         await cacheHarness();
         await h.mod.loadHashCache(h.visit);
-        expect(h.mod._hashCacheMergedVisit).toBeNull();
-        // The file appears before the first save.
-        h.store.set(FOLDER, HASH, { 'x.jpg': '0001', 'y.jpg': '1111' });
+        expect(h.mod._hashCacheMergedVisit).toBe(h.visit);
         h.store.read.mockClear();
+        h.mod.perceptualHashes.set('/f/y.jpg', '0010');
+        expect(await h.mod.saveHashCache(h.visit)).toBe(true);
+        expect(h.store.read).not.toHaveBeenCalled();
+        expect(writesOf(HASH)[0][3]).toEqual({ 'y.jpg': '0010' });
+    });
+
+    it('with no load in the visit, the first save reads and merges into memory; the second does not read', async () => {
+        await cacheHarness();
+        h.store.set(FOLDER, HASH, { 'x.jpg': '0001', 'y.jpg': '1111' });
         h.mod.perceptualHashes.set('/f/y.jpg', '0010');
         await h.mod.saveHashCache(h.visit);
         expect(h.store.read).toHaveBeenCalledOnce();
@@ -289,14 +322,16 @@ describe('saveHashCache merges once per visit (PR #85 #20)', () => {
 describe('the read rules (design § 5.2)', () => {
     const corrupt = { status: 'unreadable', reason: 'does not parse' };
 
+    // It counts as the merge (PR #2 review #1): the next save writes over it without reading.
     it('a hash cache that does not parse loads as empty and is overwritten by the next save', async () => {
         await cacheHarness();
         readOnce(HASH, corrupt);
         expect(await h.mod.loadHashCache(h.visit)).toBe(0);
-        expect(h.mod._hashCacheMergedVisit).toBeNull();
+        expect(h.mod._hashCacheMergedVisit).toBe(h.visit);
+        h.store.read.mockClear();
         h.mod.perceptualHashes.set('/f/a.jpg', '0101');
-        readOnce(HASH, corrupt);
         expect(await h.mod.saveHashCache(h.visit)).toBe(true);
+        expect(h.store.read).not.toHaveBeenCalled();
         expect(writesOf(HASH).map((c) => c[3])).toEqual([{ 'a.jpg': '0101' }]);
     });
 

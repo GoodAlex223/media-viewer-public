@@ -107,6 +107,30 @@ describe('Review Focus 4: switching CLIP off with the CLIP algorithm selected', 
             'mst',
         ]);
     });
+
+    // PR #2 review #6: CLIP switched off while the module was off reached no listener, so a saved 'clip' came back
+    // with the module, and every Sort press failed with "CLIP features are disabled".
+    it('a module that starts with CLIP off and CLIP saved starts on vptree, and saves it', async () => {
+        h = await similarityHarness({
+            files: media('a', 'b'),
+            settings: { sortAlgorithm: 'clip' },
+            clipEnabled: false,
+        });
+        expect([h.mod.sortAlgorithm, h.mod.controls.select.value, h.storage.getItem('sortAlgorithm')]).toEqual([
+            'vptree',
+            'vptree',
+            'vptree',
+        ]);
+    });
+
+    it('with CLIP on, a saved clip stays selected at the start', async () => {
+        h = await similarityHarness({ files: media('a', 'b'), settings: { sortAlgorithm: 'clip' } });
+        expect([h.mod.sortAlgorithm, h.mod.controls.select.value, h.storage.getItem('sortAlgorithm')]).toEqual([
+            'clip',
+            'clip',
+            'clip',
+        ]);
+    });
 });
 
 describe("Review Focus 5: an existing user's settings carry over", () => {
@@ -191,8 +215,10 @@ describe("the visit's end (C9)", () => {
         let ended;
         h.mod.computePerceptualHash.mockImplementation(async (p) => {
             if (p === '/f/b') {
-                h.host.endVisit(); // the quit's close flow ends the modules' visit
+                // The quit's close flow (_settleSavesForClose): the modules' visit ends, then the sort run is aborted.
+                h.host.endVisit();
                 ended = [...h.store.write.mock.calls];
+                h.viewer.sorting.abort();
             }
             return '0101';
         });
@@ -202,8 +228,36 @@ describe("the visit's end (C9)", () => {
         expect(ended[0][3]).toEqual({ a: '0101' });
         expect(h.mod.perceptualHashes.size).toBe(0);
         expect(h.mod._visit).toBeNull();
-        expect(h.lastPerf().outcome).toBe('stale'); // the run then writes nothing more
+        // A quit ends the run as cancelled, as before v2 (PR #2 review #5), not as a folder load's stale run; it
+        // writes nothing more.
+        expect(h.lastPerf().outcome).toBe('cancelled');
         expect(h.store.write).toHaveBeenCalledOnce();
+    });
+
+    // PR #2 review #1: a folder's first sort, with no hash cache yet (or one that does not parse), saved nothing at the
+    // quit: the save read the file first, and the visit had ended by the time the read returned.
+    it.each([
+        ['there is no hash cache yet', { status: 'absent' }],
+        ['the hash cache does not parse', { status: 'unreadable', reason: 'does not parse' }],
+    ])("the quit saves a first sort's unsaved hashes when %s", async (_l, reply) => {
+        h = await runHarness();
+        delete h.mod.saveHashCache; // the real ones, over the module's folder file
+        delete h.mod.loadHashCache;
+        h.store.read.mockImplementation(async () => reply);
+        let ended;
+        h.mod.computePerceptualHash.mockImplementation(async (p) => {
+            if (p === '/f/b') {
+                h.host.endVisit();
+                ended = [...h.store.write.mock.calls];
+                h.viewer.sorting.abort();
+            }
+            return '0101';
+        });
+        await h.mod.handleSortBySimilarity(false);
+        expect(ended).toHaveLength(1);
+        expect(ended[0].slice(0, 3)).toEqual(['similarity', '/f', '.hash_cache.json']);
+        expect(ended[0][3]).toEqual({ a: '0101' });
+        expect(h.lastPerf().outcome).toBe('cancelled');
     });
 
     it('a folder load saves nothing for the run it made stale', async () => {
@@ -221,5 +275,16 @@ describe("the visit's end (C9)", () => {
         expect(h.store.write).not.toHaveBeenCalled();
         expect(h.lastPerf().outcome).toBe('stale');
         expect(h.mod._visit.folder).toBe('/g');
+    });
+
+    // PR #2 review #4: a header folder switch ends the visit at its reset and lists the new folder after; the label
+    // said "Restore Order" over the emptied list until loadFolder announced the new folder's order.
+    it("the folder's end resets the label: the sorted order was the folder's just left", async () => {
+        h = await similarityHarness({ files: media('a', 'b') });
+        h.viewer.isSortedBySimilarity = true;
+        h.viewer._onOrderChanged('other');
+        expect(h.mod.controls.label.textContent).toBe('Restore Order');
+        h.host.endVisit();
+        expect(h.mod.controls.label.textContent).toBe('Sort by Similarity');
     });
 });

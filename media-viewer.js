@@ -4967,7 +4967,8 @@ class MediaViewer {
                 return;
             }
 
-            // Captured before any file leaves: undo rebuilds every per-file cache from these (spec § 6 step 4).
+            // Captured before any file leaves: undo rebuilds every per-file cache from these (spec § 6 step 4). Its other
+            // undo fields once it moved, as single moves do: collecting a module's stash takes it (PR #2 review #2).
             const captured = batch.map((file) => {
                 const combined = this.getCombinedFeatures(file.path);
                 const raw = this.featureCache.get(file.path);
@@ -4979,7 +4980,6 @@ class MediaViewer {
                     fileSize: file.size,
                     fileMtimeMs: file.mtimeMs,
                     mlFeatures: combined ? Array.from(combined) : raw ? Array.from(raw) : null,
-                    ...this._captureUndoFields(file),
                 };
             });
 
@@ -5008,7 +5008,7 @@ class MediaViewer {
                     if (!result.success) {
                         throw new Error(result.error);
                     }
-                    moved.push({ ...sub, newPath: result.targetPath });
+                    moved.push({ ...sub, ...this._captureUndoFields(sub.file), newPath: result.targetPath });
                 } catch (error) {
                     failures.push(error.message);
                 }

@@ -45,8 +45,14 @@ export class SimilarityModule {
         // The page's own URL, read once (plan D14): M-2 bars the app's globals, not location.
         this.hashParityMode = HashParity.readParityFlag(globalThis.location?.search ?? '');
         this.lastHashParityReport = null; // the last parity run's report, for the E2E (B5)
-        // The user's setting, under its own key since before v2 (legacySettingsKeys): 'vptree', 'mst', 'simple', 'clip'
+        // The user's setting, under its own key since before v2 (legacySettingsKeys): 'vptree', 'mst', 'simple', 'clip'.
+        // A saved 'clip' with CLIP off goes back to vptree, as the CLIP toggle does (_onEmbeddingsToggled): CLIP turned
+        // off while this module was off reached no listener (PR #2 review #6).
         this.sortAlgorithm = host.settings.get('sortAlgorithm', null) || 'vptree';
+        if (this.sortAlgorithm === 'clip' && !this.features.enabled()) {
+            this.sortAlgorithm = 'vptree';
+            host.settings.set('sortAlgorithm', 'vptree');
+        }
         this.sortingWorker = null; // Web Worker for sorting to prevent UI freeze
         this.controls = null;
     }
@@ -141,12 +147,15 @@ export class SimilarityModule {
     // A folder visit ends: a folder load, or the quit (C9). A run that is not stale saves the hashes it has not saved
     // yet, issued now, while the visit is live: the quit's case, as the run's own Cancel ending saved them before v2. A
     // folder load made the run stale first (its will-change signal), and a stale run writes nothing (G2 spec § 6). Then
-    // the folder's hashes leave memory, as the folder load cleared them.
+    // the folder's hashes leave memory, as the folder load cleared them, and the label reads as for a folder's order:
+    // a sorted order was the folder's just left, and a header folder switch lists the next one before loadFolder
+    // announces its order (PR #2 review #4). A run still unwinding sets it again from the order at its end.
     _onVisitEnd() {
-        this._activeRun?.saveBeforeVisitEnd?.();
+        this._activeRun?.onVisitEnd?.();
         this.perceptualHashes.clear();
         this._hashCacheMergedVisit = null;
         this._visit = null;
+        this.controls?.setLabel('Sort by Similarity');
     }
 
     // The Settings CLIP toggle, announced before its own async work (Review Focus 4). Switched off with CLIP selected,
@@ -321,10 +330,16 @@ export class SimilarityModule {
                 this.host.ui.notify('⚠️ Failed to save hash cache', 'warning');
             }
         };
-        // The quit ends the visit while this run may hold hashes it has not saved (_onVisitEnd): saved now, while the
-        // visit is live. Reset first, as at every save, so the run's own ending does not save them again.
-        run.saveBeforeVisitEnd = () => {
-            if (newSinceSave > 0 && !this._isStaleSimilarityRun(run)) {
+        // The visit ends under this run (_onVisitEnd). A folder load made it stale first, and it writes nothing. Not
+        // stale, it is the quit's close flow (only a folder load and the close end a visit): the run will end as
+        // cancelled, as before v2, not as stale (PR #2 review #5), and the hashes it has not saved are saved now, while
+        // the visit is live. Reset first, as at every save, so the run's own ending does not save them again.
+        run.onVisitEnd = () => {
+            if (this._isStaleSimilarityRun(run)) {
+                return;
+            }
+            run.closed = true;
+            if (newSinceSave > 0) {
                 newSinceSave = 0;
                 saveHashes();
             }
@@ -724,8 +739,13 @@ export class SimilarityModule {
                 this.host.progress.clear();
             }
         } catch (error) {
-            // Classified by state, never by the message (spec § 6.6): stale first, then cancelled, else failed.
-            if (this._isStaleSimilarityRun(run)) {
+            // Classified by state, never by the message (spec § 6.6): stale first, then cancelled, else failed. A run
+            // the close ended (run.closed, set while it was live) is cancelled: the quit is not a newer run or a folder
+            // load, though its visit has ended (PR #2 review #5).
+            const stale = () => !run.closed && this._isStaleSimilarityRun(run);
+            if (run.closed) {
+                perf.outcome = 'cancelled';
+            } else if (stale()) {
                 perf.outcome = 'stale';
             } else if (run.controller.signal.aborted) {
                 perf.outcome = 'cancelled';
@@ -735,12 +755,13 @@ export class SimilarityModule {
             }
             // A stale run writes nothing: no hashes, cache, list, card or notice (the folder load that made it
             // stale cleared its card). A cancelled or failed one keeps what it hashed and leaves the list as it
-            // is — nothing was written to it, so there is nothing to put back.
+            // is — nothing was written to it, so there is nothing to put back. (A closed run's hashes were saved at
+            // the visit's end; a save now would find the visit ended and write nothing.)
             if (perf.outcome !== 'stale' && newSinceSave > 0) {
                 const saveStart = performance.now();
                 await saveHashes();
                 addPhase('save', saveStart);
-                if (this._isStaleSimilarityRun(run)) {
+                if (stale()) {
                     perf.outcome = 'stale';
                 }
             }

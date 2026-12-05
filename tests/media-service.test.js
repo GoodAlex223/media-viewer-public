@@ -5,6 +5,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { MediaService, HASH_JXL_TURN_TIMEOUT_MS } from '../core/media.js';
 import { stoppedSignal } from '../modules/similarity/ui/format.js';
+import { MAIN_ROUTE_TIMEOUT_MS } from '../modules/similarity/ui/main-thread-hash.js';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
@@ -168,5 +169,13 @@ describe('MediaService pass-throughs', () => {
         const video = {};
         svc.releaseVideo(video);
         expect(releaseVideo).toHaveBeenCalledWith(video);
+    });
+});
+
+// PR #2 review #7: core may not import a module's file, so core/media.js keeps its own copy of the main hash route's
+// bound. Before v2 the renderer passed the route's constant in; this pins the two together.
+describe('the hash JXL turn timeout', () => {
+    it("equals the main hash route's own timeout (MAIN_ROUTE_TIMEOUT_MS)", () => {
+        expect(HASH_JXL_TURN_TIMEOUT_MS).toBe(MAIN_ROUTE_TIMEOUT_MS);
     });
 });

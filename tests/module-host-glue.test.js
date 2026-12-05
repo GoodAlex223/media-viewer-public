@@ -111,17 +111,19 @@ describe('announcements', () => {
         const store = new Map();
         globalThis.localStorage = { setItem: (k, v) => store.set(k, v), getItem: (k) => store.get(k) ?? null };
         const cleared = vi.spyOn(globalThis, 'clearTimeout');
+        // Restored in the finally (PR #2 review #8): vitest.config.js sets no restoreMocks, so a failed assertion
+        // would leave the spy on clearTimeout for the rest of the file.
         try {
             extract('_onClipToggleChanged').call(ctx, false);
+            expect(seq).toEqual(['emit:false:false', 'reset']);
+            expect(store.get('enableClipFeatures')).toBe('false');
+            expect([...store.keys()]).toEqual(['enableClipFeatures']); // no sortAlgorithm write
+            expect(cleared).toHaveBeenCalledWith(7); // the pending CLIP unload goes (Group E)
+            expect(ctx.clipUnloadTimer).toBeNull();
         } finally {
             globalThis.localStorage = savedStorage;
+            cleared.mockRestore();
         }
-        expect(seq).toEqual(['emit:false:false', 'reset']);
-        expect(store.get('enableClipFeatures')).toBe('false');
-        expect([...store.keys()]).toEqual(['enableClipFeatures']); // no sortAlgorithm write
-        expect(cleared).toHaveBeenCalledWith(7); // the pending CLIP unload goes (Group E)
-        expect(ctx.clipUnloadTimer).toBeNull();
-        cleared.mockRestore();
     });
 });
 

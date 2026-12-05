@@ -23,16 +23,19 @@ const isHash = (hash) => typeof hash === 'string' && hash.length <= 4096 && /^[0
 
 export const cacheMethods = {
     // Visit-explicit (G2 spec § 6.4): reads the visit's cache, and loads nothing (returns 0) when that visit has ended
-    // once the read resolves, so one folder's hashes never land in another's map. A load that parsed a cache object
-    // marks the visit merged (saveHashCache then skips its read); a missing or invalid file clears the mark; a load
-    // gone stale leaves it alone (PR #85 #20).
+    // once the read resolves, so one folder's hashes never land in another's map. A load after which memory holds all
+    // a save would keep of the file marks the visit merged, so saveHashCache skips its read (PR #85 #20): a parsed file,
+    // no file, or one that does not parse (written over anyway). That lets a save asked for in onVisitEnd, the quit's,
+    // be issued at the call: a read first would end with the visit, and the store would then refuse the write (PR #2
+    // review #1). A file unreadable for any other reason clears the mark: the save reads it again and refuses to write
+    // over it. A load gone stale leaves the mark alone.
     async loadHashCache(visit = this._visit) {
         if (!visit) return 0;
 
         try {
             const read = await this.host.store.folderFile(HASH_CACHE).read(visit);
             if (!visit.isLive()) return 0;
-            this._hashCacheMergedVisit = null;
+            this._hashCacheMergedVisit = read.status === 'unreadable' && !overwritable(read) ? null : visit;
 
             if (read.status === 'ok') {
                 const cache = read.value;
@@ -45,7 +48,6 @@ export const cacheMethods = {
                     loaded.set(this.host.path.join(visit.folder, fileName), hash);
                 }
                 this.perceptualHashes = loaded;
-                this._hashCacheMergedVisit = visit;
                 console.log(`Loaded ${this.perceptualHashes.size} hashes from cache`);
                 return this.perceptualHashes.size;
             }
@@ -68,8 +70,9 @@ export const cacheMethods = {
     // overwrite the whole file with a partial set. The file's entries are kept, under the same validation loadHashCache
     // applies (the file is untrusted folder content), and the in-memory entries overlay them. The merge runs once per
     // visit (PR #85 #20): its disk-only entries join memory, so later saves write memory alone, with no read, and their
-    // write is issued at the call (a save asked for in onVisitEnd still reaches the folder, C9). A load that parsed the
-    // file already counts as the merge (_hashCacheMergedVisit). A file that does not parse is written over; one
+    // write is issued at the call (a save asked for in onVisitEnd still reaches the folder, C9). A load already counts
+    // as the merge (_hashCacheMergedVisit), unless it found the file unreadable. A file that does not parse is written
+    // over; one
     // unreadable for any other reason is not, and the save fails (the read rules above).
     // Returns true when written, false when the write failed or was refused, null when the visit has ended (nothing
     // written). The caller posts the user-facing warning, so a run posts it once, not once per periodic save
@@ -123,7 +126,9 @@ export const cacheMethods = {
     // ==================== SORT CACHE METHODS ====================
 
     // Visit-explicit (G2 spec § 6.4, M4): reads the visit's cache, and returns nothing when that visit has ended once
-    // the read resolves.
+    // the read resolves. The file is folder content: an entry counts only when its sortedPaths is an array, and only
+    // its string names are kept (PR #2 review #3: a non-array that passed a truthy check threw "not iterable" in the
+    // cached apply, failing every sort with that algorithm).
     async loadSortCache(algorithm, visit = this._visit) {
         if (!visit) return null;
 
@@ -133,8 +138,8 @@ export const cacheMethods = {
 
             if (read.status === 'ok') {
                 const entry = read.value?.[algorithm];
-                if (entry && entry.sortedPaths) {
-                    return entry;
+                if (isPlainObject(entry) && Array.isArray(entry.sortedPaths)) {
+                    return { ...entry, sortedPaths: entry.sortedPaths.filter((name) => typeof name === 'string') };
                 }
             }
         } catch (_error) {

@@ -79,7 +79,7 @@ const ROW = Object.freeze({
 /**
  * The viewer, the host and the module, with the module's visit begun on `folder` (pass `visit: false` for none).
  * `files` is the open folder's list; `settings` seeds localStorage (sortAlgorithm, sortKValue); `viewer` overrides
- * any viewer field or method.
+ * any viewer field or method; `clipEnabled` is what core's features service reports (CLIP on by default).
  */
 export async function similarityHarness({
     files = [],
@@ -87,6 +87,7 @@ export async function similarityHarness({
     settings = {},
     viewer: over = {},
     visit = true,
+    clipEnabled = true,
 } = {}) {
     const storage = memStorage(settings);
     const store = memFolderFiles();
@@ -181,7 +182,7 @@ export async function similarityHarness({
             releaseVideo: vi.fn(),
         },
         features: {
-            enabled: vi.fn(() => true),
+            enabled: vi.fn(() => clipEnabled),
             clipVector: (p) => viewer.clipCache.get(p),
             needsExtraction: vi.fn(() => false),
             extract: vi.fn(async () => {}),
