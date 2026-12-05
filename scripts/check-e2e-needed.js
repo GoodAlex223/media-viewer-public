@@ -43,7 +43,8 @@ const NEVER_SKIP_FILES = new Set(['playwright.config.js', 'package.json', 'packa
 
 // Paths the app never loads, so a change to them alone cannot break an E2E run. Anything not
 // matched here is RUN: a new kind of file runs the suite until someone lists it.
-const SKIP_DIRS = ['docs/', '.claude/', 'scripts/', '.husky/', 'prototypes/', 'tests/integration/'];
+// tests/modules/: a module's unit tests and their helpers (v2 P1b), which only Vitest loads.
+const SKIP_DIRS = ['docs/', '.claude/', 'scripts/', '.husky/', 'prototypes/', 'tests/integration/', 'tests/modules/'];
 const SKIP_FILES = new Set([
     'tests/feature-cache-harness.js',
     'tests/hash-pool-harness.js',
