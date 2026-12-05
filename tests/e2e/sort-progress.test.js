@@ -40,7 +40,7 @@ test.describe('Sort progress card', () => {
         });
 
         // page.evaluate awaits the returned promise → resolves only after the sort finishes.
-        await page.evaluate(() => window.mediaViewer.handleSortBySimilarity());
+        await page.evaluate(() => window.mediaViewer.modules.similarity.handleSortBySimilarity());
 
         expect(await page.evaluate(() => window.__sawProgressCard)).toBe(true);
         await expect(page.locator('.notification-progress')).not.toBeAttached();
@@ -58,6 +58,6 @@ test.describe('Sort progress card', () => {
         await expect(page.locator('.notification-progress')).toBeAttached();
         await page.locator('.notification-progress .progress-cancel').click({ force: true });
 
-        await expect.poll(() => page.evaluate(() => window.mediaViewer.sortAbortController.signal.aborted)).toBe(true);
+        await expect.poll(() => page.evaluate(() => window.mediaViewer.sorting.controller.signal.aborted)).toBe(true);
     });
 });

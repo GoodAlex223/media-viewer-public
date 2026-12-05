@@ -147,14 +147,13 @@ async function loaded({ files = {}, links = {}, fail = {}, roots = [{ dir: APP, 
 const row = (registry, id) => registry.list().modules.find((m) => m.id === id);
 
 describe('constants', () => {
-    it('supports host API 1 and reserves the five folder files core still owns', () => {
+    // v2 P1b: .hash_cache.json and .sort_cache.json are the similarity module's own folder files now.
+    it('supports host API 1 and reserves the three folder files core still owns', () => {
         expect(SUPPORTED_API_VERSIONS).toEqual([1]);
         expect(Object.isFrozen(SUPPORTED_API_VERSIONS)).toBe(true);
         expect(CORE_RESERVED_FOLDER_FILES).toEqual([
             '.bulk_rated.json',
             '.feature_cache.json',
-            '.hash_cache.json',
-            '.sort_cache.json',
             '.tournament_state.json',
         ]);
         expect(Object.isFrozen(CORE_RESERVED_FOLDER_FILES)).toBe(true);
@@ -294,8 +293,8 @@ describe('validateManifest', () => {
     });
 
     it('says a reserved folder file is owned by core', () => {
-        const m = { ...manifest('alpha'), folderFiles: [{ name: '.sort_cache.json', kind: 'cache', maxBytes: 1 }] };
-        expect(errorsOf(m)).toContain('.sort_cache.json is owned by core');
+        const m = { ...manifest('alpha'), folderFiles: [{ name: '.feature_cache.json', kind: 'cache', maxBytes: 1 }] };
+        expect(errorsOf(m)).toContain('.feature_cache.json is owned by core');
     });
 });
 

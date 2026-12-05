@@ -103,13 +103,16 @@ test.describe('v2 P1a: the module host', () => {
         }
     });
 
-    test('a default launch has no modules, says so in F1, and works as before', async () => {
+    // v2 P1b: the app's one first-party module, the similarity sort, is on by default; F1 lists it where it read
+    // "No modules yet" (the one visible change of P1b, design § 2).
+    test('a default launch has the similarity module only, lists it in F1, and works as before', async () => {
         fixtures = await createTempFixtureDir();
         ({ electronApp, page } = await launchApp());
         await modulesReady(page);
-        expect(await page.evaluate(() => window.mediaViewer.modules)).toEqual({});
+        expect(await page.evaluate(() => Object.keys(window.mediaViewer.modules))).toEqual(['similarity']);
         await openModules(page);
-        await expect(page.locator('#modulesList')).toHaveText('No modules yet');
+        await expect(page.locator('#modulesList .module-row')).toHaveCount(1);
+        await expect(row(page, 'Similarity sort')).toBeVisible();
         await expect(page.locator('#modulesRestartBar')).toBeHidden();
         // PR #100 review #5: a notice raised while F1 is open (a toggle's failure, Rebuild model) is on top of it.
         // Measured once its 0.3 s slide-in has ended: mid-animation the point can miss it either way.

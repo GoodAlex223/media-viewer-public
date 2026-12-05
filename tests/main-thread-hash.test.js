@@ -2,7 +2,12 @@
 // and Image. The route is the measured one (spec § 5.2, F4): a fresh 256x256 canvas per file, a default 2D context.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as MediaUrl from '../media-url.js';
-import { hashFile, hashImageUrl, makeCanaryImages, MAIN_ROUTE_TIMEOUT_MS } from '../main-thread-hash.js';
+import {
+    hashFile,
+    hashImageUrl,
+    makeCanaryImages,
+    MAIN_ROUTE_TIMEOUT_MS,
+} from '../modules/similarity/ui/main-thread-hash.js';
 
 let canvases;
 let images;
@@ -118,6 +123,7 @@ describe('hashFile', () => {
         isJxl: () => false,
         decodeJxl: vi.fn(),
         releaseVideo: vi.fn(),
+        toMediaUrl: MediaUrl.toMediaUrl,
         ...over,
     });
 
@@ -126,6 +132,15 @@ describe('hashFile', () => {
         const hash = await hashFile(path, host());
         expect(hash).toMatch(/^[01]{256}$/);
         expect(images[0].src).toBe(MediaUrl.toMediaUrl(path));
+    });
+
+    // v2 P1b D9: the route names a file with the function its caller hands it, since a module imports only its own
+    // files; tests/media-url.test.js checks every caller hands the one toMediaUrl.
+    it('names the file with the toMediaUrl its caller gives', async () => {
+        const toMediaUrl = vi.fn((p) => `app://media-viewer/@fs/given/${p}`);
+        await hashFile('/t/a.png', host({ toMediaUrl }));
+        expect(toMediaUrl).toHaveBeenCalledWith('/t/a.png');
+        expect(images[0].src).toBe('app://media-viewer/@fs/given//t/a.png');
     });
 
     it('a JXL goes through a frame-0 PNG blob URL, revoked after load', async () => {

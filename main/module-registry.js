@@ -10,14 +10,9 @@ const path = require('path');
 
 const SUPPORTED_API_VERSIONS = Object.freeze([1]);
 // Today's per-folder files, which core still reads and writes itself. No module may declare one; each later phase
-// moves its names to the module that takes the file over (bulk ratings: P4b).
-const CORE_RESERVED_FOLDER_FILES = Object.freeze([
-    '.bulk_rated.json',
-    '.feature_cache.json',
-    '.hash_cache.json',
-    '.sort_cache.json',
-    '.tournament_state.json',
-]);
+// moves its names to the module that takes the file over (bulk ratings: P4b). P1b moved .hash_cache.json and
+// .sort_cache.json to the similarity module.
+const CORE_RESERVED_FOLDER_FILES = Object.freeze(['.bulk_rated.json', '.feature_cache.json', '.tournament_state.json']);
 
 const MANIFEST_MAX_BYTES = 65536;
 const STATE_MAX_BYTES = 65536;

@@ -2,8 +2,14 @@
 // the JXL bytes and the canary images are injected, so nothing here touches a DOM or a real Worker.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as MediaUrl from '../media-url.js';
-import { HashPool, isVideoPath, POOL_SIZE, WORKER_TASK_TIMEOUT_MS, CANARY_TIMEOUT_MS } from '../hash-pool.js';
-import { HASH_CANVAS_SIZE } from '../perceptual-hash.js';
+import {
+    HashPool,
+    isVideoPath,
+    POOL_SIZE,
+    WORKER_TASK_TIMEOUT_MS,
+    CANARY_TIMEOUT_MS,
+} from '../modules/similarity/ui/hash-pool.js';
+import { HASH_CANVAS_SIZE } from '../modules/similarity/ui/perceptual-hash.js';
 
 // From the constant, not a literal (PR #87 review #13): a new canvas size must not fail every canary.
 const PIXEL_BYTES = HASH_CANVAS_SIZE * HASH_CANVAS_SIZE * 4;

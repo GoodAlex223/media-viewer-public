@@ -68,7 +68,7 @@ test.describe('hash routes on generated fixtures', () => {
 
         const rows = await page.evaluate(
             async (list) => {
-                const viewer = window.mediaViewer;
+                const viewer = window.mediaViewer.modules.similarity; // the module's hash routes (v2 P1b)
                 const out = [];
                 const main = new Map();
                 for (const [, path] of list) {
@@ -124,13 +124,13 @@ test.describe('hash routes on generated fixtures', () => {
         const imageNames = names.filter((n) => !n.endsWith('.jxl'));
         const pixelRows = await page.evaluate(
             async (list) => {
-                const { hashImageUrl } = await import('./main-thread-hash.js');
+                const { hashImageUrl } = await import('./modules/similarity/ui/main-thread-hash.js');
                 const { toMediaUrl } = await import('./media-url.js');
                 const out = [];
                 for (const [name, path] of list) {
                     const url = toMediaUrl(path);
                     const mainSide = await hashImageUrl(url, { wantPixels: true });
-                    const worker = new Worker('hash-worker.js', { type: 'module' });
+                    const worker = new Worker('modules/similarity/workers/hash-worker.js', { type: 'module' });
                     try {
                         const reply = await new Promise((resolve, reject) => {
                             worker.onmessage = (e) => resolve(e.data);
@@ -190,7 +190,7 @@ test.describe('hash routes on generated fixtures', () => {
         const byName = new Map(paths);
         const rows = await page.evaluate(
             async (list) => {
-                const viewer = window.mediaViewer;
+                const viewer = window.mediaViewer.modules.similarity; // the module's hash routes (v2 P1b)
                 const out = [];
                 for (const [name, path] of list) {
                     const main = await viewer.computePerceptualHash(path);
@@ -223,7 +223,7 @@ test.describe('hash routes on generated fixtures', () => {
 
     test('the canary passes on this machine', async () => {
         const result = await page.evaluate(async () => {
-            const pool = window.mediaViewer._createHashPool();
+            const pool = window.mediaViewer.modules.similarity._createHashPool();
             try {
                 return await pool.checkCanary();
             } finally {
@@ -236,10 +236,11 @@ test.describe('hash routes on generated fixtures', () => {
     test('file names that need encoding are hashed by the worker', async () => {
         const rows = await page.evaluate(async (names) => {
             const viewer = window.mediaViewer;
+            const sim = viewer.modules.similarity; // the module's hash routes (v2 P1b)
             const files = viewer.mediaFiles.filter((f) => names.includes(f.name));
             window.__encodingRoutes = [];
-            const create = viewer._createHashPool.bind(viewer);
-            viewer._createHashPool = () => {
+            const create = sim._createHashPool.bind(sim);
+            sim._createHashPool = () => {
                 const pool = create();
                 const real = pool.hashFiles.bind(pool);
                 pool.hashFiles = async function* (paths, opts) {
@@ -251,7 +252,7 @@ test.describe('hash routes on generated fixtures', () => {
                 return pool;
             };
             try {
-                const pool = viewer._createHashPool();
+                const pool = sim._createHashPool();
                 const got = new Map();
                 try {
                     await pool.checkCanary();
@@ -265,14 +266,14 @@ test.describe('hash routes on generated fixtures', () => {
                 for (const f of files) {
                     out.push({
                         name: f.name,
-                        main: await viewer.computePerceptualHash(f.path),
+                        main: await sim.computePerceptualHash(f.path),
                         worker: got.get(f.path),
                         route: window.__encodingRoutes.find((r) => r.path === f.path)?.route,
                     });
                 }
                 return out;
             } finally {
-                viewer._createHashPool = create;
+                sim._createHashPool = create;
             }
         }, ENCODING_NAMES);
 
@@ -368,7 +369,7 @@ test.describe('a terminated pool', () => {
         );
         await page.evaluate(
             (list) => {
-                const pool = window.mediaViewer._createHashPool();
+                const pool = window.mediaViewer.modules.similarity._createHashPool();
                 window.__terminateHashPool = () => {
                     pool.terminate();
                     return true;
@@ -445,7 +446,7 @@ test.describe('a sort through the workers', () => {
         // The gateHashing wrapper of similarity-sort.test.js, plus a record of each result's route and a count of
         // the main-thread route for images.
         await page.evaluate(() => {
-            const viewer = window.mediaViewer;
+            const viewer = window.mediaViewer.modules.similarity; // the module's hash routes (v2 P1b)
             let open;
             window.__hashGate = new Promise((resolve) => {
                 open = resolve;
@@ -539,18 +540,18 @@ test.describe('parity mode', () => {
         tmpFixtures = await createTempFixtureDir(['playable-64x64.mp4']);
         await copyInto(tmpFixtures.dir, SMALL_IMAGES);
         ({ electronApp, page } = await launchApp({ env: { MV_HASH_PARITY: '1' } }));
-        expect(await page.evaluate(() => window.mediaViewer.hashParityMode)).toBe(true);
+        expect(await page.evaluate(() => window.mediaViewer.modules.similarity.hashParityMode)).toBe(true);
         await loadFolder(page, tmpFixtures.dir);
         await waitForIdle(page);
 
         const orderBefore = await page.evaluate(() => window.mediaViewer.mediaFiles.map((f) => f.path));
         await page.evaluate(async () => {
             window.confirm = () => true;
-            await window.mediaViewer.handleSortBySimilarity();
+            await window.mediaViewer.modules.similarity.handleSortBySimilarity();
         });
         await waitForIdle(page);
 
-        const report = await page.evaluate(() => window.mediaViewer.lastHashParityReport);
+        const report = await page.evaluate(() => window.mediaViewer.modules.similarity.lastHashParityReport);
         expect(report, 'a report was left on the viewer').toBeTruthy();
         expect({
             verdict: report.verdict,
@@ -573,7 +574,7 @@ test.describe('parity mode', () => {
             process.env[name] = '1';
             try {
                 ({ electronApp, page } = await launchApp());
-                expect(await page.evaluate(() => window.mediaViewer.hashParityMode)).toBe(false);
+                expect(await page.evaluate(() => window.mediaViewer.modules.similarity.hashParityMode)).toBe(false);
             } finally {
                 if (previous === undefined) {
                     delete process.env[name];

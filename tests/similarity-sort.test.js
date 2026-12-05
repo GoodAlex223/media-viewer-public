@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import * as SimilaritySort from '../similarity-sort.js';
+import * as SimilaritySort from '../modules/similarity/ui/similarity-sort.js';
 
 // alignToLive and the user mark moved to core/order.js in v2 P1b (D3); their cases are in tests/order.test.js.
 

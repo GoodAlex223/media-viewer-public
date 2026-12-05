@@ -1,9 +1,10 @@
 // core/order.js (v2 P1b plan Task 3): the one commit a module's order goes through, Restore Order, and the
 // will-change signal. alignToLive and the user mark moved here from tests/similarity-sort.test.js unchanged (D3).
-// The Restore Order cases that run through both sort handlers stay in tests/similarity-sort-glue.test.js, against a
-// real OrderController on the mock.
+// The Restore Order cases that run through a sort's handler live beside it, each against a real OrderController: the
+// AI sort's in tests/sort-glue.test.js, the similarity module's in tests/modules/similarity/restore.test.js.
 import { describe, it, expect, vi } from 'vitest';
 import * as Order from '../core/order.js';
+import { SortState } from '../core/sorting.js';
 
 const f = (...names) => names.map((n) => ({ name: n, path: `/f/${n}` }));
 const paths = (files) => files.map((x) => x.path);
@@ -92,7 +93,7 @@ function fakeViewer(o = {}) {
         isTournamentMode: false,
         isSortedBySimilarity: false,
         isSortedByPrediction: false,
-        isComputingHashes: false,
+        sorting: new SortState(), // the one sort run, any owner's (core/sorting.js)
         isPredictionSorting: false,
         _fileOpInFlight: false,
         _folderLoadInFlight: false,
@@ -351,7 +352,8 @@ describe('OrderController.restore', () => {
             expect(v.mlComparePairIndex).toBe(pair);
             expect(v.showNotification.mock.calls).toEqual([notice]);
             expect(v.updateSortPredictionButton).toHaveBeenCalledTimes(kind === 'prediction' ? 1 : 0);
-            expect(v.label.textContent).toBe(kind === 'similarity' ? 'Sort by Similarity' : '');
+            // Core writes no label: the similarity module's follows _onOrderChanged (v2 P1b PR 2).
+            expect(v.label.textContent).toBe('');
         }
     );
 
@@ -378,6 +380,26 @@ describe('OrderController.restore', () => {
         await new Order.OrderController(v).restore(kind);
         expect(seen).toEqual([[0, pair]]);
     });
+
+    // PR #1 review round 2: the re-check after the wait read only the similarity sort's flag, so a module's run that
+    // began during the wait let the restore commit under it. It reads any owner's run.
+    it.each(['similarity', 'prediction'])(
+        "%s: restores nothing when a module's run began during the wait",
+        async (kind) => {
+            const flag = kind === 'similarity' ? 'isSortedBySimilarity' : 'isSortedByPrediction';
+            const v = fakeViewer({ mediaFiles: f('c', 'a'), originalMediaFiles: f('a', 'c'), [flag]: true });
+            v._waitForRenderIdle = vi.fn(async () => {
+                v.sorting.begin('sort-probe', new AbortController());
+                return true;
+            });
+            const before = v.mediaFiles;
+            await new Order.OrderController(v).restore(kind);
+            expect(v.mediaFiles).toBe(before);
+            expect(v[flag]).toBe(true);
+            expect(v._onOrderChanged).not.toHaveBeenCalled();
+            expect(v.showMedia).not.toHaveBeenCalled();
+        }
+    );
 
     it('restores nothing when another order committed during the wait', async () => {
         const v = fakeViewer({ mediaFiles: f('c', 'a'), originalMediaFiles: f('a', 'c'), isSortedBySimilarity: true });
@@ -408,7 +430,8 @@ describe('OrderController.restoreForTournament', () => {
         expect(names(v.mediaFiles)).toEqual(['a', 'c', 'd']);
         expect([v.isSortedBySimilarity, v.isSortedByPrediction]).toEqual([false, false]);
         expect([v.currentIndex, v.mlComparePairIndex]).toEqual([0, 0]);
-        expect(v.label.textContent).toBe('Sort by Similarity');
+        // Core writes no label: the similarity module's follows _onOrderChanged (v2 P1b PR 2).
+        expect(v.label.textContent).toBe('');
     });
 
     it('the cursor and the pair are at 0 when the order is announced (PR #1 review #4)', () => {

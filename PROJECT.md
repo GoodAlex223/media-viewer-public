@@ -31,8 +31,8 @@ Project-specific configuration. Universal rules are in [CLAUDE.md](CLAUDE.md).
 | Core UI | `media-viewer.js` | Renderer process, most UI logic |
 | Core renderer code (v2) | `core/` | Module host, host API types, F1's Modules section, notifications; the sort run, progress card, order commit, hash JXL queue and features service (P1b) |
 | Main code in folders (v2) | `main/` | Module registry, per-folder module files, module IPC |
-| Modules (v2) | `modules/<id>/` | First-party modules (none until P1b) |
-| Sorting | `sorting-worker.js` | Web Worker for sorting algorithms |
+| Modules (v2) | `modules/<id>/` | First-party modules: `similarity/`, the similarity sort (P1b) |
+| Sorting | `modules/similarity/workers/sorting-worker.js` | Web Worker for the similarity sort's algorithms |
 | ML Features | `ml-worker.js`, `ml-model.js` | ML prediction |
 | Feature Extraction | `feature-worker.js`, `feature-extractor.js` | Image feature extraction |
 | Face Detection | `face-detector.js` | Face detection features |
@@ -76,7 +76,7 @@ npm run format        # Prettier (format:check to verify only)
 | Tier | Description | Examples | Modification Rules |
 |------|-------------|----------|-------------------|
 | 1 | Critical | `preload.js` (security bridge), file move handlers in `main.js` | Requires explicit user approval |
-| 2 | Important | `ml-worker.js`, `sorting-worker.js` (performance-critical) | Requires plan review |
+| 2 | Important | `ml-worker.js`, `modules/similarity/workers/sorting-worker.js` (performance-critical) | Requires plan review |
 | 3 | Standard | `media-viewer.js` (UI logic) | Standard workflow |
 | 4 | Low-risk | Documentation, styles.css | Proceed with normal care |
 
@@ -96,7 +96,7 @@ npm run format        # Prettier (format:check to verify only)
 
 ### Code Patterns
 
-- **Renderer under modularization**: most UI logic in `media-viewer.js` (class-based); subsystems move into ES modules on the v2.0 pattern (FullscreenManager, TournamentManager, MlTrainingManager, FeatureCacheStore, ZoomManager done), and [v2](docs/superpowers/specs/2026-10-22-v2-modules-design.md) carries the rest into `core/` and `modules/`
+- **Renderer under modularization**: most UI logic in `media-viewer.js` (class-based); subsystems move into ES modules on the v2.0 pattern (FullscreenManager, TournamentManager, MlTrainingManager, FeatureCacheStore, ZoomManager done), and [v2](docs/superpowers/specs/2026-10-22-v2-modules-design.md) carries the rest into `core/` and `modules/` (the similarity sort was the first module, P1b)
 - **IPC Communication**: Main process handles file operations, renderer handles UI
 - **Event-driven**: DOM events trigger state changes and UI updates
 - **Web Workers**: CPU-intensive operations (sorting, ML) run in workers
@@ -117,7 +117,7 @@ npm run format        # Prettier (format:check to verify only)
 | Service | Purpose | Docs Location |
 |---------|---------|---------------|
 | Electron | Desktop app framework | [electronjs.org](https://electronjs.org) |
-| perceptual hash | Image similarity | the app's own block-mean hash, perceptual-hash.js |
+| perceptual hash | Image similarity | the app's own block-mean hash, modules/similarity/ui/perceptual-hash.js |
 | @vladmandic/face-api | Face detection | npm package |
 | ffprobe-static | Video metadata | npm package |
 
@@ -147,7 +147,7 @@ npm run format        # Prettier (format:check to verify only)
 
 ## Known Limitations
 
-1. **Large renderer file**: `media-viewer.js` is 11,674 lines (2026-12-03) - v2 shrinks it phase by phase, and no phase may grow it ([GOALS.md](docs/planning/GOALS.md) Objective 2)
+1. **Large renderer file**: `media-viewer.js` is 9,911 lines (2026-12-05, after v2 P1b) - v2 shrinks it phase by phase, and no phase may grow it ([GOALS.md](docs/planning/GOALS.md) Objective 2)
 2. **No TypeScript**: Plain JavaScript with no type checking
 3. **No CI service**: all gates are local Husky hooks; a bypassed hook has no server-side backstop
 4. **Sandbox disabled**: Required for file operations but reduces security

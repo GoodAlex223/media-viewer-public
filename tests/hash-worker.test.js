@@ -3,12 +3,12 @@ import { createRequire } from 'module';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { sniffImageType, isYuvFormat, hasIccProfile, hashBytes } from '../hash-worker.js';
+import { sniffImageType, isYuvFormat, hasIccProfile, hashBytes } from '../modules/similarity/workers/hash-worker.js';
 
 const require = createRequire(import.meta.url);
 const sharp = require('sharp');
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const source = fs.readFileSync(path.join(root, 'hash-worker.js'), 'utf-8');
+const source = fs.readFileSync(path.join(root, 'modules', 'similarity', 'workers', 'hash-worker.js'), 'utf-8');
 
 const base = () => sharp({ create: { width: 16, height: 16, channels: 3, background: { r: 200, g: 40, b: 90 } } });
 const bytesOf = async (pipeline) => new Uint8Array(await pipeline.toBuffer());

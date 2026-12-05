@@ -13,7 +13,6 @@ const file = { name: 'a.jpg', path: '/f/a.jpg' };
 describe('the file hooks (plan D5)', () => {
     const undoCtx = (collectStashes) => ({
         _bulkPairKeysReferencing: () => [],
-        perceptualHashes: new Map(),
         predictionScores: new Map(),
         bulkRated: new Map(),
         moduleHost: { collectStashes },
@@ -42,7 +41,6 @@ describe('the file hooks (plan D5)', () => {
             clipCache: new Map(),
             jxlFrameCache: new Map(),
             featureMetadata: new Map(),
-            perceptualHashes: new Map(),
             bulkRated: new Map(),
             _heldBulkRated: new Map(),
             bulkRatedPairs: new Set(),
@@ -59,7 +57,6 @@ describe('the file hooks (plan D5)', () => {
         const fileRestored = vi.fn();
         const ctx = {
             bulkRatedPairs: new Set(),
-            perceptualHashes: new Map(),
             predictionScores: new Map(),
             bulkRated: new Map(),
             saveBulkRatedFile: vi.fn(),
@@ -97,32 +94,34 @@ describe('announcements', () => {
         expect(genAtCall).toBe(5);
     });
 
-    // Review Focus 4: the announcement comes first, with the new value already set, before the model reset's async tail
-    // and before the CLIP sort cache is deleted.
-    it('the CLIP toggle announces itself before its async work and before the CLIP sort cache goes', async () => {
+    // Review Focus 4: the announcement comes first, with the new value already set, before the model reset's async tail.
+    // The picker's revert and the CLIP sort cache's deletion are the similarity module's (P1b PR 2:
+    // tests/modules/similarity/signals.test.js), so the renderer touches neither: the mock has neither.
+    it('the CLIP toggle announces itself before its async work, and the renderer leaves the sort to the module', () => {
         const seq = [];
         const ctx = {
             enableClipFeatures: true,
-            clipUnloadTimer: null,
-            sortAlgorithm: 'clip',
-            sortAlgorithmSelect: { value: 'clip' },
+            clipUnloadTimer: 7,
             features: {
                 emitEmbeddingsToggled: vi.fn((on) => seq.push(`emit:${on}:${ctx.enableClipFeatures}`)),
             },
             resetMlModel: vi.fn(() => seq.push('reset')),
-            deleteSortCache: vi.fn(async (alg) => seq.push(`delete:${alg}`)),
         };
         const savedStorage = globalThis.localStorage;
         const store = new Map();
         globalThis.localStorage = { setItem: (k, v) => store.set(k, v), getItem: (k) => store.get(k) ?? null };
+        const cleared = vi.spyOn(globalThis, 'clearTimeout');
         try {
-            await extract('_onClipToggleChanged').call(ctx, false);
+            extract('_onClipToggleChanged').call(ctx, false);
         } finally {
             globalThis.localStorage = savedStorage;
         }
-        expect(seq).toEqual(['emit:false:false', 'reset', 'delete:clip']);
+        expect(seq).toEqual(['emit:false:false', 'reset']);
         expect(store.get('enableClipFeatures')).toBe('false');
-        expect([ctx.sortAlgorithm, ctx.sortAlgorithmSelect.value]).toEqual(['vptree', 'vptree']);
+        expect([...store.keys()]).toEqual(['enableClipFeatures']); // no sortAlgorithm write
+        expect(cleared).toHaveBeenCalledWith(7); // the pending CLIP unload goes (Group E)
+        expect(ctx.clipUnloadTimer).toBeNull();
+        cleared.mockRestore();
     });
 });
 

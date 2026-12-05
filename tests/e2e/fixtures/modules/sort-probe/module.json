@@ -7,7 +7,6 @@
     "entry": "ui/index.js",
     "defaultEnabled": false,
     "uses": [{ "name": "features", "optional": false }],
-    "contributes": { "sortSlot": true },
     "folderFiles": [{ "name": ".probe_cache.json", "kind": "cache", "maxBytes": 134217728 }],
     "legacySettingsKeys": ["probeLegacyKey"]
 }

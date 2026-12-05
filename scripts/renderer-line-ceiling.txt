@@ -32,4 +32,6 @@
 # by the owner's ruling of 2026-12-04; G2's starting value is asked with the count measured that day.
 # Raised 11,524 -> 11,531 by PR #1's review round 1, with the owner's approval of 2026-12-04 (asked with the number):
 # the similarity sort refuses another module's run (#1), and a refused press names the run's owner (#12).
-11531
+# Lowered 11,531 -> 9,911 by v2 P1b's PR 2: the similarity sort moved to modules/similarity/. With core/*.js the
+# count is 11,543, under the pre-PR-1 12,383.
+9911

@@ -79,7 +79,7 @@ export class OrderController {
 
     /**
      * @param {object} viewer MediaViewer: reads and writes mediaFiles, currentIndex, originalMediaFiles, the two
-     * sorted flags and mlComparePairIndex; reads isTournamentMode, isComputingHashes, isPredictionSorting,
+     * sorted flags and mlComparePairIndex; reads isTournamentMode, sorting (core/sorting.js), isPredictionSorting,
      * _fileOpInFlight, _folderLoadInFlight and _orderGeneration; calls _onOrderChanged, _waitForRenderIdle, showMedia,
      * showNotification, _refuseIfFileOpInFlight, _refuseIfFolderLoadInFlight and updateSortPredictionButton.
      */
@@ -214,12 +214,13 @@ export class OrderController {
         // the wait: its originalMediaFiles may no longer be the folder order (a cache-hit similarity sort snapshots
         // the order on screen, and its finally releases the sort run), so every flag below can pass and restoring now
         // would restore to the sorted order (fix round 1). Then: already restored (a second press, a folder load), a
-        // re-sort or an AI sort started (the re-sort chip can start one), or Tournament mode.
+        // re-sort or an AI sort started (the re-sort chip can start one), any module's run (PR #1 review round 2), or
+        // Tournament mode.
         if (v._orderGeneration !== orderGen) {
             return;
         }
         const stillSorted = prediction ? v.isSortedByPrediction : v.isSortedBySimilarity;
-        if (!stillSorted || v.isTournamentMode || v.isComputingHashes || v.isPredictionSorting) {
+        if (!stillSorted || v.isTournamentMode || v.sorting.isRunning() || v.isPredictionSorting) {
             return;
         }
         if (v._refuseIfFileOpInFlight() || v._refuseIfFolderLoadInFlight()) {
@@ -242,8 +243,8 @@ export class OrderController {
             v.updateSortPredictionButton();
             v.showNotification('Restored original order', 'info');
         } else {
+            // The Sort button's label follows the order: the module sets it on files.onOrderChanged.
             v.showNotification('📋 Restored original order', 'success');
-            v.sortSimilarityBtn.querySelector('.btn-label').textContent = 'Sort by Similarity';
         }
     }
 
@@ -262,8 +263,6 @@ export class OrderController {
         v.isSortedByPrediction = false;
         v.mlComparePairIndex = 0;
         v.currentIndex = 0;
-        v._onOrderChanged('other'); // after the cursor (PR #1 review #4)
-        const simLabel = v.sortSimilarityBtn?.querySelector('.btn-label');
-        if (simLabel) simLabel.textContent = 'Sort by Similarity';
+        v._onOrderChanged('other'); // after the cursor (PR #1 review #4); a module's label follows it
     }
 }

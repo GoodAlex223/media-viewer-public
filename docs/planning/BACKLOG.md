@@ -1073,7 +1073,7 @@ queue goes 1 → 0 → 2. Claude-surfaced → 🟤.
   - the parity catch has no aborted class (unreachable today);
   - a stale-but-not-aborted run is unreachable, since `_invalidateSimilarityRun` always aborts while `isComputingHashes` is set; one guard would make that structural.
 
-  Effort: XS. Affected: `media-viewer.js` (`_runHashParity`), `tests/similarity-sort-glue.test.js`.
+  Effort: XS. Affected: `modules/similarity/ui/similarity-module.js` (`_runHashParity`), `tests/modules/similarity/hashing.test.js` (both moved there in v2 P1b; `_invalidateSimilarityRun` is the module's will-change listener).
 - [ ] **Move the parity glue out of the renderer** (T6 minor). `_runHashParity` added 81 lines to `media-viewer.js`. Its notice choice and its run start and `finally` could move into `hash-parity.js`, or be shared with the sort's. Effort: S. Affected: `media-viewer.js`, `hash-parity.js`.
 - [ ] **Hash E2E test hygiene** (T7 minors, seven items):
   - the sort test's name overstates (nothing measures a stall);
@@ -1139,9 +1139,9 @@ queue goes 1 → 0 → 2. Claude-surfaced → 🟤.
   - `takeUserMark`'s shape, including `currentPath` `null` for an empty list, and its Tournament `mode` branch (unreachable in a run today);
   - the Tournament-entry restore's flag clears and its `_onOrderChanged('other')`;
   - the AI toggle-off with an empty `originalMediaFiles`;
-  - `_switchToFolderNow`'s order: refusals first, then `_invalidateSimilarityRun()`.
+  - `_switchToFolderNow`'s order: refusals first, then `order.willChange('folder')` (the module's `_invalidateSimilarityRun()` since v2 P1b).
 
-  Effort: S. Affected: `tests/similarity-sort.test.js`, `tests/similarity-sort-glue.test.js`.
+  Effort: S. Affected: `tests/order.test.js` (`takeUserMark` moved to `core/order.js` in v2 P1b), `tests/sort-glue.test.js`, `tests/modules/similarity/restore.test.js`.
 - [ ] **The order-change control's header scan misses a wrapped signature** (PR #85 Task 4). `tests/like-or-skip-glue.test.js` § 4 scans method headers one line at a time, so a method whose signature Prettier wraps, and which assigns `this.mediaFiles`, escapes the control. This is latent: no wrapped header exists inside the class today. Add a guard test that fails on any wrapped class-method header, or scan multi-line. Effort: XS–S. Affected: `tests/like-or-skip-glue.test.js`. Related: the `extract()` regex limit below.
 - [ ] **`extract()` handles only one level of parentheses in a signature** (PR #85 review fix waves). The extract helpers in the four glue test files fail loudly ("Could not find method") on a deeper signature. Share one parser across the test files. Effort: XS. Affected: `tests/*-glue.test.js`, `tests/media-viewer-utils.test.js`.
 - [ ] **Similarity-sort E2E hygiene** (PR #85 Task 5 review). `afterEach` does not null `electronApp`/`page`, so a later `beforeEach` failure would `closeApp` a stale app; this gives a noisy teardown, never a false pass. The Cancel test relies on the snapshot's hash order, with call 1 ungated. Effort: XS. Affected: `tests/e2e/similarity-sort.test.js`.

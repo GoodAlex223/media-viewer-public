@@ -54,7 +54,9 @@
  * screen. A throwing listener is logged with the module's id.
  * @typedef {object} Host
  * @property {Readonly<{ id: string, version: string }>} module
- * @property {Readonly<{ error: (msg: string, detail?: string) => void, perf: (line: string) => void }>} log
+ * @property {Readonly<{ error: (msg: string, detail?: string) => void, warn: (msg: string, detail?: string) => void,
+ *     perf: (line: string) => void }>} log
+ *     error and warn write a session-log line at that level under module:<id>; perf a perf-log line, prefixed [<id>].
  * @property {Readonly<{ get: (key: string, fallback?: any) => any, set: (key: string, value: any) => void }>} settings
  *     Kept in localStorage under module.<id>.<key>, as JSON. A key is 1–64 of A–Z a–z 0–9 _ . -
  *     A key in module.json's legacySettingsKeys is read and written raw under its own name (a string, no prefix, no

@@ -7,16 +7,12 @@ import { CoalescingSaver } from './coalescing-saver.js';
 import * as LikeOrSkip from './like-or-skip.js';
 import * as CompareQueue from './compare-queue.js';
 import * as RecentFolders from './recent-folders.js';
-import * as SimilaritySort from './similarity-sort.js';
 import * as MediaUrl from './media-url.js';
-import * as MainThreadHash from './main-thread-hash.js';
-import * as HashPool from './hash-pool.js';
-import * as HashParity from './hash-parity.js';
 import { Notifier } from './core/notifications.js';
 import { SortState, formatSortPerf } from './core/sorting.js';
 import { ProgressCard } from './core/progress.js';
 import * as Order from './core/order.js';
-import { MediaService, stoppedSignal } from './core/media.js';
+import { MediaService } from './core/media.js';
 import { FeaturesService } from './core/features-service.js';
 import { ModuleHost } from './core/module-host.js';
 import { ModulesPanel } from './core/modules-panel.js';
@@ -162,23 +158,20 @@ class MediaViewer {
         this.videoEventListenersLeft = [];
         this.videoEventListenersRight = [];
 
-        // Visual similarity state
-        this.perceptualHashes = new Map(); // Map<filePath, hash>
-        this._hashCacheMergedFolder = null; // the folder whose hash cache file memory already holds (PR #85 #20)
+        // The sorted state: a module's order on screen (core/order.js commits it). The similarity sort itself is the
+        // similarity module's (modules/similarity/, v2 P1b).
         this.isSortedBySimilarity = false;
         this.originalMediaFiles = []; // Backup of original order
-        this.sorting = new SortState(); // the one sort run, either sort's (core/sorting.js; the two getters read it)
-        // The order on screen: the commit, Restore Order and the will-change signal (core/order.js). The similarity
-        // run listens until P1b's PR 2 moves it into its module.
+        this.sorting = new SortState(); // the one sort run, either sort's (core/sorting.js)
+        // The order on screen: the commit, Restore Order and the will-change signal (core/order.js), which a module
+        // hears through the host (the similarity module's run and offer).
         this.order = new Order.OrderController(this);
-        this.order.onWillChange(() => this._invalidateSimilarityRun());
         // The hash JXL queue and the media pass-throughs a module reaches through host.media (core/media.js).
         this.media = new MediaService({
             decodeJxl: (p) => this.decodeJxl(p),
             isJxl: (p) => this.isJxl(p),
             releaseVideo: (v) => this._releaseVideo(v),
             toMediaUrl: MediaUrl.toMediaUrl,
-            timeoutMs: MainThreadHash.MAIN_ROUTE_TIMEOUT_MS,
         });
         // Core's `features` service for modules (core/features-service.js) until the features module (P4a).
         this.features = new FeaturesService({
@@ -187,19 +180,6 @@ class MediaViewer {
             needsExtraction: () => this.clipVectorsNeedExtraction(),
             extract: (options) => this.kickoffBackgroundExtractionIfEnabled(options),
         });
-        // Bumped per similarity run and by _invalidateSimilarityRun (every folder load, both Restore Order paths,
-        // Tournament entry, the AI sort's start): a run, or a Show, that sees it move is stale. Each bump also aborts
-        // the gen's controller, so a placement's hash pool stops with it (_bumpSimilarityRunGen)
-        this._similarityRunGen = 0;
-        this._similarityGenAbort = new AbortController();
-        // True from a similarity run's commit until its finally: a Sort press then can no longer cancel anything (#8)
-        this._similarityRunCommitted = false;
-        this._similarityOffer = null; // { entry, element }: a computed similarity order waiting on its sticky "Show"
-        // MV_HASH_PARITY=1 (main loads ?hashParity=1): every similarity sort is the parity check instead (spec § 9.1)
-        this.hashParityMode = HashParity.readParityFlag(globalThis.location?.search ?? '');
-        this.lastHashParityReport = null; // the last parity run's report, left on the viewer for the E2E (B5)
-        this.sortAlgorithm = localStorage.getItem('sortAlgorithm') || 'vptree'; // 'vptree', 'mst', or 'simple'
-        this.sortingWorker = null; // Web Worker for sorting to prevent UI freeze
 
         // JXL decode state (module Web Worker)
         this.jxlWorker = null;
@@ -558,24 +538,9 @@ class MediaViewer {
         this.rightFileDetails = document.getElementById('rightFileDetails');
         this.rightFileInfoToggle = document.getElementById('rightFileInfoToggle');
 
-        // Visual similarity button
-        this.sortSimilarityBtn = document.getElementById('sortSimilarityBtn');
-        this.sortAlgorithmSelect = document.getElementById('sortAlgorithmSelect');
-        this.sortSettings = document.getElementById('sortSettings');
-        this.sortSlot = document.getElementById('sortSlot'); // a module's sort controls (v2 P1b D6)
-        this.sortKValueInput = document.getElementById('sortKValue');
-
-        // Set initial values from localStorage
-        if (this.sortAlgorithmSelect) {
-            this.sortAlgorithmSelect.value = this.sortAlgorithm;
-        }
-        if (this.sortKValueInput) {
-            const savedK = localStorage.getItem('sortKValue');
-            this.sortKValueInput.value = savedK || '500';
-        }
-
-        // Show/hide K settings based on algorithm
-        this.updateSortSettingsVisibility();
+        // The header's sort slot: a module's sort controls go there (v2 P1b D6), the similarity module's Sort button,
+        // algorithm picker and K setting.
+        this.sortSlot = document.getElementById('sortSlot');
 
         // ML Prediction button
         this.sortPredictionBtn = document.getElementById('sortPredictionBtn');
@@ -583,22 +548,6 @@ class MediaViewer {
 
         // Zoom popover controls
         this.zoom.init();
-    }
-
-    updateSortSettingsVisibility() {
-        if (!this.sortSettings) return;
-        // Sorting is disabled in tournament mode — keep the K settings hidden.
-        if (this.isTournamentMode) {
-            this.sortSettings.style.display = 'none';
-            return;
-        }
-
-        // Show K settings only for Simple algorithm
-        if (this.sortAlgorithm === 'simple') {
-            this.sortSettings.style.display = 'inline-flex';
-        } else {
-            this.sortSettings.style.display = 'none';
-        }
     }
 
     areFoldersConfigured() {
@@ -803,38 +752,19 @@ class MediaViewer {
     }
 
     // The Settings CLIP toggle. Announced first (v2 P1b), with the new value already set, so a module reverts its CLIP
-    // state before the model reset's async tail and before the CLIP sort cache is deleted (Review Focus 4).
-    async _onClipToggleChanged(checked) {
+    // state synchronously, before the model reset's async tail (Review Focus 4): the similarity module puts its picker
+    // back to vptree and drops its 'clip' sort cache.
+    _onClipToggleChanged(checked) {
         this.enableClipFeatures = checked;
         localStorage.setItem('enableClipFeatures', String(checked));
         this.features.emitEmbeddingsToggled(checked);
         this.resetMlModel();
 
-        if (!checked) {
-            // Cancel any pending 30s CLIP unload — Group E pattern (4918aa7)
-            // requires every code path that changes CLIP state to clear the timer.
-            if (this.clipUnloadTimer !== null) {
-                clearTimeout(this.clipUnloadTimer);
-                this.clipUnloadTimer = null;
-            }
-            // Revert sortAlgorithm + dropdown synchronously first so the UI reflects
-            // the new state instantly (no transient where dropdown shows CLIP but
-            // CLIP is disabled). Then await the cache deletion IPC.
-            if (this.sortAlgorithm === 'clip') {
-                this.sortAlgorithm = 'vptree';
-                localStorage.setItem('sortAlgorithm', 'vptree');
-                if (this.sortAlgorithmSelect) {
-                    this.sortAlgorithmSelect.value = 'vptree';
-                }
-            }
-            // Persisted 'clip' sort cache may now reference files without vectors
-            // or vectors from a model version that won't load again — drop it.
-            try {
-                await this.deleteSortCache('clip');
-            } catch (_e) {
-                // Best-effort cleanup — deleteSortCache already shows a notification
-                // on failure. Explicit catch makes the contract obvious.
-            }
+        // Cancel any pending 30s CLIP unload — Group E pattern (4918aa7) requires every code path that changes CLIP
+        // state to clear the timer.
+        if (!checked && this.clipUnloadTimer !== null) {
+            clearTimeout(this.clipUnloadTimer);
+            this.clipUnloadTimer = null;
         }
         // Toggle-on is intentionally lazy (Group P3): enabling CLIP only advertises the
         // capability; vectors are produced on first use of an AI feature, not on toggle.
@@ -1459,19 +1389,6 @@ class MediaViewer {
         }
     }
 
-    formatTimeAgo(timestamp) {
-        const seconds = Math.floor((Date.now() - timestamp) / 1000);
-        if (seconds < 60) return 'just now';
-        const minutes = Math.floor(seconds / 60);
-        if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'} ago`;
-        const hours = Math.floor(minutes / 60);
-        if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'} ago`;
-        const days = Math.floor(hours / 24);
-        if (days < 7) return `${days} day${days === 1 ? '' : 's'} ago`;
-        const weeks = Math.floor(days / 7);
-        return `${weeks} week${weeks === 1 ? '' : 's'} ago`;
-    }
-
     formatElapsed(totalSeconds) {
         totalSeconds = Math.round(totalSeconds);
         if (!isFinite(totalSeconds) || totalSeconds < 0) return '?';
@@ -1539,8 +1456,9 @@ class MediaViewer {
 
     /**
      * Centralized file removal from the media list.
-     * Handles array splice, cache cleanup (predictionScores, featureCache, clipCache, featureMetadata, perceptualHashes,
-     * the bulk label (held, or dropped by a move), bulkRatedPairs keys, the like-or-skip set), and the currentIndex clamp.
+     * Handles array splice, cache cleanup (predictionScores, featureCache, clipCache, featureMetadata, the bulk label
+     * (held, or dropped by a move), bulkRatedPairs keys, the like-or-skip set, each module's own state through
+     * moduleHost.fileRemoved), and the currentIndex clamp.
      * @param {string} filePath - Absolute path of the file to remove
      * @param {{deferBulkSave?: boolean, dropLabel?: boolean}} [options] - the file left the folder (a move), so its
      *   label goes; skip that label's save, the caller saving once
@@ -1559,7 +1477,6 @@ class MediaViewer {
         this.clipCache.delete(filePath);
         this.jxlFrameCache.delete(filePath);
         this.featureMetadata.delete(filePath);
-        this.perceptualHashes.delete(filePath);
         // A move (dropLabel) takes the label with it; a file that left only the list keeps it, held (rating-data tail,
         // member 1). A batch (deferBulkSave) saves once at the end.
         const label = this.bulkRated.get(removedName);
@@ -1690,13 +1607,11 @@ class MediaViewer {
     // before the removal, and restoreFeatureCachesFromHistory gives it back. A field the file lacks is omitted.
     _captureUndoFields(file) {
         const prunedPairKeys = this._bulkPairKeysReferencing(file.name);
-        const perceptualHash = this.perceptualHashes.get(file.path);
         const score = this.predictionScores.get(file.path);
         const bulkBucket = this.bulkRated.get(file.name);
         const moduleStashes = this.moduleHost.collectStashes(file.path); // each module's own state for it (v2 P1b D5)
         return {
             ...(prunedPairKeys.length > 0 ? { prunedPairKeys } : {}),
-            ...(perceptualHash !== undefined ? { perceptualHash } : {}), // PR #85 review #4
             ...(score !== undefined ? { score } : {}),
             ...(bulkBucket ? { bulkBucket } : {}),
             ...(Object.keys(moduleStashes).length > 0 ? { moduleStashes } : {}),
@@ -1710,12 +1625,6 @@ class MediaViewer {
         if (entry.prunedPairKeys) {
             for (const key of entry.prunedPairKeys) this.bulkRatedPairs.add(key);
         }
-        // The perceptual hash removeFileFromList dropped (stashed by the same move sites, PR #85 review #4), under
-        // the path the file actually came back to: the undo re-points originalPath first (_followRestoredFile).
-        // Before the features guard, for the same reason as the keys.
-        if (entry.perceptualHash !== undefined) {
-            this.perceptualHashes.set(entry.originalPath, entry.perceptualHash);
-        }
         // Its score and its bulk label (G3 member 3), the same way. The label exists nowhere else, so it is saved.
         if (typeof entry.score === 'number') {
             this.predictionScores.set(entry.originalPath, entry.score);
@@ -1724,7 +1633,9 @@ class MediaViewer {
             this.bulkRated.set(entry.fileName, entry.bulkBucket);
             if (!deferBulkSave) this.saveBulkRatedFile();
         }
-        // Each module's stash, the same way (v2 P1b D5).
+        // Each module's stash (v2 P1b D5; the similarity module's perceptual hash, PR #85 review #4), under the path
+        // the file actually came back to: the undo re-points originalPath first (_followRestoredFile). Before the
+        // features guard, for the same reason as the keys.
         this.moduleHost.fileRestored(entry.originalPath, entry.moduleStashes);
         if (!entry.mlFeatures) return;
         const features = entry.mlFeatures;
@@ -2436,11 +2347,6 @@ class MediaViewer {
             this.helpBtn.addEventListener('click', () => this.toggleHelp());
         }
 
-        // Sort similarity button
-        if (this.sortSimilarityBtn) {
-            this.sortSimilarityBtn.addEventListener('click', (e) => this.handleSortBySimilarity(e.shiftKey));
-        }
-
         // Sort by prediction button
         if (this.sortPredictionBtn) {
             this.sortPredictionBtn.addEventListener('click', () => this.handleSortByPrediction());
@@ -2450,29 +2356,6 @@ class MediaViewer {
         // on a sorted list that one means Restore Order.
         if (this.resortPredictionBtn) {
             this.resortPredictionBtn.addEventListener('click', () => this.handleSortByPrediction({ resort: true }));
-        }
-
-        if (this.sortAlgorithmSelect) {
-            this.sortAlgorithmSelect.addEventListener('change', (e) => {
-                this.sortAlgorithm = e.target.value;
-                localStorage.setItem('sortAlgorithm', e.target.value);
-                this.updateSortSettingsVisibility(); // Show/hide K settings
-                console.log(`Sorting algorithm changed to: ${e.target.value}`);
-            });
-        }
-
-        if (this.sortKValueInput) {
-            this.sortKValueInput.addEventListener('change', (e) => {
-                const value = parseInt(e.target.value, 10);
-                if (value >= 10) {
-                    localStorage.setItem('sortKValue', value.toString());
-                    console.log(`K value changed to: ${value}`);
-                } else {
-                    // Reset to minimum
-                    e.target.value = 10;
-                    localStorage.setItem('sortKValue', '10');
-                }
-            });
         }
 
         // Help overlay close button
@@ -3084,11 +2967,11 @@ class MediaViewer {
             // diverge, or switching to an EMPTY folder would skip all four — leaving an
             // in-flight sort/extraction running against the folder that's about to disappear.
             // A skipped _abortInFlightPredictionSort() in particular never settles the pending
-            // runMlSort promise, so isPredictionSorting stays true and (via the shared
-            // sortAbortController mutual-exclusion guard) wedges BOTH sort paths, not just the
-            // one that was running. The will-change signal makes any similarity run stale
-            // (G2 spec § 6), even when the same folder is reopened: a stale run writes nothing,
-            // so the old run can neither save its hashes nor reorder the folder that loads now.
+            // runMlSort promise, so isPredictionSorting stays true and (via the one sort run's
+            // mutual exclusion, core/sorting.js) wedges BOTH sorts, not just the one that was
+            // running. The will-change signal makes a module's similarity run stale (G2 spec § 6),
+            // even when the same folder is reopened: a stale run writes nothing, so the old run can
+            // neither save its hashes nor reorder the folder that loads now.
             // The old folder's visit ends here too, unless _switchToFolderNow already ended it
             // (spec my call 11): its flush freezes its copy now, while mediaFiles still lists the
             // old folder, and a new visit begins on each branch below, the empty one included.
@@ -3132,8 +3015,6 @@ class MediaViewer {
             this.isSortedByPrediction = false;
             this.originalMediaFiles = [];
             this._onOrderChanged('folder');
-            this.perceptualHashes.clear();
-            this._hashCacheMergedFolder = null;
             this.featureCache.clear();
             this.clipCache.clear();
             this.featureMetadata.clear();
@@ -3142,9 +3023,6 @@ class MediaViewer {
             this.predictionScores.clear();
             // Hydrate corrective-training records for this folder (prunes stale filenames)
             await this.loadBulkRatedFile(result.statFailed);
-            if (this.sortSimilarityBtn) {
-                this.sortSimilarityBtn.querySelector('.btn-label').textContent = 'Sort by Similarity';
-            }
             this.switchToSingleModeUI();
             this.hideDropZone();
             await this.showMedia();
@@ -3216,16 +3094,8 @@ class MediaViewer {
         if (this.infoToggleBtn && !this.isCompareMode) {
             this.infoToggleBtn.style.display = 'flex';
         }
-        // Show sort similarity button when media is shown
-        if (this.sortSimilarityBtn) {
-            this.sortSimilarityBtn.style.display = 'inline-flex';
-        }
-        if (this.sortAlgorithmSelect) {
-            this.sortAlgorithmSelect.style.display = 'inline-flex';
-        }
+        // Show the sort controls (a module's, in the sort slot) when media is shown
         if (this.sortSlot) this.sortSlot.style.display = 'contents';
-        // Show/hide K settings based on current algorithm
-        this.updateSortSettingsVisibility();
         // Show/hide sort prediction button
         this.updateSortPredictionButton();
     }
@@ -3250,16 +3120,7 @@ class MediaViewer {
         if (this.recentFoldersAnchor) {
             this.recentFoldersAnchor.style.display = 'none';
         }
-        // Hide sort similarity button when drop zone is shown
-        if (this.sortSimilarityBtn) {
-            this.sortSimilarityBtn.style.display = 'none';
-        }
-        if (this.sortAlgorithmSelect) {
-            this.sortAlgorithmSelect.style.display = 'none';
-        }
-        if (this.sortSettings) {
-            this.sortSettings.style.display = 'none';
-        }
+        // Hide the sort controls (the sort slot) when the drop zone is shown
         if (this.sortSlot) this.sortSlot.style.display = 'none';
         // Hide sort prediction button
         if (this.sortPredictionBtn) {
@@ -3563,11 +3424,6 @@ class MediaViewer {
         // Reset sorting state
         this.isSortedBySimilarity = false;
         this.originalMediaFiles = [];
-        this.perceptualHashes.clear();
-        this._hashCacheMergedFolder = null;
-        if (this.sortSimilarityBtn) {
-            this.sortSimilarityBtn.querySelector('.btn-label').textContent = 'Sort by Similarity';
-        }
         this.hideDropZone();
         await this.loadFolder(folderPath);
     }
@@ -5053,8 +4909,8 @@ class MediaViewer {
         if (this.isCompareMode || this.isTournamentMode || !this.likeOrSkip.active) {
             return;
         }
-        // A sort still running would reorder mediaFiles under the batch, dialog open or not.
-        if (this.isPredictionSorting || this.isComputingHashes) {
+        // A sort still running would reorder mediaFiles under the batch, dialog open or not. Any owner's (PR #1 review #1).
+        if (this.isPredictionSorting || this.sorting.isRunning()) {
             this.showNotification('Wait for the sort to finish', 'info');
             return;
         }
@@ -5322,7 +5178,7 @@ class MediaViewer {
         // Other entry kinds are unchanged.
         if (
             this.moveHistory[this.moveHistory.length - 1].skipBatch &&
-            (this.isPredictionSorting || this.isComputingHashes)
+            (this.isPredictionSorting || this.sorting.isRunning())
         ) {
             this.showNotification('Wait for the sort to finish', 'info');
             return;
@@ -5540,7 +5396,7 @@ class MediaViewer {
         // while picks go to the engine's unseen pair, and Apply later moving files from those picks. Entry's
         // _onOrderChanged('other') would also drop the running sort's _pendingStaleMark (G2 final review F7).
         // Before any leave or config prompt.
-        if (mode === 'tournament' && (this.isPredictionSorting || this.isComputingHashes)) {
+        if (mode === 'tournament' && (this.isPredictionSorting || this.sorting.isRunning())) {
             this.showNotification('Wait for the sort to finish', 'info');
             return;
         }
@@ -5610,17 +5466,13 @@ class MediaViewer {
     }
 
     // Show/hide the header sort controls. Hidden while in tournament mode so sorting can't run
-    // mid-tournament (exit first to sort); restored on exit when a folder is loaded.
+    // mid-tournament (exit first to sort); restored on exit when a folder is loaded. A module's controls live in the
+    // sort slot (the similarity module's K setting included), so hiding the slot hides them all.
     setSortControlsVisible(visible) {
-        const display = visible ? 'inline-flex' : 'none';
-        if (this.sortSimilarityBtn) this.sortSimilarityBtn.style.display = display;
-        if (this.sortAlgorithmSelect) this.sortAlgorithmSelect.style.display = display;
         if (this.sortSlot) this.sortSlot.style.display = visible ? 'contents' : 'none';
         if (visible) {
-            this.updateSortSettingsVisibility();
             this.updateSortPredictionButton();
         } else {
-            if (this.sortSettings) this.sortSettings.style.display = 'none';
             if (this.sortPredictionBtn) this.sortPredictionBtn.style.display = 'none';
             if (this.resortPredictionBtn) {
                 this.resortPredictionBtn.style.display = 'none';
@@ -5869,7 +5721,7 @@ class MediaViewer {
             // Stops new work. A result already in flight can still land after the flush froze its copy; the next
             // visit extracts it again.
             this.cancelBackgroundExtraction();
-            this.sortAbortController?.abort();
+            this.sorting.abort();
         } catch (err) {
             window.electronAPI.logError?.('stopping extraction before close failed: ' + err.message);
         }
@@ -5936,8 +5788,8 @@ class MediaViewer {
         acceptBtn.onclick = async () => {
             // As the config modal's Start (PR #85 review #7): a sort may have started while this prompt was open
             // (focus stays on the mode button, so Tab, Tab, Enter reaches the Sort button), and an order may have
-            // committed behind it.
-            if (this.isComputingHashes || this.isPredictionSorting) {
+            // committed behind it. Any owner's run (PR #1 review #1).
+            if (this.sorting.isRunning() || this.isPredictionSorting) {
                 this.showNotification('Wait for the sort to finish', 'info');
                 return;
             }
@@ -6106,8 +5958,8 @@ class MediaViewer {
             // switchMode refused a running sort only before enterTournamentMode's state-read await; one can start
             // while this modal is open (PR #85 review #7). Refused here with the modal left open, and the folder
             // order restored again, since an order may have committed behind the modal. Idempotent when nothing is
-            // sorted.
-            if (this.isComputingHashes || this.isPredictionSorting) {
+            // sorted. Any owner's run (PR #1 review #1).
+            if (this.sorting.isRunning() || this.isPredictionSorting) {
                 this.showNotification('Wait for the sort to finish', 'info');
                 return;
             }
@@ -7156,1479 +7008,6 @@ class MediaViewer {
         this.revokeJxlObjectURLs();
     }
 
-    // Visual Similarity Sorting Functions
-
-    // G2 spec § 6: a similarity run is stale once a newer run or a folder load took its place (the gen moved),
-    // or the folder it started in is no longer open. Reopening the same folder bumps the gen too.
-    _isStaleSimilarityRun(run) {
-        return run.gen !== this._similarityRunGen || run.folder !== this.baseFolderPath;
-    }
-
-    // Called after every await in the run. The message is for the log only: the run's catch classifies the
-    // ending by state (stale, then aborted, else failed), never by this text.
-    _assertSimilarityRunLive(run) {
-        if (this._isStaleSimilarityRun(run) || run.controller.signal.aborted) {
-            throw new Error('Sorting cancelled by user');
-        }
-    }
-
-    // Makes any similarity run, and any Show whose apply is in flight, stale (the gen moves), and dismisses a pending
-    // "Show" offer. A run still computing is also aborted, so its worker stops, and its progress card is cleared
-    // here: the stale run's own ending touches nothing. It runs as the order's will-change listener (core/order.js,
-    // v2 P1b); each reason, and why the bump is safe at each:
-    // - 'folder' (loadFolder and _switchToFolderNow): the folder being left owns the run and the offer.
-    // - 'restore' (the similarity Restore Order and the AI sort's toggle-off) and 'ai-sort' (handleSortByPrediction's
-    //   start): each changes the order on screen, so an order computed for the old one must not commit over it (F2).
-    // - 'tournament': Tournament entry, and again at the modal's Start or Continue (PR #85 review #7).
-    //   isTournamentMode is set only at Start, after the config modal, so the apply's tournament check alone would
-    //   let Show commit behind the modal (F2).
-    // Only 'folder' is reachable while a run computes (the others refuse while one runs, a module's restore too: PR #1
-    // review #3), so for them this only bumps the gen and dismisses the offer.
-    _invalidateSimilarityRun() {
-        this._bumpSimilarityRunGen();
-        this._dismissSimilarityOffer();
-        if (this.isComputingHashes) {
-            this.sortAbortController?.abort();
-            this.clearProgressNotification();
-        }
-    }
-
-    // Every move of the similarity gen comes here: a new run, the parity check and _invalidateSimilarityRun. It aborts
-    // the old gen's signal, which every placement started under it hashes with (PR #87 review #10): a Show that went
-    // stale stops reading the old folder's files at once, not at its next result.
-    _bumpSimilarityRunGen() {
-        this._similarityGenAbort.abort();
-        this._similarityGenAbort = new AbortController();
-        return ++this._similarityRunGen;
-    }
-
-    async handleSortBySimilarity(forceResort = false) {
-        // Sorting is disabled in tournament mode (strict/deterministic) — exit first to sort.
-        if (this.isTournamentMode) return;
-        // Mutual exclusion with the prediction sort — both share this.sortAbortController;
-        // starting one mid-run would clobber the other's controller and defeat its Cancel.
-        if (this.isPredictionSorting) {
-            this.showNotification('⏳ Prediction sort in progress', 'info');
-            return;
-        }
-        // If currently computing, cancel the operation. The press only aborts (G2 spec A3): the run's own
-        // ending says "❌ Sorting cancelled" once it has unwound and saved what it hashed. A press the abort cannot
-        // act on says so instead of vanishing (PR #85 review #8): a run already aborted (or made stale) is still
-        // unwinding, and a run past its commit renders and saves an order that a Cancel no longer undoes.
-        if (this.isComputingHashes && this.sortAbortController) {
-            if (this.sortAbortController.signal.aborted || this._similarityRunCommitted) {
-                this.showNotification('Wait for the sort to finish', 'info');
-                return;
-            }
-            this.sortAbortController.abort();
-            return;
-        }
-
-        // A file action (G1 guard) is moving files: a reorder now would leave the screen and the cursor on
-        // different files when it finishes (G2 review). Below the Cancel branch above, which stays live.
-        if (this._refuseIfFileOpInFlight()) {
-            return;
-        }
-        // Another module's run: one sort runs at a time, and this run's start would throw (PR #1 review #1).
-        if (this.sorting.isRunning()) {
-            this.showNotification(this._sortRunningNotice(), 'info');
-            return;
-        }
-
-        if (this.mediaFiles.length < 2) {
-            this.showNotification('Need at least 2 media files to sort', 'error');
-            return;
-        }
-
-        // Parity mode (spec § 9.1): this press is the diagnostic, not a sort. It always asks first (B5).
-        if (this.hashParityMode) {
-            await this._runHashParity();
-            return;
-        }
-
-        // Warn about large datasets (skipped when already sorted, including force re-sort)
-        if (this.mediaFiles.length > 1000 && !this.isSortedBySimilarity) {
-            const cacheFile = `${this.baseFolderPath}\\.hash_cache.json`;
-            const confirmed = confirm(
-                `Sorting ${this.mediaFiles.length} files may take several minutes.\n\n` +
-                    `Hashing runs in the background, so you can keep using the app while it works.\n\n` +
-                    `Hash data will be cached at:\n${cacheFile}\n\n` +
-                    `Continue?`
-            );
-            if (!confirmed) {
-                return;
-            }
-        }
-
-        // Toggle sorting (skip restore when force re-sorting)
-        if (this.isSortedBySimilarity && !forceResort) {
-            // The press passed every refusal so far: Restore Order (spec § 7), the protocol the AI toggle-off shares.
-            await this._restoreOriginalOrder('similarity');
-            return;
-        }
-
-        // The press passed every refusal and the confirm: a new run replaces a pending "Show" offer (G2 PR 1), and
-        // its gen bump below makes a Show whose apply is in flight stale. A press refused above keeps the offer
-        // (Restore Order is the exception: it dismisses the offer before its render wait, then may refuse).
-        this._dismissSimilarityOffer();
-
-        // G2 spec § 6: everything the run works from is captured once, here, at the press. The run hashes and
-        // sorts its snapshot, never the live list, and after every await it checks that it is still live: a
-        // newer run or a folder load makes it stale (it then writes nothing at all), a Cancel aborts it.
-        const savedK = localStorage.getItem('sortKValue');
-        const run = {
-            gen: this._bumpSimilarityRunGen(),
-            folder: this.baseFolderPath,
-            controller: new AbortController(),
-            algorithm: this.sortAlgorithm,
-            kValue: savedK ? parseInt(savedK, 10) : 500,
-            startIndex: this.currentIndex,
-            startPath: this.mediaFiles[this.currentIndex]?.path ?? null,
-            snapshot: [...this.mediaFiles],
-            mark: Order.takeUserMark(this),
-            hashSaveWarned: false,
-        };
-        // One perf line per run (spec A2). Milliseconds accumulate per phase; a phase that never ran stays null
-        // and is left out of the line. The outcome: `done` (an order was applied), `offered` (it waits behind
-        // Show), `declined` (nothing applied or offered: every file moved away, or the apply declined), `cancelled`,
-        // `failed` or `stale`.
-        const perf = { label: 'Similarity sort', start: performance.now(), outcome: null, files: run.snapshot.length };
-        const phaseMs = { load: null, extract: null, hash: null, save: null, sort: null, apply: null };
-        const addPhase = (phase, t0) => {
-            phaseMs[phase] = (phaseMs[phase] ?? 0) + (performance.now() - t0);
-        };
-        let newHashes = 0;
-        let skipped = 0;
-        let newSinceSave = 0; // hashes computed since the last hash-cache save
-        let lastSaveAt = Date.now();
-        // The hash note's pool counts (G2 PR 2), for the hash phase's pool and a placement's alike (PR #87 review #11):
-        // a new hash came from a worker or from the main-thread route (fallback). poolSize stays 0 when nothing
-        // needed a hash, so no pool was made. hashSavesMs: the saves made while hashing, timed into 'save', not 'hash'.
-        const hashStats = HashPool.newHashStats();
-        let hashSavesMs = 0;
-        // Every hash-cache save of the run goes through here. A failed write warns once per run (PR #85 #18): a
-        // read-only folder fails every periodic save, and saveHashCache itself only returns false. A run gone stale
-        // during the save shows nothing (spec § 6.4).
-        const saveHashes = async () => {
-            const saved = await this.saveHashCache(run.folder);
-            if (saved === false && !run.hashSaveWarned && !this._isStaleSimilarityRun(run)) {
-                run.hashSaveWarned = true;
-                this.showNotification('⚠️ Failed to save hash cache', 'warning');
-            }
-        };
-        // Each hash a pool of this run stored, in the hash phase or in a placement: counted, and saved as it goes (spec
-        // § 6.3), so a long run that is cancelled, fails or is closed keeps what it hashed. A placement's hashes were
-        // kept only by the saves after its apply, so a Cancel during one lost them (PR #87 review #11).
-        const onHashResult = async (r) => {
-            if (r.hash === null) {
-                skipped++;
-                return;
-            }
-            newHashes++;
-            newSinceSave++;
-            if (SimilaritySort.isHashSaveDue({ newSinceSave, lastSaveAt, now: Date.now() })) {
-                // Reset first: a Cancel during this save must not make the catch save the same hashes again.
-                newSinceSave = 0;
-                lastSaveAt = Date.now();
-                const saveStart = performance.now();
-                await saveHashes();
-                addPhase('save', saveStart);
-                hashSavesMs += performance.now() - saveStart;
-                this._assertSimilarityRunLive(run);
-            }
-        };
-        // The run's one way to apply an order (a cache hit, a computed one). Its placement hashes through this run's
-        // hooks, and the hashing is timed as the hash phase's, not the apply's.
-        const applyOrder = async (entry) => {
-            const applyStart = performance.now();
-            const hashMsBefore = hashStats.ms;
-            const result = await this._applySimilarityOrder(entry, run.controller.signal, run.mark, {
-                stats: hashStats,
-                onResult: onHashResult,
-            });
-            addPhase('apply', applyStart);
-            phaseMs.apply -= hashStats.ms - hashMsBefore;
-            return result;
-        };
-        // Past a commit, a Cancel press has nothing left to undo, so only staleness ends the run there. The catch
-        // classifies by state, stale first.
-        const endIfStale = () => {
-            if (this._isStaleSimilarityRun(run)) {
-                throw new Error('Sorting cancelled by user');
-            }
-        };
-        // Every file was moved away during the run (F1, Review Focus #1): there is nothing to apply or offer, and
-        // nothing went wrong. The run keeps what it hashed, as Cancel does, clears its card and says nothing.
-        const endQuietly = async () => {
-            if (newSinceSave > 0) {
-                const saveStart = performance.now();
-                await saveHashes();
-                addPhase('save', saveStart);
-                newSinceSave = 0;
-                endIfStale();
-            }
-            this.clearProgressNotification();
-            perf.outcome = 'declined';
-        };
-        // The apply declined 'busy' (a guard is held, or the render did not settle within the cap) or 'acted' (the
-        // user acted since the press): the order waits on "Show". Its placement may have hashed files added since the
-        // order was saved: kept now (PR #85 review #6), or every later Sort hashes them again. The order is not
-        // committed, so the sort cache is not saved here.
-        const offerAfterDecline = async (entry, stats) => {
-            if (stats?.added > 0) {
-                newSinceSave = 0; // reset first, as at every save: a Cancel during it must not save again
-                const saveStart = performance.now();
-                await saveHashes();
-                addPhase('save', saveStart);
-                this._assertSimilarityRunLive(run);
-            }
-            this._offerSimilarityOrder(entry);
-            perf.outcome = 'offered';
-        };
-        // Set once an order was committed. The run renders it after its finally (M6), once its flags are released
-        // and its button reads "Restore Order", so a click on that label is never swallowed by isComputingHashes.
-        // A cache hit with new files renders before its saves instead, and clears it (R-F6).
-        let renderPending = false;
-
-        try {
-            this._beginSimilarityRunState(run);
-
-            const algorithmNames = {
-                vptree: 'VP-Tree (fastest)',
-                mst: 'MST (best quality)',
-                simple: 'Simple (limited)',
-                clip: 'CLIP (semantic)',
-            };
-            const algorithmName = algorithmNames[run.algorithm] || run.algorithm;
-
-            // Force re-sort: delete cached order and skip cache lookup
-            if (forceResort) {
-                this.showNotification('🔄 Force re-sorting, ignoring cache...', 'info');
-                const t0 = performance.now();
-                await this.deleteSortCache(run.algorithm, run.folder);
-                addPhase('save', t0);
-                this._assertSimilarityRunLive(run);
-            }
-
-            // Check for cached sort order first (bypassed when force re-sorting)
-            let cachedSortData = null;
-            if (!forceResort) {
-                const t0 = performance.now();
-                cachedSortData = await this.loadSortCache(run.algorithm, run.folder);
-                addPhase('load', t0);
-                this._assertSimilarityRunLive(run);
-            }
-            if (cachedSortData && cachedSortData.sortedPaths.length > 0) {
-                this.updateSortProgress({ phase: 'Loading cached sort order…' });
-
-                // Load hash cache for inserting new files
-                const loadStart = performance.now();
-                await this.loadHashCache(run.folder);
-                addPhase('load', loadStart);
-                this._assertSimilarityRunLive(run);
-
-                // A cache hit applies directly (spec my call 3), through the one apply function, unless the user
-                // acted since the press: the apply checks the run's mark at its commit (PR #85 review #3), since a
-                // far-behind cache's placement hashes every new file (in its hash pool) while navigation stays
-                // live. The captured algorithm is passed explicitly so it threads through to the placement even if
-                // the cached entry was written before the algorithm field existed (older caches).
-                const restoredLine = `✅ Restored cached ${algorithmName} order`;
-                const cachedAgo =
-                    typeof cachedSortData.timestamp === 'number'
-                        ? ` — cached ${this.formatTimeAgo(cachedSortData.timestamp)}`
-                        : '';
-                const entry = {
-                    ...cachedSortData,
-                    algorithm: run.algorithm,
-                    gen: run.gen,
-                    folder: run.folder,
-                    doneMessage: `${restoredLine}${cachedAgo}`,
-                };
-                const result = await applyOrder(entry);
-
-                if (result.applied) {
-                    renderPending = true; // first: whatever follows, a committed order gets its render
-                    this._similarityRunCommitted = true; // a Sort press can no longer cancel (#8)
-                    const { stats, committedPaths } = result;
-                    endIfStale();
-                    // Save the hashes and the order the placement added to, from the committed order
-                    if (stats.added > 0) {
-                        // Rendered now, before the two saves (R-F6): they await, and the screen would otherwise
-                        // show the old file while the cursor points at the new order's first file, so a rating
-                        // key pressed meanwhile would move a file the user has not seen. Not again after the
-                        // finally.
-                        renderPending = false;
-                        try {
-                            await this.showMedia();
-                        } catch (mediaError) {
-                            console.error('Error showing media after sort:', mediaError);
-                            // Don't undo the sort - media loading is separate concern. A folder switch during
-                            // the render made it throw: no warning in the new folder (spec § 6.4, #13).
-                            if (!this._isStaleSimilarityRun(run)) {
-                                this.showNotification('⚠️ Sorted successfully but failed to load media', 'warning');
-                            }
-                        }
-                        endIfStale();
-                        newSinceSave = 0; // reset first, as at every save: a throw after it must not save again
-                        const saveStart = performance.now();
-                        await saveHashes();
-                        endIfStale();
-                        await this.saveSortCache(run.algorithm, committedPaths, committedPaths[0] ?? null, run.folder);
-                        addPhase('save', saveStart);
-                        endIfStale();
-                    }
-
-                    // Show success notification with cache stats
-                    const details = [];
-                    if (stats.cached > 0) details.push(`${stats.cached} cached`);
-                    if (stats.added > 0) details.push(`${stats.added} new`);
-                    if (stats.removed > 0) details.push(`${stats.removed} removed`);
-                    const detailText = details.length > 0 ? ` (${details.join(', ')})` : '';
-                    this.showNotification(`${restoredLine}${detailText}${cachedAgo}`, 'success');
-                    perf.outcome = 'done';
-                } else if (result.reason === 'busy' || result.reason === 'acted') {
-                    // A file action or a folder load holds its guard, the render did not settle, or the user acted
-                    // since the press: the order waits on "Show" instead.
-                    await offerAfterDecline(entry, result.stats);
-                } else if (result.reason === 'stale') {
-                    throw new Error('Sorting cancelled by user'); // the catch classifies it as stale, by state
-                } else {
-                    // An emptied list: nothing written. 'tournament' is not expected while this run computes:
-                    // isTournamentMode is set only by the Tournament modal's Start or Continue, which refuse while a
-                    // sort runs (PR #85 review #7). It still ends the run with nothing written.
-                    perf.outcome = 'declined';
-                }
-                // After the apply, never before: its placement re-creates the card.
-                this.clearProgressNotification();
-            } else {
-                // No cache - perform full sorting
-                let sortedPaths;
-                let sortedCount;
-
-                if (run.algorithm === 'clip') {
-                    // CLIP semantic sorting — uses clipCache, no hash computation
-                    if (!this.enableClipFeatures) {
-                        throw new Error('CLIP features are disabled. Enable in Settings (F1) to use semantic sorting.');
-                    }
-
-                    // Lazy extraction (Group P3): vectors are no longer pre-warmed on folder open.
-                    // If any current file lacks an in-memory CLIP vector, extract now and wait —
-                    // kickoff loads the cache + model and runs extraction to completion, reporting on
-                    // the background-extraction progress, not on this run's card. It takes the run's
-                    // signal (R-F3b): a Cancel, or a folder load's abort of a stale run, stops the cache
-                    // load, starts nothing after it, and cancels a running extraction, so the run ends at
-                    // once. A cold-start model download cannot be interrupted; an abort during it takes
-                    // effect when it resolves. Gated so a repeat CLIP sort (vectors already cached) skips
-                    // the ~40s feature-cache reload.
-                    if (this.clipVectorsNeedExtraction()) {
-                        const t0 = performance.now();
-                        await this.kickoffBackgroundExtractionIfEnabled({ signal: run.controller.signal });
-                        addPhase('extract', t0);
-                        this._assertSimilarityRunLive(run);
-                    }
-
-                    // Collect the snapshot's CLIP vectors from clipCache (Float32Array → plain Array for
-                    // postMessage serialization)
-                    const clipVectors = {};
-                    let vectorCount = 0;
-                    for (const file of run.snapshot) {
-                        const vec = this.clipCache.get(file.path);
-                        if (vec) {
-                            clipVectors[file.path] = Array.from(vec);
-                            vectorCount++;
-                        }
-                    }
-
-                    if (vectorCount < 2) {
-                        if (this.mediaFiles.length === 0) {
-                            // Every file was moved away during the extraction wait, and each move purged its
-                            // file's vector (removeFileFromList): not a failure, as in the hash branch (F1, #11).
-                            await endQuietly();
-                            return;
-                        }
-                        throw new Error(
-                            `Only ${vectorCount} files have CLIP embeddings. Wait for background extraction to complete, then retry.`
-                        );
-                    }
-
-                    this.showNotification(
-                        `🧠 Using CLIP embeddings for ${vectorCount} files (${run.snapshot.length - vectorCount} without vectors appended at end)`,
-                        'info'
-                    );
-
-                    this.updateSortProgress({ phase: `Sorting with ${algorithmName}…` });
-
-                    const sortStart = performance.now();
-                    sortedPaths = await this.runSortingWorker({
-                        algorithm: 'clip',
-                        mediaFiles: run.snapshot.map((f) => ({ path: f.path })),
-                        clipVectors,
-                        currentIndex: run.startIndex,
-                    });
-                    addPhase('sort', sortStart);
-                    this._assertSimilarityRunLive(run);
-
-                    sortedCount = vectorCount;
-                } else {
-                    // Hash-based sorting (vptree, mst, simple)
-                    // Load cached hashes
-                    const loadStart = performance.now();
-                    const cachedCount = await this.loadHashCache(run.folder);
-                    addPhase('load', loadStart);
-                    this._assertSimilarityRunLive(run);
-
-                    // Show cache location (one notification). The preload's path calls are synchronous: no check.
-                    const cacheFile = window.electronAPI.path.join(run.folder, '.hash_cache.json');
-                    this.showNotification(`💾 Cache: ${cacheFile} (${cachedCount} hashes loaded)`, 'info');
-
-                    // Start progress notification
-                    this.updateSortProgress({ phase: 'Starting hash computation…' });
-
-                    const total = run.snapshot.length;
-                    // Hashing runs in a per-run pool (G2 PR 2, B4) through the one pool sequence, _hashThroughPool:
-                    // images in workers, videos and failures on the main-thread route, in completion order. A failed
-                    // canary sends every file to the main-thread route: the run goes on, slower.
-                    const toHash = run.snapshot.filter((f) => !this.perceptualHashes.has(f.path)).map((f) => f.path);
-                    const alreadyHashed = total - toHash.length;
-                    phaseMs.hash = 0; // the hash phase runs (and is logged) even when every hash was cached
-                    await this._hashThroughPool(toHash, {
-                        assertLive: () => this._assertSimilarityRunLive(run),
-                        signal: run.controller.signal,
-                        stats: hashStats,
-                        onResult: onHashResult,
-                        onProgress: (done) =>
-                            this.updateSortProgress({
-                                phase: `Computing hashes (${newHashes} new, ${skipped} skipped)`,
-                                current: alreadyHashed + done,
-                                total,
-                            }),
-                    });
-
-                    // Check if we have enough hashes to sort
-                    const filesWithHashes = run.snapshot.filter((f) => this.perceptualHashes.has(f.path));
-                    if (filesWithHashes.length < 2) {
-                        if (this.mediaFiles.length === 0) {
-                            // Every file was moved away while it hashed, and each move purged its file's hash
-                            // (removeFileFromList): not a failure (F1).
-                            await endQuietly();
-                            return;
-                        }
-                        throw new Error(
-                            `Only ${filesWithHashes.length} files have valid hashes. Need at least 2 to sort.`
-                        );
-                    }
-
-                    // Save the hashes not yet saved (none new → no write, spec A8)
-                    if (newSinceSave > 0) {
-                        // Reset first, as at the periodic save: a Cancel during it must not make the catch save again.
-                        newSinceSave = 0;
-                        const saveStart = performance.now();
-                        await saveHashes();
-                        addPhase('save', saveStart);
-                        this._assertSimilarityRunLive(run);
-                    }
-
-                    // For Simple algorithm, show K value as separate notification
-                    if (run.algorithm === 'simple') {
-                        const maxK = filesWithHashes.length - 1;
-                        const actualK = Math.min(run.kValue, maxK);
-                        this.showNotification(`🔢 Using K=${actualK} neighbors per file (max: ${maxK})`, 'info');
-                    }
-
-                    this.updateSortProgress({ phase: `Sorting with ${algorithmName}…` });
-
-                    // Delegate sorting to Web Worker to prevent UI freeze when minimized
-                    const sortStart = performance.now();
-                    sortedPaths = await this.runSortingWorker({
-                        algorithm: run.algorithm,
-                        mediaFiles: run.snapshot.map((f) => ({ path: f.path })),
-                        hashes: Object.fromEntries(this.perceptualHashes),
-                        currentIndex: run.startIndex,
-                        maxComparisons: run.kValue,
-                    });
-                    addPhase('sort', sortStart);
-                    this._assertSimilarityRunLive(run);
-
-                    sortedCount = filesWithHashes.length;
-                }
-
-                // Save sort cache for this algorithm: the computed order, from the file the run started on
-                const saveStart = performance.now();
-                await this.saveSortCache(run.algorithm, sortedPaths, run.startPath, run.folder);
-                addPhase('save', saveStart);
-                this._assertSimilarityRunLive(run);
-
-                // The entry: the computed order in the .sort_cache.json shape (file names), so a computed order and
-                // a cached one reach the screen the same way. Every sorted path comes from the snapshot, so its name is
-                // the snapshot file's (PR #85 #22).
-                const nameByPath = new Map(run.snapshot.map((f) => [f.path, f.name]));
-                const entry = {
-                    gen: run.gen,
-                    folder: run.folder,
-                    algorithm: run.algorithm,
-                    sortedPaths: sortedPaths.map((p) => nameByPath.get(p)),
-                    doneMessage: `✅ Sorted ${sortedCount} files with ${algorithmName}!`,
-                };
-
-                // Every file was moved away during the run (F1). Moving them is itself a user action, so this
-                // comes first: a Show over the empty screen would do nothing.
-                if (this.mediaFiles.length === 0) {
-                    await endQuietly();
-                    return;
-                }
-
-                // A user who acted since the press (navigated, rated, switched mode) is not moved to a new order
-                // under their hands: the order waits on a sticky "Show" (spec D3, my call 2). Checked here, so a user
-                // who already acted is spared the placement, and again by the apply at its commit (PR #85 review #3),
-                // after its own placement and render wait.
-                if (Order.userActedSince(run.mark, Order.takeUserMark(this))) {
-                    this._offerSimilarityOrder(entry);
-                    perf.outcome = 'offered';
-                } else {
-                    const result = await applyOrder(entry);
-                    if (result.applied) {
-                        renderPending = true; // first: whatever follows, a committed order gets its render
-                        this._similarityRunCommitted = true; // a Sort press can no longer cancel (#8)
-                        endIfStale();
-                        this.showNotification(entry.doneMessage, 'success');
-                        perf.outcome = 'done';
-                    } else if (result.reason === 'busy' || result.reason === 'acted') {
-                        // A file action or a folder load holds its guard, the render did not settle, or the user
-                        // acted during the apply: the order waits on "Show" instead.
-                        await offerAfterDecline(entry, result.stats);
-                    } else if (result.reason === 'stale') {
-                        // The apply's own placement and render-idle wait await, so a folder switch can make the
-                        // run stale inside it: the catch classifies it as stale, by state.
-                        throw new Error('Sorting cancelled by user');
-                    } else {
-                        // An emptied list (every file moved during the apply's awaits): nothing written. 'tournament'
-                        // is not expected while this run computes: isTournamentMode is set only by the Tournament
-                        // modal's Start or Continue, which refuse while a sort runs (PR #85 review #7). It still ends
-                        // the run with nothing written.
-                        perf.outcome = 'declined';
-                    }
-                }
-                // After the apply or the offer, never before: the apply's placement re-creates the card.
-                this.clearProgressNotification();
-            }
-        } catch (error) {
-            // Classified by state, never by the message (spec § 6.6): stale first, then cancelled, else failed.
-            if (this._isStaleSimilarityRun(run)) {
-                perf.outcome = 'stale';
-            } else if (run.controller.signal.aborted) {
-                perf.outcome = 'cancelled';
-            } else {
-                perf.outcome = 'failed';
-                console.error('Error sorting by similarity:', error);
-            }
-            // A stale run writes nothing: no hashes, cache, list, card or notice (the folder load that made it
-            // stale cleared its card). A cancelled or failed one keeps what it hashed and leaves the list as it
-            // is — nothing was written to it, so there is nothing to put back.
-            if (perf.outcome !== 'stale' && newSinceSave > 0) {
-                const saveStart = performance.now();
-                await saveHashes();
-                addPhase('save', saveStart);
-                if (this._isStaleSimilarityRun(run)) {
-                    perf.outcome = 'stale';
-                }
-            }
-            if (perf.outcome !== 'stale') {
-                this.clearProgressNotification();
-                if (perf.outcome === 'cancelled') {
-                    this.showNotification('❌ Sorting cancelled', 'info');
-                } else {
-                    this.showNotification(`❌ Error: ${error.message}`, 'error');
-                }
-            }
-        } finally {
-            this._endSimilarityRunState(run);
-            // The time spent hashing, in the hash phase or in a placement, less the saves made meanwhile. A cache hit
-            // whose placement hashed now reports it too (PR #87 review #11).
-            if (hashStats.poolSize > 0) {
-                phaseMs.hash = hashStats.ms - hashSavesMs;
-            }
-            perf.phases = ['load', 'extract', 'hash', 'save', 'sort', 'apply']
-                .filter((phase) => phaseMs[phase] !== null)
-                .map((phase) =>
-                    phase === 'hash'
-                        ? [
-                              phase,
-                              phaseMs[phase],
-                              `new ${newHashes}, worker ${hashStats.worker}, fallback ${hashStats.fallback}, ` +
-                                  `skipped ${skipped}, pool ${hashStats.poolSize}` +
-                                  (hashStats.canaryFailed ? ', canary failed' : ''),
-                          ]
-                        : [phase, phaseMs[phase]]
-                );
-            this._logSortPerf(perf);
-        }
-
-        // The committed order's first file, after the finally (M6): the flags are released and the label reads
-        // "Restore Order". No await between the finally and this call, so nothing can act in between. (A cache hit
-        // with new files has already rendered, before its saves: R-F6.) A run made
-        // stale since the commit leaves the screen to the folder load that made it so.
-        if (renderPending && !this._isStaleSimilarityRun(run)) {
-            try {
-                await this.showMedia();
-            } catch (mediaError) {
-                console.error('Error showing media after sort:', mediaError);
-                // Don't undo the sort - media loading is separate concern. A folder switch during the render made
-                // it throw: no warning in the new folder (spec § 6.4, #13).
-                if (!this._isStaleSimilarityRun(run)) {
-                    this.showNotification('⚠️ Sorted successfully but failed to load media', 'warning');
-                }
-            }
-        }
-    }
-
-    // The one way a similarity order reaches the screen (G2 PR 1, spec § 8, A4): a computed run, a cache hit and
-    // "Show" all come here. It computes the order over the files listed now, waits for an in-flight render, then
-    // commits synchronously, or declines and writes nothing. It renders nothing and leaves the button label alone
-    // (M6): each caller does both where its own flags are released. `entry`: { gen, folder, algorithm, sortedPaths
-    // (file names, the .sort_cache.json shape), doneMessage }. Liveness belongs to the entry (R-T4b):
-    // stale, or its own `signal` aborted (a run passes its controller's; Show passes none). The shared
-    // sortAbortController is never read here, so an AI sort's Cancel cannot end a Show. `mark`: the run's user mark
-    // from its press (Show passes none); a user who acted since is not moved to the new order at the commit (PR #85
-    // review #3). A 'busy' or 'acted' decline carries `stats`, so the caller can save what the placement hashed (#6).
-    // `hashHooks`: a run's { stats, onResult } for its placement's hashing (PR #87 review #11); Show passes none.
-    async _applySimilarityOrder(entry, signal = null, mark = null, hashHooks = null) {
-        const isLive = () => !this._isStaleSimilarityRun(entry) && !signal?.aborted;
-        // The placement's pool stops with the entry (PR #87 review #10): on the caller's own signal (a run's Cancel),
-        // and on the gen's, which every gen bump aborts, so a Show that went stale stops reading files at once.
-        const genSignal = this._similarityGenAbort.signal;
-        const hashing = { ...hashHooks, signal: signal ? AbortSignal.any([signal, genSignal]) : genSignal };
-        const { order, stats } = await this.applyCachedSortOrder(entry, entry.algorithm, isLive, hashing);
-        // The commit (core/order.js): the render-idle wait, then the checks and the write with no await between.
-        const result = await this.order.commit(
-            order.map((f) => f.path),
-            { kind: 'similarity', mark, isLive }
-        );
-        if (result.reason === 'stale' && !this._isStaleSimilarityRun(entry)) {
-            // Not stale, so its own signal was aborted: Cancel pressed during the render-idle wait. The run's catch
-            // classifies it as cancelled.
-            throw new Error('Sorting cancelled by user');
-        }
-        // A 'busy' or 'acted' decline carries the placement's stats, so the caller can save what it hashed (#6).
-        return result.applied || result.reason === 'busy' || result.reason === 'acted' ? { ...result, stats } : result;
-    }
-
-    // A computed order the user did not ask to see yet: a sticky "Similarity order ready — Show". One offer at a
-    // time; a new one replaces the earlier one.
-    _offerSimilarityOrder(entry) {
-        this._dismissSimilarityOffer();
-        this._similarityOffer = {
-            entry,
-            element: this.showNotification('Similarity order ready', 'success', {
-                sticky: true,
-                actionButton: 'Show',
-                actionCallback: () => this._onSimilarityShow(),
-            }),
-        };
-    }
-
-    // Dismissed by a new similarity run and by Show itself, and through _invalidateSimilarityRun by a folder switch,
-    // Restore Order, Tournament entry and the AI sort's start and toggle-off.
-    _dismissSimilarityOffer() {
-        this._similarityOffer?.element?.remove();
-        this._similarityOffer = null;
-    }
-
-    // The offer's "Show". It runs outside any run, so it holds no sort flag; a refusal keeps the offer.
-    async _onSimilarityShow() {
-        const offer = this._similarityOffer;
-        if (!offer || this.isTournamentMode) {
-            return;
-        }
-        const { entry } = offer;
-        if (this._isStaleSimilarityRun(entry)) {
-            this._dismissSimilarityOffer();
-            return;
-        }
-        if (this._refuseIfFileOpInFlight() || this._refuseIfFolderLoadInFlight()) {
-            return;
-        }
-        // A similarity run in flight. (An AI sort's start dismisses the offer, so Show never meets one: PR #85 #23.)
-        if (this.isComputingHashes) {
-            this.showNotification('Wait for the sort to finish', 'info');
-            return;
-        }
-        this._dismissSimilarityOffer();
-        try {
-            const result = await this._applySimilarityOrder(entry);
-            if (result.applied) {
-                // Show holds no flag, so it sets the label and renders right away (M6).
-                const label = this.sortSimilarityBtn?.querySelector('.btn-label');
-                if (label) {
-                    label.textContent = 'Restore Order';
-                }
-                try {
-                    await this.showMedia();
-                } catch (mediaError) {
-                    console.error('Error showing media after sort:', mediaError);
-                    // Don't undo the sort - media loading is separate concern. A folder switch during the render
-                    // made it throw: no warning in the new folder (spec § 6.4, #13).
-                    if (!this._isStaleSimilarityRun(entry)) {
-                        this.showNotification('⚠️ Sorted successfully but failed to load media', 'warning');
-                    }
-                }
-                // A folder switch during the render made the order the old folder's: no success notice (M2).
-                if (!this._isStaleSimilarityRun(entry)) {
-                    this.showNotification(entry.doneMessage, 'success');
-                    // The placement hashed files added since the order was computed: saved to the entry's own
-                    // folder, both caches, as the run's cache hit does (PR #85 review #6). A failed hash write posts
-                    // the warning saveHashCache leaves to its caller, once (#18), unless the entry went stale during it
-                    // (§ 6.4); a throw is logged. Never a Show error: the order is already on screen.
-                    if (result.stats?.added > 0) {
-                        try {
-                            if (
-                                (await this.saveHashCache(entry.folder)) === false &&
-                                !this._isStaleSimilarityRun(entry)
-                            ) {
-                                this.showNotification('⚠️ Failed to save hash cache', 'warning');
-                            }
-                            await this.saveSortCache(
-                                entry.algorithm,
-                                result.committedPaths,
-                                result.committedPaths[0] ?? null,
-                                entry.folder
-                            );
-                        } catch (saveError) {
-                            console.warn('Saving the similarity caches after Show failed:', saveError);
-                        }
-                    }
-                }
-            } else if (result.reason === 'busy') {
-                // The placement still hashed the files added since the order was computed: kept before the re-offer
-                // (PR #85 review #6). The order is not committed, so the sort cache is not saved. A failed write posts
-                // the warning saveHashCache leaves to its caller, once (#18), unless the entry went stale during it
-                // (§ 6.4); a throw is logged. Never a Show error.
-                if (result.stats?.added > 0 && !this._isStaleSimilarityRun(entry)) {
-                    try {
-                        if ((await this.saveHashCache(entry.folder)) === false && !this._isStaleSimilarityRun(entry)) {
-                            this.showNotification('⚠️ Failed to save hash cache', 'warning');
-                        }
-                    } catch (saveError) {
-                        console.warn('Saving the hash cache after a declined Show failed:', saveError);
-                    }
-                    // The save awaited: a folder switch, Restore Order, an AI sort's start or Tournament entry
-                    // during it made the entry stale, and its offer must not reappear in the new state (§ 6.4, F2).
-                    if (this._isStaleSimilarityRun(entry)) {
-                        return;
-                    }
-                }
-                this._offerSimilarityOrder(entry);
-            }
-            // 'stale': a folder switch, Restore Order, Tournament entry or an AI sort's start changed the order during
-            // the apply (F2); the offer stays dismissed.
-        } catch (error) {
-            // A folder switch during the apply made the entry stale: its placement stopped, and says nothing.
-            if (!this._isStaleSimilarityRun(entry)) {
-                console.error('Error applying the similarity order:', error);
-                this.showNotification(`❌ Error: ${error.message}`, 'error');
-            }
-        } finally {
-            // The placement may have drawn the progress card (with no Cancel: no abort reaches Show, M7); a sort card
-            // with no sort running can only be Show's leftover (core/progress.js, PR #85 review #14).
-            this.progressCard.clearIfOrphaned();
-        }
-    }
-
-    // The main-thread route, the pool's fallback lane. Its JXL decodes queue with the workers' (_decodeJxlForHash).
-    computePerceptualHash(filePath, isStopped = null) {
-        return MainThreadHash.hashFile(filePath, {
-            isJxl: (p) => this.isJxl(p),
-            decodeJxl: (p) => this._decodeJxlForHash(p, isStopped),
-            releaseVideo: (v) => this._releaseVideo(v),
-        });
-    }
-
-    // Every JXL decode a hash asks for, one at a time app-wide (core/media.js, PR #87 review #1). `isStopped` lets a
-    // stopped run's queued decode skip its turn.
-    _decodeJxlForHash(filePath, isStopped = null) {
-        return this.media.decodeJxlForHash(filePath, { signal: stoppedSignal(isStopped) });
-    }
-
-    // The parity diagnostic (G2 PR 2 T6, spec § 9.1, B5): every image on both hash routes, the report to the perf log.
-    // It sorts nothing, writes no cache and offers nothing. It takes a run like a sort (the Cancel branch above aborts
-    // its controller; a folder load makes it stale), and a stale run writes nothing at all.
-    async _runHashParity() {
-        const images = this.mediaFiles.filter((f) => !HashPool.isVideoPath(f.path)).map((f) => f.path);
-        const videos = this.mediaFiles.length - images.length;
-        // Always, whatever the folder's size: the second pass freezes the app (Review Focus #5).
-        const confirmed = confirm(
-            `Hash parity check: ${images.length} images are hashed by both routes. ` +
-                `Nothing is sorted and no cache is written.\n\n` +
-                `The second pass runs on the main thread, so the app will not respond for several minutes.\n\n` +
-                `Continue?`
-        );
-        if (!confirmed) {
-            return;
-        }
-        this._dismissSimilarityOffer();
-        const run = {
-            gen: this._bumpSimilarityRunGen(),
-            folder: this.baseFolderPath,
-            controller: new AbortController(),
-        };
-        let pool = null;
-        try {
-            this._beginSimilarityRunState(run);
-            pool = this._createHashPool();
-            const report = await HashParity.runHashParity(pool, images, {
-                signal: run.controller.signal,
-                // A stale run draws no card: the folder load that made it so cleared it.
-                onProgress: (phase, current, total) => {
-                    if (!this._isStaleSimilarityRun(run)) {
-                        this.updateSortProgress({ phase, current, total });
-                    }
-                },
-                isJxl: (p) => this.isJxl(p),
-                videos,
-            });
-            if (this._isStaleSimilarityRun(run)) {
-                return;
-            }
-            for (const line of HashParity.formatParityLines(report, { folder: run.folder })) {
-                window.electronAPI?.logPerf?.(line);
-            }
-            this.lastHashParityReport = report;
-            this.clearProgressNotification();
-            if (report.outcome === 'cancelled') {
-                this.showNotification('❌ Parity check cancelled', 'info');
-            } else {
-                this.showNotification(
-                    'Parity check done — see the perf log',
-                    report.verdict === 'pass' ? 'success' : 'warning'
-                );
-            }
-        } catch (error) {
-            if (!this._isStaleSimilarityRun(run)) {
-                console.error('Hash parity check failed:', error);
-                this.clearProgressNotification();
-                this.showNotification(`❌ Error: ${error.message}`, 'error');
-            }
-        } finally {
-            pool?.terminate();
-            this._endSimilarityRunState(run);
-        }
-    }
-
-    // Read-only views of this.sorting (v2 P1b D15), kept until P1b's PR 2 rewires their readers: a write throws.
-    get isComputingHashes() {
-        return this.sorting.isRunning('similarity');
-    }
-    get sortAbortController() {
-        return this.sorting.controller;
-    }
-
-    // A similarity run's hold on the sort button and the shared abort controller, for a sort and the parity check
-    // alike (PR #87 review, held back: the parity check copied the run's). The button stays enabled: its press is now
-    // the run's Cancel.
-    _beginSimilarityRunState(run) {
-        this.sorting.begin('similarity', run.controller);
-        this.sortSimilarityBtn.querySelector('.btn-label').textContent = 'Cancel';
-        this.sortSimilarityBtn.disabled = false;
-    }
-
-    // Its release, in the run's finally. The label says what the next press does.
-    _endSimilarityRunState(run) {
-        this.sorting.end(run.controller);
-        this._similarityRunCommitted = false;
-        this.sortSimilarityBtn.disabled = false;
-        this.sortSimilarityBtn.querySelector('.btn-label').textContent = this.isSortedBySimilarity
-            ? 'Restore Order'
-            : 'Sort by Similarity';
-    }
-
-    // A fresh hash pool (G2 PR 2, B4) for one run or one placement. Its workers live for the pool's life, so the
-    // caller terminates it in a finally. The main-thread route (computePerceptualHash) is its fallback lane.
-    _createHashPool() {
-        return new HashPool.HashPool({
-            size: HashPool.POOL_SIZE,
-            createWorker: () => new Worker('hash-worker.js', { type: 'module' }),
-            hashOnMainThread: (p, isStopped) => this.computePerceptualHash(p, isStopped),
-            hashMainUrlPixels: (url) => MainThreadHash.hashImageUrl(url, { wantPixels: true }),
-            makeCanaryImages: () => MainThreadHash.makeCanaryImages(),
-            getJxlPngBytes: async (p, isStopped) => (await this._decodeJxlForHash(p, isStopped)).frames[0].pngBytes,
-            isJxl: (p) => this.isJxl(p),
-            toMediaUrl: MediaUrl.toMediaUrl,
-        });
-    }
-
-    // The one hash-pool sequence (HashPool.hashThroughPool, PR #87 review #11), for a run's hash phase and a
-    // placement's new files: into this folder's hash map, with this page's canary notice and session log.
-    async _hashThroughPool(paths, options) {
-        return HashPool.hashThroughPool(paths, {
-            ...options,
-            createPool: () => this._createHashPool(),
-            store: (path, hash) => this.perceptualHashes.set(path, hash),
-            onCanaryFailure: (detail) => this._reportHashCanaryFailure(detail),
-            log: (message) => window.electronAPI?.logError?.({ level: 'warn', source: 'hash-pool', message }),
-        });
-    }
-
-    // The pool's canary failed, so every file goes to the main-thread route. Said once per run or placement, and
-    // logged.
-    _reportHashCanaryFailure(detail) {
-        this.showNotification('⚠️ Background hashing check failed — hashing on the main thread', 'warning');
-        window.electronAPI?.logError?.({
-            level: 'warn',
-            source: 'hash-pool',
-            message: `Hash canary failed: ${detail}`,
-        });
-    }
-
-    calculateHammingDistance(hash1, hash2) {
-        if (!hash1 || !hash2 || hash1.length !== hash2.length) {
-            return Infinity;
-        }
-
-        let distance = 0;
-        for (let i = 0; i < hash1.length; i++) {
-            if (hash1[i] !== hash2[i]) {
-                distance++;
-            }
-        }
-        return distance;
-    }
-
-    calculateCosineDistance(vec1, vec2) {
-        // Returns 1 (not Infinity, unlike calculateHammingDistance and the worker's calculateCosineDistance)
-        // because cosine distance is bounded [0, 2]; 1 = orthogonal, the natural "no signal" value.
-        // Dead-code path in practice — callers gate every invocation behind clipCache truthy checks.
-        if (!vec1 || !vec2 || vec1.length !== vec2.length) return 1;
-        let dot = 0;
-        for (let i = 0; i < vec1.length; i++) dot += vec1[i] * vec2[i];
-        return 1 - dot;
-    }
-
-    // Run sorting in Web Worker to prevent UI freeze when window is minimized
-    // An abort stops the sort here, not in the worker: sorting-worker.js's loops are synchronous and keep posting
-    // progress until they end (T3 review), so no `{type:'abort'}` is posted (the worker's abort flag stays as its
-    // message contract, unused by the renderer). On abort this call terminates its worker, rejects at once, and
-    // ignores any message still queued, so a cancelled or stale similarity run neither waits out the sort nor
-    // re-creates the progress card it no longer owns.
-    runSortingWorker(data) {
-        const controller = this.sortAbortController;
-        return new Promise((resolve, reject) => {
-            if (controller?.signal.aborted) {
-                reject(new Error('Sorting cancelled by user'));
-                return;
-            }
-
-            // Terminate previous worker if exists
-            if (this.sortingWorker) {
-                this.sortingWorker.terminate();
-            }
-
-            let worker;
-            try {
-                worker = new Worker('sorting-worker.js');
-                this.sortingWorker = worker;
-            } catch (err) {
-                console.error('Failed to create sorting worker:', err);
-                // Fall back to main thread sorting
-                reject(new Error('Web Worker not supported, please try again'));
-                return;
-            }
-
-            this.sortingWorker.onmessage = (e) => {
-                if (controller?.signal.aborted) {
-                    return; // aborted: this call has already rejected and owns nothing any more
-                }
-                const { type, sortedPaths, message, current, total } = e.data;
-
-                switch (type) {
-                    case 'progress':
-                        this.updateSortProgress({ phase: message, current, total });
-                        break;
-                    case 'complete':
-                        this.sortingWorker.terminate();
-                        this.sortingWorker = null;
-                        resolve(sortedPaths);
-                        break;
-                    case 'error':
-                        this.sortingWorker.terminate();
-                        this.sortingWorker = null;
-                        reject(new Error(message));
-                        break;
-                }
-            };
-
-            this.sortingWorker.onerror = (err) => {
-                console.error('Sorting worker error:', err);
-                this.sortingWorker.terminate();
-                this.sortingWorker = null;
-                reject(new Error('Sorting worker failed: ' + err.message));
-            };
-
-            // Set up abort handling: stop this call's worker and settle now, without waiting for the sort.
-            if (controller) {
-                controller.signal.addEventListener(
-                    'abort',
-                    () => {
-                        worker.terminate();
-                        if (this.sortingWorker === worker) {
-                            this.sortingWorker = null;
-                        }
-                        reject(new Error('Sorting cancelled by user'));
-                    },
-                    { once: true }
-                );
-            }
-
-            // Send sorting request to worker
-            this.sortingWorker.postMessage({ type: 'startSort', data });
-        });
-    }
-
-    // Folder-explicit (G2 spec § 6.4): reads folderPath's cache, and loads nothing (returns 0) when that folder is
-    // no longer the open one once the read resolves, so one folder's hashes never land in another's map. A load
-    // that parsed a cache object marks the folder merged (saveHashCache then skips its read); a missing or invalid
-    // file clears the mark; a load gone stale leaves it alone (PR #85 #20).
-    async loadHashCache(folderPath = this.baseFolderPath) {
-        if (!folderPath) return 0;
-
-        try {
-            const cacheData = await window.electronAPI.readFolderCache(folderPath, 'hash');
-            if (folderPath !== this.baseFolderPath) return 0;
-            this._hashCacheMergedFolder = null;
-
-            if (cacheData) {
-                const cache = JSON.parse(cacheData);
-                if (!cache || typeof cache !== 'object' || Array.isArray(cache)) return 0;
-                // Convert cache entries back to a Map with full paths, built aside and swapped in only if the
-                // folder is still open after the awaits below.
-                const loaded = new Map();
-                for (const [fileName, hash] of Object.entries(cache)) {
-                    // The file lives in the media folder, so its values are untrusted (G1): only a
-                    // blockhash bit string may reach calculateHammingDistance, whose loop runs to
-                    // hash.length. Anything else is skipped and simply recomputed.
-                    if (typeof hash !== 'string' || hash.length > 4096 || !/^[01]+$/.test(hash)) continue;
-                    // Reconstruct full path from base folder + filename
-                    const fullPath = await window.electronAPI.path.join(folderPath, fileName);
-                    loaded.set(fullPath, hash);
-                }
-                if (folderPath !== this.baseFolderPath) return 0;
-                this.perceptualHashes = loaded;
-                this._hashCacheMergedFolder = folderPath;
-                console.log(`Loaded ${this.perceptualHashes.size} hashes from cache`);
-                return this.perceptualHashes.size;
-            }
-        } catch (_error) {
-            // Cache file doesn't exist or is invalid, start fresh
-            if (folderPath === this.baseFolderPath) {
-                this._hashCacheMergedFolder = null;
-            }
-            console.log('No hash cache found, will compute fresh hashes');
-        }
-        return 0;
-    }
-
-    // Folder-explicit (G2 spec § 6.4): writes nothing unless folderPath is the open folder, and then writes the
-    // entries it holds at the call (copied before any await) to folderPath, never to whatever opens meanwhile.
-    // Merge on save (G2 PR 1, F5), like saveSortCache's read-before-write: read-folder-cache returns null for ANY read
-    // error, so an unreadable file looks missing, and a save of the in-memory hashes alone would overwrite the whole
-    // file with a partial set. The file's entries are kept, under the same validation loadHashCache applies (the
-    // file is untrusted folder content), and the in-memory entries overlay them. The merge runs once per folder
-    // (PR #85 #20): its disk-only entries join memory, so later saves write memory alone, with no read. A load that
-    // parsed the file already counts as the merge (_hashCacheMergedFolder).
-    // Returns true when written, false when the write failed, null when folderPath is not open (nothing written). The
-    // caller posts the user-facing warning, so a run posts it once, not once per periodic save (PR #85 #18).
-    async saveHashCache(folderPath = this.baseFolderPath) {
-        if (!folderPath || folderPath !== this.baseFolderPath) return null;
-
-        try {
-            const entries = [...this.perceptualHashes.entries()];
-            const cacheFile = await window.electronAPI.path.join(folderPath, '.hash_cache.json');
-            // Store only filenames as keys, not full paths
-            const cache = {};
-            if (this._hashCacheMergedFolder !== folderPath) {
-                let existing = null;
-                try {
-                    existing = JSON.parse(await window.electronAPI.readFolderCache(folderPath, 'hash'));
-                } catch (_e) {
-                    // Unreadable or invalid: memory only, as before
-                }
-                if (existing && typeof existing === 'object' && !Array.isArray(existing)) {
-                    for (const [fileName, hash] of Object.entries(existing)) {
-                        if (typeof hash === 'string' && hash.length <= 4096 && /^[01]+$/.test(hash)) {
-                            cache[fileName] = hash;
-                        }
-                    }
-                }
-                // The folder changed during the read: the map is the new folder's now, so it is left alone, and the
-                // merge is still written to folderPath below.
-                if (folderPath === this.baseFolderPath) {
-                    for (const [fileName, hash] of Object.entries(cache)) {
-                        const fullPath = window.electronAPI.path.join(folderPath, fileName);
-                        if (!this.perceptualHashes.has(fullPath)) {
-                            this.perceptualHashes.set(fullPath, hash);
-                        }
-                    }
-                    this._hashCacheMergedFolder = folderPath;
-                }
-            }
-            for (const [fullPath, hash] of entries) {
-                // Extract filename from full path
-                const fileName = await window.electronAPI.path.basename(fullPath);
-                cache[fileName] = hash;
-            }
-            const res = await window.electronAPI.writeFolderCache(folderPath, 'hash', JSON.stringify(cache, null, 2));
-            if (!res?.success) {
-                throw new Error(res?.error || 'write failed'); // a refused write is reported, not silent
-            }
-            console.log(`Hash cache saved to: ${cacheFile}`);
-            return true;
-        } catch (error) {
-            console.error('Failed to save hash cache:', error);
-            return false;
-        }
-    }
-
-    // ==================== SORT CACHE METHODS ====================
-
-    // Folder-explicit (G2 spec § 6.4, M4): reads folderPath's cache, and returns nothing when that folder is no
-    // longer the open one once the read resolves.
-    async loadSortCache(algorithm, folderPath = this.baseFolderPath) {
-        if (!folderPath) return null;
-
-        try {
-            const cacheData = await window.electronAPI.readFolderCache(folderPath, 'sort');
-            if (folderPath !== this.baseFolderPath) return null;
-
-            if (cacheData) {
-                const cache = JSON.parse(cacheData);
-                if (cache[algorithm] && cache[algorithm].sortedPaths) {
-                    return cache[algorithm];
-                }
-            }
-        } catch (_error) {
-            // Cache file doesn't exist or is invalid
-            console.log('No sort cache found for algorithm:', algorithm);
-        }
-        return null;
-    }
-
-    // Folder-explicit (G2 spec § 6.4): reads and writes folderPath only.
-    async saveSortCache(algorithm, sortedPaths, startFile, folderPath = this.baseFolderPath) {
-        if (!folderPath) return;
-
-        try {
-            // Load existing cache or create new
-            let cache = {};
-            try {
-                const existingData = await window.electronAPI.readFolderCache(folderPath, 'sort');
-                if (existingData) {
-                    cache = JSON.parse(existingData);
-                }
-            } catch (_e) {
-                // No existing cache, start fresh
-            }
-            // The file is folder content: JSON that is not a plain object ([] would drop the entry when stringified,
-            // null or a string would throw on the assignment) starts fresh (PR #85 #17).
-            if (!cache || typeof cache !== 'object' || Array.isArray(cache)) {
-                cache = {};
-            }
-
-            // Store only filenames, not full paths
-            const fileNames = [];
-            for (const fullPath of sortedPaths) {
-                const fileName = await window.electronAPI.path.basename(fullPath);
-                fileNames.push(fileName);
-            }
-
-            // Get start file name
-            let startFileName = null;
-            if (startFile) {
-                startFileName = await window.electronAPI.path.basename(startFile);
-            }
-
-            cache[algorithm] = {
-                algorithm,
-                sortedPaths: fileNames,
-                timestamp: Date.now(),
-                startFile: startFileName,
-                totalFiles: fileNames.length,
-            };
-
-            const res = await window.electronAPI.writeFolderCache(folderPath, 'sort', JSON.stringify(cache, null, 2));
-            if (!res?.success) {
-                throw new Error(res?.error || 'write failed');
-            }
-            console.log(`Sort cache saved for ${algorithm}: ${fileNames.length} files`);
-        } catch (error) {
-            console.error('Failed to save sort cache:', error);
-            this.showNotification('⚠️ Failed to save sort cache', 'warning');
-        }
-    }
-
-    // Folder-explicit (G2 spec § 6.4): reads and writes folderPath only.
-    async deleteSortCache(algorithm, folderPath = this.baseFolderPath) {
-        if (!folderPath) return;
-
-        try {
-            let existingData;
-            try {
-                existingData = await window.electronAPI.readFolderCache(folderPath, 'sort');
-            } catch (_e) {
-                // Cache file does not exist — nothing to delete
-                return;
-            }
-
-            let cache = {};
-            if (existingData) {
-                try {
-                    cache = JSON.parse(existingData);
-                } catch (_e) {
-                    // Malformed cache — overwrite with empty object
-                    cache = {};
-                }
-            }
-            // Valid JSON that is not a plain object (null would throw below) holds no entry to delete (PR #85 #17).
-            if (!cache || typeof cache !== 'object' || Array.isArray(cache)) {
-                cache = {};
-            }
-
-            if (!cache[algorithm]) return;
-
-            delete cache[algorithm];
-            const res = await window.electronAPI.writeFolderCache(folderPath, 'sort', JSON.stringify(cache, null, 2));
-            if (!res?.success) {
-                throw new Error(res?.error || 'write failed');
-            }
-            console.log(`Sort cache deleted for algorithm: ${algorithm}`);
-        } catch (error) {
-            console.error('Failed to delete sort cache entry:', error);
-            this.showNotification('⚠️ Failed to delete sort cache', 'warning');
-        }
-    }
-
-    // Computes a cached order over the files listed now and returns it with its stats; it never writes
-    // this.mediaFiles (G2 PR 1: _applySimilarityOrder commits). `isLive` is the only liveness check (R-T4b): the
-    // apply function passes its entry's (not stale, its own signal not aborted). After every await, a placement
-    // no longer live throws before it stores a hash, reports progress or returns. Passed through to the placement, with
-    // `hashing` (insertNewFilesInSortedOrder's).
-    async applyCachedSortOrder(cachedData, algorithm, isLive = null, hashing = null) {
-        // The default (null) is the shared sortAbortController, for a direct caller.
-        const live = isLive ?? (() => !this.sortAbortController?.signal.aborted);
-        const assertLive = () => {
-            if (!live()) {
-                throw new Error('Sorting cancelled by user');
-            }
-        };
-        // Get current file names in folder, from each listed file's name (PR #85 #22): no await before the placement,
-        // so the live list cannot change under this loop.
-        const currentFileNames = new Set();
-        const fileNameToFile = new Map();
-        for (const file of this.mediaFiles) {
-            currentFileNames.add(file.name);
-            fileNameToFile.set(file.name, file);
-        }
-
-        // Separate cached files that still exist vs new files
-        const cachedOrder = [];
-        const removedFiles = [];
-        for (const fileName of cachedData.sortedPaths) {
-            if (currentFileNames.has(fileName)) {
-                cachedOrder.push(fileNameToFile.get(fileName));
-                currentFileNames.delete(fileName); // Mark as processed
-            } else {
-                removedFiles.push(fileName);
-            }
-        }
-
-        // Remaining files in currentFileNames are new files
-        const newFiles = [];
-        for (const fileName of currentFileNames) {
-            newFiles.push(fileNameToFile.get(fileName));
-        }
-
-        // If we have new files, find best positions for them
-        let order;
-        if (newFiles.length > 0 && cachedOrder.length > 0) {
-            this.updateSortProgress({ phase: `Inserting ${newFiles.length} new files…` });
-            // Prefer explicit algorithm from caller; fall back to the cache entry's algorithm
-            // field (added in feature/clip-sort-followups). Old caches without either route
-            // safely through the Hamming else-branch.
-            order = await this.insertNewFilesInSortedOrder(
-                cachedOrder,
-                newFiles,
-                algorithm ?? cachedData.algorithm,
-                isLive,
-                hashing
-            );
-            assertLive();
-        } else {
-            // Just use cached order (new files at end if any)
-            order = [...cachedOrder, ...newFiles];
-        }
-
-        return {
-            order,
-            stats: {
-                cached: cachedOrder.length,
-                removed: removedFiles.length,
-                added: newFiles.length,
-            },
-        };
-    }
-
-    // Returns sortedFiles with newFiles placed by similarity; never writes this.mediaFiles. Throws
-    // 'Sorting cancelled by user' at the top of each placement iteration and after every await (the hash pool's
-    // canary, each of its results, the 25-file yield) once `isLive()` turns false (G2 PR 1 R-T4a/R-T4b, PR 2 B4):
-    // the last await must not resolve into a hash write or a progress call. The pool is terminated in a finally.
-    // `isLive` is the only check; the default (for a direct caller) is the shared sortAbortController, the apply
-    // function's is its entry's. `hashing`: the apply function's { signal, stats?, onResult? } for the pool. The header
-    // stays on one line (no arrow default) so the tests' method-header scan can read it.
-    async insertNewFilesInSortedOrder(sortedFiles, newFiles, algorithm, isLive = null, hashing = null) {
-        // The default (null) is the shared sortAbortController, for a direct caller.
-        const live = isLive ?? (() => !this.sortAbortController?.signal.aborted);
-        const assertLive = () => {
-            if (!live()) {
-                throw new Error('Sorting cancelled by user');
-            }
-        };
-        const insertions = [];
-
-        if (algorithm === 'clip') {
-            // CLIP path: score by cosine distance over clipCache vectors.
-            // Files without CLIP vectors are end-appended (matches sortMediaBySimilarityClip's
-            // first-time-sort fallback). No on-demand CLIP extraction here — the cache-hit
-            // path is expected to be near-instant; firing main-process inference would
-            // add ~100-200ms per missing file via IPC.
-            for (let i = 0; i < newFiles.length; i++) {
-                assertLive();
-                const newFile = newFiles[i];
-                const newVec = this.clipCache.get(newFile.path);
-
-                if (!newVec) {
-                    insertions.push({ file: newFile, index: sortedFiles.length, distance: Infinity });
-                    continue;
-                }
-
-                let bestIndex = sortedFiles.length;
-                let bestScore = Infinity;
-
-                for (let j = 0; j <= sortedFiles.length; j++) {
-                    let score = 0;
-                    let count = 0;
-
-                    if (j > 0) {
-                        const prevVec = this.clipCache.get(sortedFiles[j - 1].path);
-                        if (prevVec) {
-                            score += this.calculateCosineDistance(newVec, prevVec);
-                            count++;
-                        }
-                    }
-
-                    if (j < sortedFiles.length) {
-                        const nextVec = this.clipCache.get(sortedFiles[j].path);
-                        if (nextVec) {
-                            score += this.calculateCosineDistance(newVec, nextVec);
-                            count++;
-                        }
-                    }
-
-                    if (count > 0) {
-                        score = score / count;
-                        if (score < bestScore) {
-                            bestScore = score;
-                            bestIndex = j;
-                        }
-                    }
-                }
-
-                insertions.push({ file: newFile, index: bestIndex, distance: bestScore });
-
-                if ((i + 1) % 10 === 0 || i === newFiles.length - 1) {
-                    this.updateSortProgress({ phase: 'Placing new files', current: i + 1, total: newFiles.length });
-                }
-                if ((i + 1) % 25 === 0) {
-                    await new Promise((resolve) => setTimeout(resolve, 0));
-                    assertLive();
-                }
-            }
-        } else {
-            // Hash path (vptree, mst, simple, or undefined). The new files with no hash are hashed first, through the
-            // one pool sequence (_hashThroughPool): a stale placement must not put a folder's hashes into the map of
-            // the folder open now (spec A6). Its signal stops the pool on a Cancel or a gen bump (PR #87 review #10).
-            const missing = newFiles.filter((f) => !this.perceptualHashes.has(f.path)).map((f) => f.path);
-            await this._hashThroughPool(missing, {
-                assertLive,
-                signal: hashing?.signal ?? null,
-                stats: hashing?.stats ?? null,
-                onResult: hashing?.onResult ?? null,
-                onProgress: (done) =>
-                    this.updateSortProgress({ phase: 'Hashing new files', current: done, total: missing.length }),
-            });
-
-            // The placement: a file with no hash (its hash failed) goes to the end.
-            for (let i = 0; i < newFiles.length; i++) {
-                assertLive();
-                const newFile = newFiles[i];
-
-                const newHash = this.perceptualHashes.get(newFile.path);
-                if (!newHash) {
-                    insertions.push({ file: newFile, index: sortedFiles.length, distance: Infinity });
-                    continue;
-                }
-
-                let bestIndex = sortedFiles.length;
-                let bestScore = Infinity;
-
-                for (let j = 0; j <= sortedFiles.length; j++) {
-                    let score = 0;
-                    let count = 0;
-
-                    if (j > 0) {
-                        const prevHash = this.perceptualHashes.get(sortedFiles[j - 1].path);
-                        if (prevHash) {
-                            score += this.calculateHammingDistance(newHash, prevHash);
-                            count++;
-                        }
-                    }
-
-                    if (j < sortedFiles.length) {
-                        const nextHash = this.perceptualHashes.get(sortedFiles[j].path);
-                        if (nextHash) {
-                            score += this.calculateHammingDistance(newHash, nextHash);
-                            count++;
-                        }
-                    }
-
-                    if (count > 0) {
-                        score = score / count;
-                        if (score < bestScore) {
-                            bestScore = score;
-                            bestIndex = j;
-                        }
-                    }
-                }
-
-                insertions.push({ file: newFile, index: bestIndex, distance: bestScore });
-
-                if ((i + 1) % 10 === 0 || i === newFiles.length - 1) {
-                    this.updateSortProgress({ phase: 'Placing new files', current: i + 1, total: newFiles.length });
-                }
-                if ((i + 1) % 25 === 0) {
-                    await new Promise((resolve) => setTimeout(resolve, 0));
-                    assertLive();
-                }
-            }
-        }
-
-        // Sort insertions by index descending so we can insert without affecting indices
-        insertions.sort((a, b) => b.index - a.index);
-
-        const result = [...sortedFiles];
-        for (const { file, index } of insertions) {
-            result.splice(index, 0, file);
-        }
-
-        return result;
-    }
-
     // ==================== ML PREDICTION METHODS ====================
 
     /**
@@ -8852,10 +7231,11 @@ class MediaViewer {
                         current: message.current,
                         total: message.total,
                     });
-                } else if (!this.isComputingHashes) {
+                } else if (!this.sorting.isRunning()) {
                     // No card (e.g. requestPredictionScores() firing from handleCancel's undo
                     // branches, initComplete, or background extraction finishing while no sort is
-                    // active) — keep the counts the plain-text form would otherwise lose.
+                    // active) — keep the counts the plain-text form would otherwise lose. Not while any
+                    // owner's run is on: another module's sort card stays a card (PR #1 review round 2).
                     this.updateProgressNotification(
                         hasCounts ? `${message.message} ${message.current}/${message.total}` : message.message
                     );
@@ -9258,8 +7638,8 @@ class MediaViewer {
     }
 
     // True when CLIP is enabled and at least one current file lacks an in-memory CLIP vector.
-    // Gates the lazy on-demand extraction trigger in handleSortBySimilarity's CLIP branch so a
-    // repeat CLIP sort (vectors already in memory) does not needlessly reload the ~40s feature
+    // Gates the lazy on-demand extraction trigger in the similarity module's CLIP sort (core's features service,
+    // needsExtraction) so a repeat CLIP sort (vectors already in memory) does not needlessly reload the ~40s feature
     // cache. See docs/superpowers/specs/2026-06-25-extraction-timing-design.md (D3).
     clipVectorsNeedExtraction() {
         if (!this.enableClipFeatures) return false;
@@ -9383,7 +7763,7 @@ class MediaViewer {
     // mutual-exclusion guard blocks similarity too). The pending promise must be settled.
     _abortInFlightPredictionSort(reason = 'folder changed') {
         this.sortRunId++;
-        this.sortAbortController?.abort();
+        this.sorting.controller?.abort();
         const pendingReject = this._mlSortReject;
         this._mlSortResolve = null;
         this._mlSortReject = null;
@@ -9881,8 +8261,8 @@ class MediaViewer {
     }
 
     // One perf-log line per sort run: the AI sort's (G3 spec § 7, from handleSortByPrediction's finally; read back
-    // beside the "ML training:" line the training phase writes) and the similarity sort's (G2 spec A2, from
-    // handleSortBySimilarity's finally). The outcome, the total, each phase that ran, and the file count. The
+    // beside the "ML training:" line the training phase writes) and the similarity module's (G2 spec A2, from its
+    // run's finally, through host.sorting.logRun). The outcome, the total, each phase that ran, and the file count. The
     // label defaults to "AI sort"; the count to the live list, which the similarity sort replaces with its
     // snapshot's length.
     _logSortPerf(perf) {

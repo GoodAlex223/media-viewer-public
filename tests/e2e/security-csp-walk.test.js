@@ -103,8 +103,10 @@ test('the main flows run with zero CSP violations', async () => {
     await waitForIdle();
 
     // Similarity sort (sorting worker + perceptual hashes).
-    await page.evaluate(() => window.mediaViewer.handleSortBySimilarity());
-    await page.waitForFunction(() => !window.mediaViewer.isComputingHashes, null, { timeout: 60_000 });
+    await page.evaluate(() => window.mediaViewer.modules.similarity.handleSortBySimilarity());
+    await page.waitForFunction(() => !window.mediaViewer.modules.similarity.isComputingHashes, null, {
+        timeout: 60_000,
+    });
     await waitForIdle();
 
     // AI sort (ML worker, feature worker, face detection inside feature extraction). CLIP stays off:

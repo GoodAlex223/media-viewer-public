@@ -20,8 +20,8 @@ System architecture and component relationships for Media Viewer.
 │  ┌──────────────┐                  ┌───────────────────────────────┐ │
 │  │ File System  │                  │         Web Workers           │ │
 │  │ Operations   │                  │  ┌─────────────────────────┐  │ │
-│  └──────────────┘                  │  │ sorting-worker.js       │  │ │
-│                                    │  │ (similarity sorting)    │  │ │
+│  └──────────────┘                  │  │ modules/similarity/     │  │ │
+│                                    │  │ (sort + hash workers)   │  │ │
 │                                    │  ├─────────────────────────┤  │ │
 │                                    │  │ ml-worker.js            │  │ │
 │                                    │  │ (ML prediction)         │  │ │
@@ -74,8 +74,6 @@ Exposes named, single-purpose calls via `contextBridge` (`window.electronAPI.*`)
 
 | Class | Purpose |
 |-------|---------|
-| `MinHeap` | Priority queue for MST algorithm |
-| `VPTree` | Vantage-point tree for similarity search |
 | `MediaViewer` | Main application class |
 
 **MediaViewer Responsibilities**:
@@ -84,13 +82,13 @@ Exposes named, single-purpose calls via `contextBridge` (`window.electronAPI.*`)
 - Media display (images and videos)
 - Zoom and pan: delegated to `ZoomManager` (`zoom.js`, `this.zoom`); MediaViewer resets a side's zoom on each render and attaches each new media element
 - Rating workflow
-- Similarity sorting orchestration
+- The sort and order core: one sort run, the order commit, Restore Order (the similarity sort itself is a module since v2 P1b)
 - Settings management
 - Notification system
 
-### Web Worker (`sorting-worker.js`)
+### Web Worker (`modules/similarity/workers/sorting-worker.js`)
 
-**Responsibility**: CPU-intensive sorting algorithms (runs in separate thread).
+**Responsibility**: CPU-intensive sorting algorithms (runs in separate thread). The similarity module's since v2 P1b; `MinHeap` (the MST's priority queue) and `VPTree` (the vantage-point tree) live here.
 
 **Why Worker**: Chromium throttles timers in background/minimized windows. Worker thread is not affected.
 
@@ -276,15 +274,18 @@ media_viewer/
 │   │   └── features-service.js #  v2 P1b: core's features service for modules (until P4a)
 │   ├── fullscreen.js, zoom.js, tournament.js, tournament-engine.js, ml-training.js
 │   ├── feature-cache-store.js, coalescing-saver.js, like-or-skip.js, recent-folders.js
-│   ├── similarity-sort.js, media-url.js, perceptual-hash.js, main-thread-hash.js
-│   ├── hash-pool.js, hash-parity.js, compare-queue.js
+│   ├── media-url.js, compare-queue.js
 │   └── face-detector.js       # Classic script
 ├── Workers
-│   ├── sorting-worker.js, ml-worker.js, feature-worker.js   # Classic workers
-│   └── hash-worker.js, jxl-decode-worker.js                  # Module workers
+│   ├── ml-worker.js, feature-worker.js   # Classic workers
+│   └── jxl-decode-worker.js              # Module worker
 ├── Shared (worker and page)
 │   └── feature-extractor.js, ml-model.js, media-formats.js, feature-cache-transport.js
-├── modules/                   # v2: first-party modules (none yet in P1a; P1b adds similarity)
+├── modules/                   # v2: first-party modules
+│   └── similarity/            #   v2 P1b: the similarity sort
+│       ├── module.json        #     Its manifest: the sort slot, two folder files, two workers, two legacy settings
+│       ├── ui/                #     The run, controls, caches, hash routes (pool, main-thread route, parity), blockhash
+│       └── workers/           #     sorting-worker.js (classic), hash-worker.js (module)
 ├── vendor/                    # jxl-oxide-wasm, lucide
 ├── scripts/                   # Maintenance and hook scripts (Node)
 ├── tests/                     # Vitest units; tests/e2e/ Playwright (fixtures/modules/: the E2E test modules)
@@ -322,16 +323,17 @@ media_viewer/
 
 ## Modules (v2)
 
-The app is growing into a core plus modules. P1a built the host; P1b moves the first feature (similarity) onto it. Design: [v2 modules spec](superpowers/specs/2026-10-22-v2-modules-design.md).
+The app is growing into a core plus modules. P1a built the host; P1b moved the first feature, the similarity sort, onto it (`modules/similarity/`; its rules: `.claude/rules/similarity.md`). Design: [v2 modules spec](superpowers/specs/2026-10-22-v2-modules-design.md).
 
 - **Roots.** Main reads `modules/<id>/module.json` in the app folder as data. An E2E launch adds `tests/e2e/fixtures/modules/` as a second root, only when both `MV_E2E_STATE_DIR` and `MV_E2E_MODULE_ROOT` are set.
-- **Registry** (`main/module-registry.js`). Validates each manifest strictly: unknown keys are refused, and keys for later phases must be empty. P1b gives four keys their meaning: `uses` (core's services: `features`), `contributes` (`sortSlot`, one module at most), `workers` (files under `workers/`) and `legacySettingsKeys` (bare `localStorage` keys a module keeps under their old names, never one of core's `CORE_SETTINGS_KEYS`, one owner each). It resolves `requires`/`optional` in dependency order. A cycle, a duplicate id or a folder file two modules declare makes every module involved invalid. The toggles live in `userData/modules.json` and take effect on restart. The names of today's per-folder files are reserved for core.
+- **Registry** (`main/module-registry.js`). Validates each manifest strictly: unknown keys are refused, and keys for later phases must be empty. P1b gives four keys their meaning: `uses` (core's services: `features`), `contributes` (`sortSlot`, one module at most), `workers` (files under `workers/`) and `legacySettingsKeys` (bare `localStorage` keys a module keeps under their old names, never one of core's `CORE_SETTINGS_KEYS`, one owner each). It resolves `requires`/`optional` in dependency order. A cycle, a duplicate id or a folder file two modules declare makes every module involved invalid. The toggles live in `userData/modules.json` and take effect on restart. The names of the per-folder files core still owns are reserved for it (the hash and sort caches are the similarity module's since P1b).
 - **Host** (`core/module-host.js`). Imports each enabled module and calls `activate(host)`, within 5 s for the import and activation together. A module that throws or hangs fails alone, and its dependents are blocked. Each module gets a frozen host: P1a's `module`, `log`, `settings`, `ui`, `folder`, `files`, `store`, and P1b's `sorting`, `order`, `actions`, `progress`, `render`, `media`, `path`, `services`. Each P1b group is a thin call into a core file: the one sort run (`core/sorting.js`), the order commit and its signals (`core/order.js`), the progress card (`core/progress.js`), the hash JXL queue (`core/media.js`) and core's `features` (`core/features-service.js`). A disposed module's calls refuse with no effect, except what its run's `finally` gives back; its listeners are dropped.
 - **Folder files.** `host.store.folderFile(name)` reaches only names the module declared, through `folder-file-*` channels that check the owner and the name in main. A read is `ok`, `absent` or `unreadable`, and a failed read is never `absent`. Each call is checked against its folder visit at the call: a save asked for while the visit is live (including in `onVisitEnd`) reaches that folder, and a later one is refused. One module's calls on one name run in the order they were made, reads included (main orders them ahead of the IPC guard's async checks), and a write takes plain JSON only.
 - **Boundaries.**
   - Rule M-1: main never `require`s a module's code. Lint bans a computed `require()`/`import()` in main code, and `tests/module-boundary.test.js` scans the literal ones.
   - Rule M-2: module code reaches the app only through `host`. Lint bans the renderer's globals and document-wide lookups, and `mv/module-imports` keeps a module's imports inside its own folder.
   - The app scheme serves `core/` and a module's `module.json`, `ui/` and `workers/`, never `main/` code.
+- **The similarity module** (`modules/similarity/`, P1b). Its Sort button, algorithm picker and K setting sit in the header's sort slot. It owns the run, the hashing (a per-run pool of hash workers, with the main-thread route as the fallback), the sort worker, and the hash and sort caches as its folder files; core owns the sort run, the progress card, the order commit and Restore Order. Its two settings keep their old `localStorage` keys. Turned off, the slot is empty and the rest of the app works as before.
 - **Restart.** F1's Modules section saves a toggle at once. "Restart now" runs the app's close flow (the tournament leave prompt, the saves, the modules' deactivation) and then relaunches.
 
 ### Adding a new module
@@ -342,4 +344,4 @@ The app is growing into a core plus modules. P1a built the host; P1b moves the f
 
 ---
 
-*Last Updated: 2026-12-04*
+*Last Updated: 2026-12-05*

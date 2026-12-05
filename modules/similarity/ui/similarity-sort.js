@@ -1,7 +1,7 @@
 // Similarity sort (G2 hash sort off the renderer) — pure logic: no DOM, no IPC, no MediaViewer state.
 // Spec: docs/superpowers/specs/2026-10-19-g2-hash-sort-off-renderer-design.md
-// media-viewer.js imports this file as a namespace (`import * as SimilaritySort`), so an extracted-method
-// unit test supplies every function through one global (`globalThis.SimilaritySort`).
+// similarity-module.js imports this file as a namespace (`import * as SimilaritySort`; v2 P1b moved it into the
+// similarity module).
 // alignToLive and the user mark (takeUserMark, userActedSince) moved to core/order.js in v2 P1b (plan D3): they read
 // core state, and this file moves into the similarity module, which may not import core.
 

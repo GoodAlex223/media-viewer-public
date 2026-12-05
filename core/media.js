@@ -1,19 +1,9 @@
 // Media helpers a module reaches through host.media (v2 P1b, plan Task 4): the queue of JXL decodes a hash asks for,
 // moved out of media-viewer.js unchanged, and pass-throughs to the viewer's own media helpers.
 
-// A queued turn's bound: like the main hash route's (main-thread-hash.js MAIN_ROUTE_TIMEOUT_MS, which the renderer
-// passes in while it still imports that file).
+// A queued turn's bound: the main hash route's own (the similarity module's main-thread-hash.js
+// MAIN_ROUTE_TIMEOUT_MS), kept equal by hand, since core may not import a module's file.
 export const HASH_JXL_TURN_TIMEOUT_MS = 30_000;
-
-// A signal-like view over an `isStopped()` function, read when the turn comes up, as isStopped was. The renderer's
-// hash routes stop through a function; a module passes its run's own AbortSignal.
-export function stoppedSignal(isStopped) {
-    return {
-        get aborted() {
-            return Boolean(isStopped?.());
-        },
-    };
-}
 
 export class MediaService {
     #tail = Promise.resolve();

@@ -18,7 +18,7 @@ const { extractFeatures } = require(path.join(REPO, 'feature-extractor.js'));
 async function main() {
     const [dataDir, outDir] = process.argv.slice(2).map((p) => path.resolve(p));
     const { blockhash, HASH_BITS, HASH_CANVAS_SIZE } = await import(
-        pathToFileURL(path.join(REPO, 'perceptual-hash.js')).href
+        pathToFileURL(path.join(REPO, 'modules', 'similarity', 'ui', 'perceptual-hash.js')).href
     );
     const hashes = {};
     const features = {};

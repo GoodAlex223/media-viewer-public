@@ -5,8 +5,8 @@
 **Task Reference**: [WEEKLY.md](../WEEKLY.md) G1 (Dec 7–11, 🏆)
 **Created**: 2026-12-04
 **Status**: Approved 2026-12-04 ("Looks right"), executing natively
-**Last Updated**: 2026-12-04
-**Branches**: PR 1 `g1-v2-p1b-host` (from `main` at `8fa0586`; pushed before G2 by the user's ruling of 2026-12-04, § 4), PR 2 `g1-v2-p1b-similarity` (from `main` after PR 1's merge)
+**Last Updated**: 2026-12-05
+**Branches**: PR 1 `g1-v2-p1b-host` (from `main` at `8fa0586`; pushed before G2 by the user's ruling of 2026-12-04, § 4; merged as `bbb91f4`), PR 2 `g1-v2-p1b-similarity` (from `main` at `bbb91f4`)
 
 **Goal:** the similarity sort runs as the first real module, `modules/similarity/`, and the user notices nothing.
 
@@ -47,7 +47,7 @@
 
 **Success Criteria**:
 - [x] Task 0's baseline recorded (the pinned build `8fa0586`; the 31,913-file stepping run after Task 1's commit, on that same build)
-- [ ] PR 1 merged: the shared pieces in `core/`, the host groups with contract tests and a fixture module, all suites green, no behaviour change
+- [x] PR 1 merged: the shared pieces in `core/`, the host groups with contract tests and a fixture module, all suites green, no behaviour change (`bbb91f4`, 2026-12-04)
 - [ ] PR 2 merged: the module, the renderer clusters gone, tests rewired with no assertion weakened, rules moved with the rule-loss check
 - [ ] Same orders for vptree, mst and clip (and simple below its cap); timings within the bar (design § 7)
 - [ ] Combined line count at or below its pre-PR-1 value
@@ -369,8 +369,8 @@ Design § 7. On `main` after G2's merge (or today's `main` if G2 slips; the log 
 - [x] **Step 1: Suites.** `npx vitest run` and `npm run test:e2e`; counts in § 4.
 - [x] **Step 2: Lines.** `wc -l media-viewer.js` ≤ its value at the branch point; the combined count (renderer + `core/*.js`) measured. **Ask the user** for the ceiling with that number; edit `scripts/renderer-line-ceiling.txt` only after the answer. _(2026-12-04: the user chose to push before G2, so the renderer-only ceiling was lowered to 11,524 and no raise was needed; § 4.)_
 - [x] **Step 3: Docs.** `.claude/rules/core.md` (the five files, one line each, and the delegates); `docs/ARCHITECTURE.md` (core files); `CLAUDE.md`'s Architecture tree; the comment sweep for every moved method name (§ Best Practices).
-- [ ] **Step 4: Push, PR** on `GoodAlex223/media-viewer-public`; ask the user before the review session (`/code-review xhigh`, separate chat).
-- [ ] **Step 5: Review rounds, merge** (the user's consent per PR), then PR 2's branch from the merge.
+- [x] **Step 4: Push, PR** on `GoodAlex223/media-viewer-public`; ask the user before the review session (`/code-review xhigh`, separate chat).
+- [x] **Step 5: Review rounds, merge** (the user's consent per PR), then PR 2's branch from the merge.
 
 ---
 
@@ -519,15 +519,104 @@ Suites at `9a0fe92`: unit 3,589 passed + 1 skipped; full E2E 294 passed, 8 skipp
 
 **The user's ruling (2026-12-04): push PR 1 now, before G2**, one PR at a time (push, review in a separate chat, merge), instead of WEEKLY's "G2 merges before P1b's first push". What that order protected, and what it costs to skip it for PR 1: (1) the push runs the E2E suite with visible windows; (2) the push check counts only `media-viewer.js`, so PR 1's +680 in `core/` is not checked by it. The PR body states the combined count instead, and G2's starting value is still the user's ruling, asked with the count that day (13,063 if PR 1 has merged), so PR 1 needs no raise. The ceiling file is lowered to 11,524. PR 2 continues this plan (Tasks 8–14) with no new design; the closeout runs once, after PR 2 merges.
 
+### 2026-12-04 — PR 1: review and merge
+
+[PR #1](https://github.com/GoodAlex223/media-viewer-public/pull/1) on the public repository (10 commits, all this plan's), pushed at `1d5586c`, reviewed at `/code-review xhigh` in a separate chat over three rounds: 12 findings, then 2, then none. Each finding was checked first-hand before it was fixed (`ddf8159`, `7521794`). Round 1 raised the ceiling 11,524 → 11,531 with the user's approval, asked with the number: the similarity sort refuses another module's run, and a refused press names the run's owner. Its finding #1 had five more refusal sites, and round 2 added two readers; all seven are carried to Task 10 Step 2. Every push ran the full E2E suite (294 passed, 8 skipped). **Merged with the user's consent as `bbb91f4`** (2026-12-04, a merge commit). `media-viewer.js` 11,531, at its ceiling; with `core/*.js`, 13,171. PR 2 must bring the combined count to 12,383 or below, at least 788 lines out.
+
+### 2026-12-05 — PR 2 starts (Tasks 8–14)
+
+Branch `g1-v2-p1b-similarity` from `main` at `bbb91f4`, in a fresh session; the execution ledger carries every ruling so far.
+
+### 2026-12-05 — PR 2, Tasks 8–12
+
+Committed `238b162` (Task 8, the seven files into `modules/similarity/`), `a9fcfa4` (Task 9, the module), `990a6d0` … `f908358` (Task 11, six parts), `6827a28` (Task 10, the renderer's similarity code deleted), `e91a81d` (Task 12, the E2E access paths).
+
+- **Order: Task 11 ran before Task 10.** Task 10's commit would otherwise carry failing glue tests, and the pre-commit hook runs Vitest. Task 11 added the module's own tests (`tests/modules/similarity/`, 14 files, 236 cases) beside the old renderer-extraction cases; Task 10 then deleted the renderer code together with the cases it made unrunnable. Per-case fates are in the execution ledger's workspace.
+- **Suites.** Unit 3,613 → 3,752 passed + 1 skipped (85 files). Full E2E at `e91a81d`: 297 passed, 8 skipped, 0 failed (11.6 min), three new cases included (a saved algorithm reaches the picker at launch; CLIP off with CLIP selected puts the picker back on vptree; with the module off the slot is empty and the AI sort's Restore Order works).
+- **Lines.** `media-viewer.js` 11,531 → 9,911 (−1,620; the ledger's 9,912 was one off); with `core/*.js` 13,171 → 11,543, below the pre-PR-1 12,383 by 840.
+- **Rulings with an effect a user or a later phase may see** (the full list is in the final message):
+  - `read-folder-cache` and `write-folder-cache` stay in main and the preload bridge, with no caller. `tests/bridge-surface.test.js` pins every bridged channel to a main handler, so removing them is a `preload.js` change, which this plan stops on (§ 6).
+  - The module's `testApi` is its instance, so the E2E stands in for its hash pool, main-thread route and sort worker by assigning them on it.
+  - `host.log` gains `warn`: the hash pool's per-file notes were warn-level, and `error` would turn up to 20 a run into ERROR lines.
+  - A cache read that is `unreadable` for a reason other than "does not parse" is never saved over by the module itself; a save whose visit ended during its own read writes nothing (before v2 it wrote to the folder just left; both caches are recomputable).
+  - At a visit's end (the quit), a live run saves its unsaved hashes first, as the run's Cancel did before v2.
+  - The button's label follows `host.order.current()` on each order change. In one hidden state (the drop zone after a failed folder switch) it may differ from before until the next load.
+  - The sort-probe fixture no longer claims the sort slot: two claimants are both invalid (C15), and the app root now always holds the similarity module.
+  - D12: no shared extract helper in this PR; about ten core-side test files keep their own copies (§ 6).
+
+### 2026-12-05 — Task 13: behaviour and timings against the baseline (`8fa0586`)
+
+Branch at `e91a81d` plus docs; the same harness and frozen launcher as Task 0, every window visible throughout.
+
+- **Header** (Step 1): pixel-identical, 0 differing pixels at two instants a second apart. The first capture could not tell: the header fades in on hover over the media, and two captures of the branch alone differed by 132,043 pixels. The shot now pins it shown with no transitions; within one run, the two shots still differ by 29,462 pixels (the media behind the translucent header), the same count on both builds.
+- **Orders** (Step 2): vptree and mst on the 6,745-file folder (6,743 paths each), simple and CLIP on the 128-file copy: every `sortedPaths` and `startFile` equals the baseline's.
+- **Timings** (Step 3), three interleaved pairs on the 6,745-file folder:
+
+  | Measure | Baseline (median) | Branch (median) | Change | Bar |
+  |---|---|---|---|---|
+  | Launch to renderer ready | 963, 925, 927 (927 ms) | 934, 935, 947 (935 ms) | +1.0% | 11.1% |
+  | Folder load to first media loaded | 1,676, 1,765, 1,669 (1,676 ms) | 1,691, 1,746, 1,709 (1,709 ms) | +1.9% | 19.9% |
+  | Next (median of 20) | 182, 170, 169 (170 ms) | 175, 169, 170 (170 ms) | +0.1% | 10% |
+  | Forced re-sort, total | 63,837, 63,842, 63,918 (63,842 ms) | 63,886, 63,944, 63,917 (63,917 ms) | +0.1% | 10% |
+  | **Cache-hit apply, total** | 109, 142, 107 (109 ms) | 143, 161, 131 (143 ms) | **+31.2%** | 26.2% |
+
+  **The cache-hit apply is past its bar.** Investigated: the gap is in its `load` phase (baseline 87, 125, 84 ms; branch 116, 134, 117 ms), the reads of the sort cache (1.0 MB) and the hash cache (2.2 MB) through the module store; `apply` is unchanged (21, 16, 21 against 25, 25, 13 ms). It is the store's read cost Task 6 measured (main parses, checks and copies the value instead of passing text). The forced re-sort shows the same cost in its `load` (about +15 ms) and `save` (about +17 ms), hidden by its 63 s sort. Brought to the user before the merge (design § 7). **The user's ruling (2026-12-05): accept the +34 ms** as a known cost of the store; no text variant. Stepping, the measure the store ruling hinged on, passes.
+- **Cold scale run, stepping** (31,913-file folder, Next every 3 s from the press to the perf line): total 1,094 s (hash 178 s, save 4.6 s, sort 912 s, outcome `offered`) against 1,150 s (238 s, 3.1 s, 909 s). One run each, a day apart, so the hash phase is not compared.
+
+  | Steps | Baseline | Branch |
+  |---|---|---|
+  | Count | 382 | 363 |
+  | Median | 171 ms | 168 ms |
+  | 95th percentile | 217 ms | 218 ms |
+  | Longest | 273 ms | 327 ms |
+  | 250 ms or more | 2 | 7 |
+  | Overlapping a cache save | 159, 236, 171, 188 ms | 160, 157, 165 ms |
+
+  Median and 95th percentile are within the bar. Both runs' longest step is the first, 3 s in, while the hash pool starts; the branch's second-longest (310 ms) falls in the sort phase, which writes no cache. Main's write of a hash-cache save: 5 ms median, 37 ms at most (baseline 5 and 42). The run's two cache files have the baseline's sizes (10,801,828 and 2,633,083 bytes) and were deleted afterwards, after a check that both postdated its start. The store-at-scale ruling (2026-12-04) is met: no text variant is needed for stepping.
+- **Manual smoke** (Step 4), `run-media-viewer` on a copy of the user's profile and an 800-image synthetic folder (hash phase 2.8 s): sort, Next during hashing, the "Show" offer (list and cursor unchanged until Show), Show, Restore Order, Shift+click (a forced re-sort applied at once), CLIP off with CLIP selected (picker, setting and module back on vptree), the module off in F1; then a relaunch on that profile (slot empty, the AI sort trains and sorts, its toggle-off restores the folder order), the module on again; a third launch has the controls and sorts. All passed, no console errors. The relaunch was a close and a launch, not Restart now, which the driver cannot follow; `tests/e2e/modules.test.js` covers that button.
+
+### 2026-12-05 — Task 14 Step 1: the rules move (disposition)
+
+`.claude/rules/similarity.md` (scoped to `modules/similarity/**` and `tests/modules/similarity/**`) takes the module's own rules; caller-facing rules stay in `CLAUDE.md`, which goes from 76,279 to 73,998 bytes.
+
+| Old rule (`CLAUDE.md` unless named) | Disposition |
+|---|---|
+| Architecture tree: the seven moved files | One `modules/` line names `similarity/`; the files' blurbs move to the rules file's Layout bullet |
+| Testing: the worker abort flag; the classic- and module-worker export patterns | Stay (their readers are `tests/`), with the new paths |
+| Testing (E2E): the `*-1x1.png` hash-route note | Stays (E2E readers) |
+| Data Structures (MinHeap, VPTree, blockhash, cosine, the renderer's `calculateCosineDistance`) | Rules file; a pointer stays |
+| State: the CLIP-disable order | Core's half reworded (the toggle announces itself first, then the model reset; the unload timer); the revert, the cache deletion and the order's reason move to the rules file |
+| `removeFileFromList`, `_captureUndoFields`, `restoreFeatureCachesFromHistory`: the perceptual hash | Reworded: each module's state through `moduleHost.fileRemoved` / `collectStashes` / `fileRestored` |
+| Cache Management: the sort-cache bullet | Rules file (sort cache, hash cache, placement); a pointer stays. Its reason "since `read-folder-cache` returns `null` for an unreadable file" is dropped: the store separates `absent` from `unreadable` |
+| Bulk-rated bullet: the hash-cache value rule; `write-folder-cache` | The value rule to the rules file (pointer); `write-folder-cache` stays, marked as having no caller |
+| Event Listener Lifecycle: `sortAbortController` | Reworded: `sorting.controller` |
+| Async Patterns: the six "Similarity sort" bullets | The run, the apply, the staleness token, the hash pool and the gen bump to the rules file; one bullet keeps what callers need (one sort run, the order commit and its render-idle reason, Restore Order, `willChange`) |
+| Active gotchas: the progress card's routing | Reworded for a run's owner; the card's Cancel follows `sorting.isRunning()` |
+| Active gotchas: the hash route's parity recipe | Rules file; "never transfer a `jxlFrameCache` buffer to a worker" stays |
+| `core.md`: the D15 getters | Removed (the getters are gone); the line says core reads `sorting` directly |
+| `core.md`: `stoppedSignal`, `_decodeJxlForHash`; the CLIP toggle | Reworded (`host.media.decodeJxl`, the module's `stoppedSignal`; the module's handler) |
+| `modules.md`: "today's five per-folder files are reserved for core" | Reworded: three, since the hash and sort caches are the module's |
+
+**Rule-loss check** (G5 spec § 7): a fresh agent on the session's model got every removed or rewritten line as it read before (29 lines) and the four new files, with one more rule quietly deleted from the rules file's copy (the hash-cache value rule). It flagged the planted deletion, so the check can fail. Its other findings: the CLIP order's reason was lost (restored), the `read-folder-cache` reason (dropped on purpose, above), three symbols no longer named (`deleteSortCache`, `_similarityRunGen`, `_decodeJxlForHash`: named again), and the tree blurbs (restored to the Layout bullet). It also found a stale comment in `ui/similarity-sort.js` (fixed).
+
 ## 5. Key Discoveries
 
 - **The module store is about 2× slower than the text channel at 31,913 entries**, and a picture load during a save waits about 2.5× longer: the store moves the JSON work onto main, which serves the pictures (§ 4, Task 6). The user ruled to keep it; Task 13 decides with the real stepping run.
 - **An E2E launch helper is part of what a timing compares.** G2 changes the repo's copy, so the harness starts both builds through one frozen copy and records each window's visibility and focus (a side agent's note).
 - **D15's getters made a silent loss visible**: `tests/e2e/sort-progress.test.js` assigned both names as fields, which a getter-only accessor drops without an error in a page script. Its setup now begins a run.
+- **The store's read cost shows on a cache hit**: +34 ms median (109 → 143 ms) for the two cache files' 3.2 MB, past that measure's bar; the user accepted it (2026-12-05). Stepping during a cold run is unchanged.
+- **A capture of the header needs its fade pinned**: it fades in on hover over the media, so two plain captures of one build differed by 132,043 pixels.
 - **The baseline is deterministic for vptree** (two runs, the same 6,743 paths), so Task 13 can compare orders exactly.
 - **The user's K is 45,710**, so the sort phase dominates every run on these folders (about 70 s at 6,743 files, 909 s at 31,910); the hash phase is 124 s and 238 s cold.
 
 ## 6. Future Improvements
+
+- **Remove `read-folder-cache` and `write-folder-cache`** (main's handlers, the preload bridge, `tests/bridge-surface.test.js`'s pins). No caller since PR 2; the removal is a `preload.js` change, so it goes with a preload review (Tier 1). Route: 🟤 BACKLOG at closeout.
+- **BACKLOG "Extract `extractAsyncMethod` helper to `tests/helpers/extract-method.js` on third use"** stays open (D12): PR 2 added no copy (the one module test that extracts renderer source uses `tests/feature-cache-harness.js`'s `extract`), and about ten core-side test files keep their own copies. Route: update the entry's count at closeout.
+- **BACKLOG "Extend the size warning to `.claude/rules/*.md` …"** is due: `.claude/rules/` now holds three files, `similarity.md` the largest at 8.9 KB, and none is measured. Route: note on the entry at closeout.
+- **BACKLOG "Move the parity glue out of the renderer" is resolved by P1b**: `_runHashParity` left `media-viewer.js` with the module (`modules/similarity/ui/similarity-module.js`), which was the entry's reason (81 renderer lines). Route: close it at closeout; moving it on into `hash-parity.js` is a module-internal choice, not filed.
+- **A notice with a long path scrolls sideways**: "💾 Cache: <path> (N hashes loaded)" shows a horizontal scrollbar when the folder path is long and unbroken (seen in the Task 13 smoke). The text and the element are the baseline's, so it predates P1b. Route: 🟤 BACKLOG at closeout.
+- **The Sort button's label in one hidden state** (the drop zone after a failed folder switch) may differ from before until the next load (Task 9 ruling). Not visible; recorded only.
 
 ## 7. Testing
 

@@ -1,7 +1,7 @@
 // hash-parity.js (G2 PR 2 T6, spec § 9.1, D4/D5, B5/B6): the parity diagnostic's flag, its D4 classifier, its
 // perf-log lines and its two-pass run.
 import { describe, it, expect, vi } from 'vitest';
-import * as HashParity from '../hash-parity.js';
+import * as HashParity from '../modules/similarity/ui/hash-parity.js';
 import { fakeHashPool } from './hash-pool-harness.js';
 
 const { readParityFlag, classifyParity, formatParityLines, runHashParity, PARITY_MAX_RATE, MAX_PARITY_DETAIL_LINES } =
