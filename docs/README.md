@@ -34,7 +34,7 @@ Central index for all project documentation.
 
 | Document                    | Purpose                               |
 |-----------------------------|---------------------------------------|
-| _None currently active_ | — |
+| [G2 Push Gate Plan](planning/plans/2026-12-06_g2-push-gate.md) | WEEKLY G2 (Dec 7–11), from the approved [G2 Push Gate][] spec: the E2E window hidden by default (main's `window-mode.js`, `launchApp({ showWindow })`, a guard test, a hidden-visible-hidden measurement and a planted failure), then a second line ceiling for `media-viewer.js` plus `core/`, starting at 11,543 |
 
 [G4 Strategic-Doc Refresh Plan]: archive/plans/2026-07-12_g4-strategic-docs-refresh.md
 [G1 Bulk-Rate Follow-ups Plan]: archive/plans/2026-08-29_g1-bulk-rate-followups.md
@@ -305,6 +305,7 @@ Central index for all project documentation.
 | [G3 Rating Data Safety][] | Approved 2026-11-02; merged as [PR #95](https://github.com/GoodAlex223/media-viewer/pull/95) (`2249918`). Seven file- and rating-safety fixes, each behind a reproduction that failed on `main`: no file action while a folder opens (a press could move an unseen file of the new folder), an undo that returns a file to where it came from, one in-order writer for `.bulk_rated.json` (29 of 300 overlapping writes inverted on the real main), label and score restored on every undo, an AI order that keeps every listed file, a resume that reads the live list, a bounded save at quit, and a crash log that keeps Electron's error box. Holds the Phase 0 table and ten calls made for the user, who skipped the questions. |
 | [G2 Rating-Data Tail][] | Approved 2026-11-19. Six held-back file- and rating-safety bugs from the PR #95 and PR #102 reviews, each shown failing on `main` first: a bulk label kept unless its file left the folder (the user's ruling), a folder switch mid-render that ends on the new folder's file (and the load-error toast's Remove refused mid-render, folded in by the user), a pair undo that keeps what came back, pairs recognised by a shared tag, a batch undo placed by neighbour, and a pending tournament pick written to its own folder. |
 | [v2 P1b Similarity Module][] | Approved 2026-12-04. The similarity sort becomes the first real module, `modules/similarity/`, with no change the user notices. Two PRs: the host first (the run state, progress card, order commit and Restore Order, the hash JPEG XL queue and the perf line move to `core/`, with the host groups a module needs), then the move. The module keeps its own run; core owns only what the AI sort shares. A corrupt cache is recomputed and overwritten; the settings keep their `localStorage` keys. The shortcut part of P1b moves to P4b. Orders must match and timings stay within 10% (or the measured noise), alternating old and new builds, stepping through files during a cold sort included. |
+| [G2 Push Gate][] | Approved 2026-12-06. Two changes to what a push runs. The E2E test window is created hidden (with background throttling off, so the page still behaves as visible): no window on the user's screens during a run, a per-test opt-in for a test that needs a real one, a show-all switch, and today's visible run as the fallback. The proof is a visible-vs-hidden whole-suite run, a planted failure that must still fail, and a guard test. The line ratchet gains a second ceiling, the renderer plus every `.js` under `core/`, starting at 11,543 (the user's ruling over G-7's 11,945), with today's rules per ceiling and eight planted cases. |
 | [TASK-018 UI Polish][] | Button press effects + `cleanupFullscreen()` guard design |
 | [Tournament Mode][] | Swiss-style tournament engine + `TournamentManager` + 3-way mode selector (Groups E + F) |
 | [CW-V Test & Tooling Backfill][] | Test-only backfill design: comment-aware `methodSource` brace guard + `src` seam; `extractAddedLines` real-git-diff coverage (Group CW-V) |
@@ -385,6 +386,7 @@ Central index for all project documentation.
 [G3 Rating Data Safety]: superpowers/specs/2026-11-02-g3-rating-data-safety-design.md
 [G2 Rating-Data Tail]: superpowers/specs/2026-11-19-g2-rating-data-tail-design.md
 [v2 P1b Similarity Module]: superpowers/specs/2026-12-04-v2-p1b-similarity-module-design.md
+[G2 Push Gate]: superpowers/specs/2026-12-06-g2-push-gate-design.md
 [TASK-018 UI Polish]: superpowers/specs/2026-03-20-task-018-ui-polish-design.md
 [Tournament Mode]: superpowers/specs/2026-05-25-tournament-mode-design.md
 [CW-V Test & Tooling Backfill]: superpowers/specs/2026-07-04-cw-v-test-tooling-backfill-design.md
