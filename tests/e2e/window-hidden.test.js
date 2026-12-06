@@ -11,8 +11,12 @@
 // when the launch stops presenting a visible page, the condition in which the suite's waits would time out.
 import { test, expect } from '@playwright/test';
 import { launchApp, closeApp } from './helpers/electron-app.js';
+import { shouldHideWindow } from './helpers/launch-env.js';
 
 test.describe('Hidden test window', () => {
+    // MV_E2E_SHOW_WINDOWS shows every window on purpose (watching a run, or the visible fallback): there is no hidden
+    // window to check, and failing here would leave that whole run red (G2's visible run, 2026-12-06).
+    test.skip(!shouldHideWindow({ env: process.env }), 'MV_E2E_SHOW_WINDOWS shows every window');
     let electronApp, page;
 
     test.beforeEach(async () => {
