@@ -2,10 +2,10 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Task Reference**: [WEEKLY.md](../WEEKLY.md) G1 (Dec 7–11, 🏆)
+**Task Reference**: [WEEKLY.md](../../planning/WEEKLY.md) G1 (Dec 7–11, 🏆)
 **Created**: 2026-12-04
-**Status**: Approved 2026-12-04 ("Looks right"), executing natively
-**Last Updated**: 2026-12-05
+**Status**: ✅ Done 2026-12-06: PR 1 merged `bbb91f4`, PR 2 merged `fa24bad` (public PR #2, 2026-12-06), closed out the same day
+**Last Updated**: 2026-12-06
 **Branches**: PR 1 `g1-v2-p1b-host` (from `main` at `8fa0586`; pushed before G2 by the user's ruling of 2026-12-04, § 4; merged as `bbb91f4`), PR 2 `g1-v2-p1b-similarity` (from `main` at `bbb91f4`)
 
 **Goal:** the similarity sort runs as the first real module, `modules/similarity/`, and the user notices nothing.
@@ -48,7 +48,7 @@
 **Success Criteria**:
 - [x] Task 0's baseline recorded (the pinned build `8fa0586`; the 31,913-file stepping run after Task 1's commit, on that same build)
 - [x] PR 1 merged: the shared pieces in `core/`, the host groups with contract tests and a fixture module, all suites green, no behaviour change (`bbb91f4`, 2026-12-04)
-- [ ] PR 2 merged: the module, the renderer clusters gone, tests rewired with no assertion weakened, rules moved with the rule-loss check
+- [x] PR 2 merged: the module, the renderer clusters gone, tests rewired with no assertion weakened, rules moved with the rule-loss check (`fa24bad`, 2026-12-06)
 - [x] Same orders for vptree, mst and clip (and simple below its cap); timings within the bar (design § 7), except the cache-hit apply (+31%), which the user accepted on 2026-12-05 (§ 4, Task 13)
 - [x] Combined line count at or below its pre-PR-1 value (11,543 against 12,383)
 
@@ -455,7 +455,7 @@ Design § 7. On `main` after G2's merge (or today's `main` if G2 slips; the log 
 - [x] **Step 2: Sweep** every moved symbol across tests, comments, `CLAUDE.md`, `.claude/`, `docs/` (not archives or frozen specs); re-read every comment attached to changed code.
 - [x] **Step 3: Docs.** `docs/ARCHITECTURE.md` (the module, the file tree); `PROJECT.md` (structure, renderer count); `docs/README.md` (the design and this plan); the v2 spec § 21 row (design § 5.2 "Docs"); the parent § 14 table: "Extract ShortcutManager module" moves to P4b.
 - [x] **Step 4: Lines.** Combined count at or below its pre-PR-1 value; lower `scripts/renderer-line-ceiling.txt` to the final count.
-- [ ] **Step 5: Push, PR, review** (ask the depth first), rounds, merge with the user's consent; then closeout per WEEKLY (Status `✅ <merge-SHA>`, BACKLOG per design § 10, the baseline worktree removed).
+- [x] **Step 5: Push, PR, review** (ask the depth first), rounds, merge with the user's consent; then closeout per WEEKLY (Status `✅ <merge-SHA>`, BACKLOG per design § 10, the baseline worktree removed).
 
 ---
 
@@ -611,7 +611,14 @@ The xhigh review ([comment](https://github.com/GoodAlex223/media-viewer-public/p
 - **#3 (on main too): a `sortedPaths` that is not an array** passed `loadSortCache` and threw "not iterable" in the cached apply, failing every sort with that algorithm. The entry now counts only with an array, keeping its string names.
 - **#4–#8 (nits), all fixed:** the visit's end resets the label to "Sort by Similarity"; a quit ends a live run as `cancelled` again (the visit-based staleness made it `stale`; `run.closed`); a saved `'clip'` with CLIP off reverts to vptree at the module's start; `tests/media-service.test.js` pins `HASH_JXL_TURN_TIMEOUT_MS` to `MAIN_ROUTE_TIMEOUT_MS`; the `clearTimeout` spy restores in `finally`.
 
-Unit 3,752 → 3,765 passed, 1 skipped. `media-viewer.js` stays at 9,911 (the batch's comment was shortened to fit).
+Unit 3,752 → 3,765 passed, 1 skipped. `media-viewer.js` stays at 9,911 (the batch's comment was shortened to fit). Pushed at `326b2b5`: the pre-push E2E passed (297 passed, 8 skipped, 13.2 min); the line check read 9,911, at the ceiling.
+
+### 2026-12-06 — PR 2 review round 2
+
+[Round 2](https://github.com/GoodAlex223/media-viewer-public/pull/2#issuecomment-7446870611) (the reviewer's own check of `326b2b5`, not a forked run): **no issues found**. It accepted all 8 responses, including the three disclosed leftovers (#1's withdrawn PR #85 #20 property, #5's post-commit `cancelled`, #6's open-folder `'clip'` entry). Its three held-back notes, each ruled on here: all recorded, none fixed.
+- **The label during the close's save** reads "Sort by Similarity" over a similarity order (`_onVisitEnd`). Recorded, not fixed: the app is closing.
+- **A quit during a cache hit's post-commit render, or its hash save, loses that run's `.sort_cache.json` update.** Checked first-hand: `endIfStale()` throws before `saveSortCache` once the visit has ended (C9). The hashes are saved at the visit's end, so the next press re-places only the added files. Recorded, not fixed (§ 6): a save there would read before writing, so it would end with the visit, the same shape as round 1's #1.
+- **A quit after a commit logs `cancelled`** and shows "❌ Sorting cancelled": disclosed under #5. Recorded, not fixed.
 
 ## 5. Key Discoveries
 
@@ -630,10 +637,38 @@ Unit 3,752 → 3,765 passed, 1 skipped. `media-viewer.js` stays at 9,911 (the ba
 - **BACKLOG "Extend the size warning to `.claude/rules/*.md` …"** is due: `.claude/rules/` now holds three files, `similarity.md` the largest at 8.9 KB, and none is measured. Route: note on the entry at closeout.
 - **BACKLOG "Move the parity glue out of the renderer" is resolved by P1b**: `_runHashParity` left `media-viewer.js` with the module (`modules/similarity/ui/similarity-module.js`), which was the entry's reason (81 renderer lines). Route: close it at closeout; moving it on into `hash-parity.js` is a module-internal choice, not filed.
 - **A notice with a long path scrolls sideways**: "💾 Cache: <path> (N hashes loaded)" shows a horizontal scrollbar when the folder path is long and unbroken (seen in the Task 13 smoke). The text and the element are the baseline's, so it predates P1b. Route: 🟤 BACKLOG at closeout.
-- **The Sort button's label in one hidden state** (the drop zone after a failed folder switch) may differ from before until the next load (Task 9 ruling). Not visible; recorded only.
+- **The Sort button's label in one hidden state** (the drop zone after a failed folder switch) may differ from before until the next load (Task 9 ruling). Resolved by review round 1's #4: the visit's end resets the label. Nothing to file.
+- **A quit during a cache hit's post-commit render loses that run's `.sort_cache.json` update** (PR 2 review round 2, held back). The next press re-places only the added files, from saved hashes. A fix needs the sort cache's write issued at the visit's end with no read first. Route: 🟤 BACKLOG at closeout, low.
 
 ## 7. Testing
 
+See Tasks 0–14 and § 4.
+- **Unit**: 3,589 passed, 1 skipped at PR 1's push. 3,613 → 3,752 in PR 2's tasks, then 3,765 after review round 1 (85 files). `tests/modules/similarity/` runs the real module on the real module host.
+- **E2E**: 294 passed, 8 skipped at PR 1. 297 passed, 8 skipped at PR 2's push and again on round 1's (`326b2b5`, 13.2 min).
+- **Against the baseline `8fa0586`** (§ 4, Task 13):
+  - The header is pixel-identical, and the orders are equal.
+  - Every timing is within its bar, except the cache-hit apply, 109 → 143 ms, which the user accepted on 2026-12-05.
+  - The manual smoke passed.
+- **Checks proven able to fire**, each by a planted mutant in a copy (§ 4): the cache overwrite rule, the module's signal handlers, the restore re-check, and the seven core refusals.
+
 ## 8. Review
 
+Both PRs were reviewed in a separate session. Each finding was checked first-hand before its fix, and each fix has a test that failed first.
+- **PR 1** (#1, merged `bbb91f4`): three rounds at `/code-review xhigh`, with 12 findings, then 2, then none (§ 4, "PR 1: review and merge").
+- **PR 2** (#2, merged `fa24bad`):
+  - Round 1, `/code-review xhigh` at `e44020b`: 8 findings, all fixed in `326b2b5`.
+  - Round 2, the reviewer's own check of the delta: no issues. Its three held-back notes are recorded (§ 4, § 6).
+
 ## 9. Closeout Artifacts
+
+- **Merge**: `fa24bad` (2026-12-06), a merge commit, with the user's consent.
+- **DONE.md**: the G1 entry.
+- **WEEKLY.md**: G1 to `✅ fa24bad`, its box and Daily-Schedule lines checked.
+- **ROADMAP, GOALS, MILESTONES**: P1b done. GOALS G-3 is 🟡 (similarity moved). G-7's combined count is 11,543, under its 11,945 target. The milestone's "the user's 24k smoke after P1b" box stays open for the user.
+- **BACKLOG**, by design § 10 and § 6:
+  - Closed: "Event-based cache invalidation" (`removeFileFromList` calls `moduleHost.fileRemoved`, and the module subscribes through `host.files.onFileRemoved`); "Move the parity glue out of the renderer".
+  - Dated notes: "Measure the module store's cost at P1b's scale" (its first item was measured in Task 6 and Task 13; the other three were not, so it stays open), "Extract ShortcutManager module" (to P4b), "Migrate path-conditional CLAUDE.md content…" (the first module's rules), "Extend the size warning to `.claude/rules/*.md`…", "Extract `extractAsyncMethod` helper…", and 🔵 the graph-build entry (the module owns it).
+  - New 🟤 [2026-12-06] entries: remove the two unused cache channels (a preload review); the long-path notice; the quit during a cache hit's post-commit render.
+  - BACKLOG's 22 open entries that name a moved file use its bare name (for example `hash-pool.js`). Each name is unique in the tree, so they are left as is.
+- **Archive**: this plan moves to `docs/archive/plans/`, indexed in `docs/README.md`; `core.md` and `similarity.md` point at its new home.
+- **Worktree**: `../mv-baseline` (`8fa0586`) removed after a junction scan.

@@ -2,7 +2,8 @@
 
 Completed tasks with implementation details and learnings.
 
-**Last Updated**: 2026-12-03 <!-- The public repository without history (raised in chat, no WEEKLY group): done 2026-12-03 without a PR; the public root commit is 5b677c93. -->
+**Last Updated**: 2026-12-06 <!-- Group G1: v2 P1b, the similarity module (🔵 🏆, planned for Dec 7–11, run Dec 4–6). MERGED 2026-12-06 via public PR #2 (merge fa24bad), PR 1 merged bbb91f4; PR 1 had three review rounds (12 → 2 → 0), PR 2 two (8 → 0). -->
+<!-- Previous: The public repository without history (raised in chat, no WEEKLY group): done 2026-12-03 without a PR; the public root commit is 5b677c93. -->
 <!-- Previous: Group G2: The rating-data tail (🟤 🏆, Cleanup Week #6, Nov 23–27, run Nov 19–22). MERGED 2026-11-22 via PR #104 (merge c1fe162) after five review rounds (13 → 13 → 8 → 5 → 0) and an owner-ruled change after the close-out; a history rewrite ran in the middle. -->
 <!-- Previous: Group G3: Weekly Reviews (2026-11-17 run, ⚪ Overhead, Nov 16–20, run Nov 17). MERGED 2026-11-17 via PR #103 (merge 6a1685a) after two review rounds (7 → 0 findings) in the run's own session after a /compact. Codex trial dropped (free tier); two trials for Cleanup Week #6; three hand-offs. -->
 <!-- Previous: Group G2: Compare special move keeps its place (🔵 🟤, Nov 16–20, run Nov 16–17). MERGED 2026-11-17 via PR #102 (merge 302b28e) after four review rounds (3 + 5 held back → 0 + 2 → 1 + 1 → 0) and a close-out that confirmed or accepted every response row; the user folded in the odd-count skip and the pair-undo jump. -->
@@ -46,6 +47,39 @@ Completed tasks with implementation details and learnings.
 <!-- Organize by month, newest first. -->
 
 ## 2026-12 (December)
+
+### 2026-12-06 — Group G1: v2 P1b, the `similarity` module 🔵 🏆 (planned for Dec 7–11, run Dec 4–6) — **MERGED `fa24bad`** (public PR #2; PR 1 `bbb91f4`, public PR #1)
+
+**Plan**: [archive/plans/2026-12-04_v2-p1b-similarity-module.md](../archive/plans/2026-12-04_v2-p1b-similarity-module.md) (§ 4 the log, § 8 the review rounds, § 9 the closeout). **Spec**: [P1b design](../superpowers/specs/2026-12-04-v2-p1b-similarity-module-design.md) (approved 2026-12-04), narrowing the [v2 spec](../superpowers/specs/2026-10-22-v2-modules-design.md) § 12.1 and § 14. Native execution, Opus 5.5.
+**Branches**: `g1-v2-p1b-host` (PR 1) and `g1-v2-p1b-similarity` (PR 2).
+
+✅ **Status: MERGED 2026-12-06 via public PR #2** (merge `fa24bad`, with `--merge`), on the user's instruction, ahead of its week. Both PRs pushed before G2: PR 1 by the user's 2026-12-04 order change, and PR 2 with the user's consent of 2026-12-05.
+- **PR 1, the host** (merged `bbb91f4`, 2026-12-04): five `core/` files (the one sort run, the progress card, the order commit and Restore Order, the hash JXL queue, core's `features` service) and the host groups a module needs. Reviewed at `/code-review xhigh` in three rounds: 12 findings, then 2, then none.
+- **PR 2, the move** (merged `fa24bad`): the similarity sort, its run, controls, caches, hash routes and sort worker became `modules/similarity/`, the first real module.
+  - Round 1 at `/code-review xhigh` found 8 issues, all fixed in `326b2b5`. Two were important: a quit during a folder's first sort saved no hashes, and a bulk dislike with failed moves dropped those files' hashes. One was on `main` too: a malformed sort cache failed every sort with that algorithm.
+  - Round 2, the reviewer's check of the fix commit: no issues. Its three held-back notes are recorded.
+
+**Key changes**:
+- `modules/similarity/` (`module.json`, `ui/`, `workers/`): the seven files moved with history. The module keeps its own run, the "Show" offer, the parity check and its two folder caches, read and written through the module store with the design's read rules.
+- F1's Modules section lists "Similarity sort"; turning it off empties the sort slot, and the AI sort still works.
+- Core's "a sort is running" refusals read any owner's run. The CLIP toggle announces itself first, so the module reverts its picker synchronously.
+- `.claude/rules/similarity.md` took the module's rules from `CLAUDE.md` (76,279 → 73,998 bytes). A rule-loss check by a fresh agent, with a planted deletion, caught the plant and three real losses, all restored.
+
+**Numbers**:
+- `media-viewer.js` 11,674 → 9,911 lines (the ceiling lowered to match). With `core/*.js`, 12,383 → 11,543, under GOALS G-7's 11,945.
+- Units 3,423 → 3,765 passed, 1 skipped. E2E 288 → 297 passed, 8 skipped.
+- Against the pre-P1b build (`8fa0586`):
+  - The header is pixel-identical, and the orders are equal.
+  - Launch, folder load, Next and a forced re-sort are within 2%.
+  - A cache-hit apply went 109 → 143 ms, which the user accepted on 2026-12-05.
+  - The cold 31,913-file run kept Next at a 168 ms median (baseline 171).
+- **The user's 24k smoke after P1b is still open** (MILESTONES).
+
+**Closed**: BACKLOG "Event-based cache invalidation" and "Move the parity glue out of the renderer". Filed: three 🟤 [2026-12-06] entries (the unused cache channels, a long-path notice, a quit during a cache hit's render). Dated notes on six more.
+
+**Learnings** (memory):
+- A header screenshot lands mid-fade, so pin it shown and take a same-build control pair before comparing builds.
+- A load that leaves memory holding all a save would keep counts as the merge, so a save issued at a visit's end needs no read.
 
 ### 2026-12-03 — The public repository without history (raised in chat) — **Done, no PR** (public root `5b677c93`)
 

@@ -2,7 +2,7 @@
 
 Long-term vision, active themes, and releases.
 
-**Last Updated**: 2026-12-03 <!-- Weekly planning (Dec 7–11, written 2026-12-03): a status edit only, not a refresh. P1b is scheduled for Dec 7–11 (WEEKLY G1), a week after its Nov 30 slot; the renderer count is re-measured (11,674); the small-tasks list records the research harness's outcome and A1's chain. The 2-month clock still runs from 2026-10-27. --> <!-- Prior (2026-11-14): G1 closeout: v2 P1a done (PR #100, merge `4008890`), ahead of its week; a status edit only. Before: 2026-11-11 — Weekly planning (Nov 16–20, written 2026-11-11): a status edit only, not a refresh. v2 P1a is scheduled for Nov 16–20 (WEEKLY G1), two weeks after its earliest slot: Cleanup Week #5 spilled through Nov 6, and Nov 9–13 had no plan. Later the same day, by user ruling, Linux was dropped from v2 (G-8, spec D21): v2 is Windows only, and the Linux design is parked in BACKLOG. The 2-month clock still runs from 2026-10-27. --> <!-- Prior (2026-10-30): G2 closeout (PR #94, merge 2b4f5e8): a status edit only. The blocking renderer line ratchet is built (lines 34 and 96), and the LICENSE file (G1, PR #93) is marked done beside it. --> <!-- Prior (2026-10-28): Weekly planning (Cleanup Week #5, Oct 26–30): a status edit only, not a refresh. v2's weekly 🔵 share is set to ~12 SP ("Most", user ruling 2026-10-28), so the v2 date moves to about May 2027. The 2-month clock still runs from 2026-10-27. --> <!-- G5 strategic-doc refresh (plan 2026-10-27_g5-strategic-doc-refresh.md): v2 replaces the v2.0 release (v2 spec D1), the board follows the spec's § 14 build order, and two drained notes are added, by the user's rulings of 2026-10-27. The 2-month clock restarts here. Earlier: 2026-10-09 was a status flip only, not a refresh. -->
+**Last Updated**: 2026-12-06 <!-- G1 closeout: v2 P1b done (public PR #2, merge `fa24bad`), ahead of its Dec 7–11 week; a status edit only. --> <!-- Prior (2026-12-03): Weekly planning (Dec 7–11, written 2026-12-03): a status edit only, not a refresh. P1b is scheduled for Dec 7–11 (WEEKLY G1), a week after its Nov 30 slot; the renderer count is re-measured (11,674); the small-tasks list records the research harness's outcome and A1's chain. The 2-month clock still runs from 2026-10-27. --> <!-- Prior (2026-11-14): G1 closeout: v2 P1a done (PR #100, merge `4008890`), ahead of its week; a status edit only. Before: 2026-11-11 — Weekly planning (Nov 16–20, written 2026-11-11): a status edit only, not a refresh. v2 P1a is scheduled for Nov 16–20 (WEEKLY G1), two weeks after its earliest slot: Cleanup Week #5 spilled through Nov 6, and Nov 9–13 had no plan. Later the same day, by user ruling, Linux was dropped from v2 (G-8, spec D21): v2 is Windows only, and the Linux design is parked in BACKLOG. The 2-month clock still runs from 2026-10-27. --> <!-- Prior (2026-10-30): G2 closeout (PR #94, merge 2b4f5e8): a status edit only. The blocking renderer line ratchet is built (lines 34 and 96), and the LICENSE file (G1, PR #93) is marked done beside it. --> <!-- Prior (2026-10-28): Weekly planning (Cleanup Week #5, Oct 26–30): a status edit only, not a refresh. v2's weekly 🔵 share is set to ~12 SP ("Most", user ruling 2026-10-28), so the v2 date moves to about May 2027. The 2-month clock still runs from 2026-10-27. --> <!-- G5 strategic-doc refresh (plan 2026-10-27_g5-strategic-doc-refresh.md): v2 replaces the v2.0 release (v2 spec D1), the board follows the spec's § 14 build order, and two drained notes are added, by the user's rulings of 2026-10-27. The 2-month clock restarts here. Earlier: 2026-10-09 was a status flip only, not a refresh. -->
 
 ---
 
@@ -26,7 +26,8 @@ Work flows each planning session from [BACKLOG.md](BACKLOG.md) → [WEEKLY.md](W
 
 ### Now
 
-- ✅ **v2 P1a — the module host**: done 2026-11-14 (PR #100, merge `4008890`), ahead of its week (Nov 16–20): the manifest, registry and loader; failure isolation; the Modules section in F1; checks M-1 and M-2; Windows only (Linux dropped 2026-11-11, user ruling). **Next: P1b, the `similarity` module**, the pilot, which absorbs the planned SortingManager extraction. Scheduled for Dec 7–11 ([WEEKLY.md](WEEKLY.md) G1).
+- ✅ **v2 P1a — the module host**: done 2026-11-14 (PR #100, merge `4008890`), ahead of its week (Nov 16–20): the manifest, registry and loader; failure isolation; the Modules section in F1; checks M-1 and M-2; Windows only (Linux dropped 2026-11-11, user ruling). Then P1b.
+- ✅ **v2 P1b — the `similarity` module**: done 2026-12-06 (public PR #2, merge `fa24bad`; its PR 1, the host groups, `bbb91f4`), ahead of its week (Dec 7–11): the similarity sort runs as the first module, `modules/similarity/`, with the same orders, absorbing the planned SortingManager extraction; `media-viewer.js` 11,674 → 9,911. **Next: P2, shell part 1.**
 - **Small tasks, any week, before or beside P1a**:
   - the AI research harness on the user's own like/dislike folders, with only overall numbers committed (✅ run 2026-11-06, the archive's PR #97: the outcome was _wait_);
   - then **A1**, the like-model learner fix (spec § 12.3); since 2026-11-30 a chain in [TODO.md](TODO.md) 🟠: the ranking test on neutral ratings first, then A1 with the metadata gap closed, shipped only if it passes;
@@ -76,14 +77,14 @@ Shipped far beyond the v1.1 scope (Feb–Aug 2026): Tournament mode (Swiss engin
 ### v2 — Modules and Redesign 🔄 In Progress
 
 **Theme**: A small core with first-party modules that can be switched on and off, a module host, and a redesigned shell, built incrementally inside the working app ([v2 spec](../superpowers/specs/2026-10-22-v2-modules-design.md) § 2)
-**Status**: 🔄 In Progress — P0 (the prerequisites) done 2026-10-27; P1a done 2026-11-14 (PR #100)
+**Status**: 🔄 In Progress — P0 (the prerequisites) done 2026-10-27; P1a done 2026-11-14 (PR #100); P1b done 2026-12-06 (public PR #2)
 **Done when**: P1a–P7 meet their exit criteria (spec § 14; P8 is optional), with `media-viewer.js` below 6,000 lines and the unit and E2E suites green on Windows at every phase exit (Linux dropped 2026-11-11, user ruling).
 
 | Phase | Scope | Status |
 | ----- | ----- | ------ |
 | P0 Prerequisites | G2 PR 2 merged (PR #87); the spec approved (2026-10-22, merged in PR #88); the board change and the § 19 BACKLOG entries (G5) | ✅ Done 2026-10-27 |
 | P1a | Module host | ✅ Done 2026-11-14 (PR #100, merge `4008890`) |
-| P1b | `similarity` (the pilot) | ⬜ Planned — scheduled Dec 7–11 (WEEKLY G1) |
+| P1b | `similarity` (the pilot) | ✅ Done 2026-12-06 (public PR #2, merge `fa24bad`) |
 | P2 | Shell part 1: side panel, jobs tray, F1 tabs | ⬜ Planned |
 | P3a / P3b | Job runner and tools / `fetch` | ⬜ Planned |
 | A1 | The like-model learner fix (any time, outside the phases) | ⬜ Planned |

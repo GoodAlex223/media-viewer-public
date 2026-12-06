@@ -80,6 +80,11 @@ mv docs/planning/plans/YYYY-MM-DD_task.md docs/archive/plans/
 | --- | --- | --- |
 | _None currently active_ | — | — |
 
+<!-- 2026-12-06 (Group G1 closeout, v2 P1b): 2026-12-04_v2-p1b-similarity-module.md never sat in this table (it was
+     indexed in docs/README.md's Active Plans only). Merged `fa24bad` via public PR #2 (PR 1 `bbb91f4`), moved to
+     docs/archive/plans/ with `git mv`, and indexed in docs/README.md as "v2 P1b Similarity Module Plan" in the same
+     commit. -->
+
 <!-- 2026-12-03 (public-repo plan closeout, no PR): 2026-12-03_public-repo-without-history.md left this table on
      archive. Done without a PR (public root `5b677c93`), moved to docs/archive/plans/ with `git mv`, and indexed in
      docs/README.md as "Public Repo Without History Plan" in the same commit. No spec: the plan carried the design. -->
