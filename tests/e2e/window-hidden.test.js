@@ -1,0 +1,66 @@
+// G2 guard test (spec docs/superpowers/specs/2026-12-06-g2-push-gate-design.md § 5.3 item 4): a default E2E launch is
+// hidden from the user's screens, yet its page behaves as a visible one, and it holds no system-wide key. If an
+// Electron or Playwright upgrade changes any of this, this test fails by name instead of scattering timeouts across
+// the suite. The visible branch is unit-tested (tests/window-mode.test.js, tests/launch-env.test.js): an E2E test of
+// it would flash a window on every push.
+//
+// What the page-side checks measure (G2 plan § 4, 2026-12-06): under Playwright's launch the page stays visible, with
+// frames and full-rate timers, whatever main sets. backgroundThrottling on, paintWhenInitiallyHidden off, both, a
+// show-then-hide, and a second CDP session with focus emulation off all left it so: Playwright's own session holds it.
+// So these checks do not test main's window options (tests/window-mode.test.js pins those at the source); they fail
+// when the launch stops presenting a visible page, the condition in which the suite's waits would time out.
+import { test, expect } from '@playwright/test';
+import { launchApp, closeApp } from './helpers/electron-app.js';
+
+test.describe('Hidden test window', () => {
+    let electronApp, page;
+
+    test.beforeEach(async () => {
+        ({ electronApp, page } = await launchApp());
+    });
+
+    test.afterEach(async () => {
+        if (electronApp) {
+            await closeApp(electronApp);
+        }
+    });
+
+    test('the test window is hidden, behaves as visible, and leaves Alt+F4 alone', async () => {
+        // Main's view: the one window exists and is not shown.
+        const visible = await electronApp.evaluate(({ BrowserWindow }) =>
+            BrowserWindow.getAllWindows().map((w) => w.isVisible())
+        );
+        expect(visible).toEqual([false]);
+
+        // The page's view: visible, so nothing in the app takes a hidden-page path.
+        expect(await page.evaluate(() => document.visibilityState)).toBe('visible');
+
+        // Animation frames run: two nested frames, as like-or-skip.test.js waits for. A hidden, throttled page runs
+        // none, so the race reports false here instead of a hang elsewhere.
+        const framesRan = await page.evaluate(() =>
+            Promise.race([
+                new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))),
+                new Promise((resolve) => setTimeout(() => resolve(false), 2000)),
+            ])
+        );
+        expect(framesRan).toBe(true);
+
+        // Timers run at full rate: five chained 50 ms timers take ~250 ms; a throttled page aligns each to a 1 s
+        // wake-up, so they would take seconds. Five, not one: a single timer under 1 s alignment lands under any
+        // threshold by chance about half the time.
+        const chainedMs = await page.evaluate(async () => {
+            const start = performance.now();
+            for (let i = 0; i < 5; i++) {
+                await new Promise((resolve) => setTimeout(resolve, 50));
+            }
+            return performance.now() - start;
+        });
+        expect(chainedMs).toBeLessThan(1000);
+
+        // No system-wide key: on Windows a registered Alt+F4 would take the key from the user's own programs. Where
+        // another program already holds Alt+F4 (measured on the dev machine, 2026-12-06: RegisterHotKey fails with
+        // 1409), no launch can register it and this reads false either way; tests/window-mode.test.js pins main's
+        // wiring at the source for that case.
+        expect(await electronApp.evaluate(({ globalShortcut }) => globalShortcut.isRegistered('Alt+F4'))).toBe(false);
+    });
+});
