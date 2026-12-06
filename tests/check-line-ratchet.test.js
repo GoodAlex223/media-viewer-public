@@ -4,7 +4,7 @@ import { fileURLToPath } from 'url';
 import fs from 'fs';
 import { ZEROS, S1, S2, T, body } from './ratchet-repo-harness.js';
 
-// The pure functions. The CLI on a real repo is in check-line-ratchet-cli-{a,b,c}.test.js.
+// The pure functions. The CLI on a real repo is in check-line-ratchet-cli-{a,b,c,d}.test.js.
 const require = createRequire(import.meta.url);
 // Loaded per call, so a missing module fails each row on its own instead of the whole file at collection.
 const lib = () => require('../scripts/check-line-ratchet.js');
@@ -59,6 +59,60 @@ describe('parseCeiling', () => {
     it('the committed ceiling file parses to a positive integer', () => {
         const file = fileURLToPath(new URL('../scripts/renderer-line-ceiling.txt', import.meta.url));
         expect(lib().parseCeiling(fs.readFileSync(file, 'utf8'))).toBeGreaterThan(0);
+    });
+
+    it('the committed combined ceiling file parses to a positive integer', () => {
+        const file = fileURLToPath(new URL('../scripts/renderer-core-line-ceiling.txt', import.meta.url));
+        expect(lib().parseCeiling(fs.readFileSync(file, 'utf8'))).toBeGreaterThan(0);
+    });
+});
+
+// G2: the combined ceiling counts media-viewer.js plus every .js file under core/, at any depth. Case is folded: on
+// Windows `core/Order.JS` and `Core/x.js` sit in the same folder and load the same way, and for a counter folding can
+// only over-count (spec 2026-12-06-g2-push-gate-design.md § 6.1; plan call 6).
+describe('isCountedCorePath', () => {
+    it.each(['core/a.js', 'core/sub/b.js', 'core/Order.JS', 'Core/x.js'])('counts %s', (p) => {
+        expect(lib().isCountedCorePath(p)).toBe(true);
+    });
+
+    it.each(['core/a.json', 'core/a.js.map', 'corex/a.js', 'tests/core/a.js', 'media-viewer.js', 'core'])(
+        'does not count %s',
+        (p) => {
+            expect(lib().isCountedCorePath(p)).toBe(false);
+        }
+    );
+
+    it('names the combined ceiling file', () => {
+        expect(lib().COMBINED_CEILING_FILE).toBe('scripts/renderer-core-line-ceiling.txt');
+    });
+});
+
+describe('selectCoreFiles', () => {
+    // `git ls-tree -r -z --full-tree` records: `<mode> <type> <oid>\t<path>\0`.
+    const entry = (mode, type, oid, p) => `${mode} ${type} ${oid}\t${p}\0`;
+
+    it('returns the counted regular files with their oids, in listing order', () => {
+        const listing =
+            entry('100644', 'blob', S1, 'media-viewer.js') +
+            entry('100644', 'blob', S2, 'core/a.js') +
+            entry('100755', 'blob', T, 'core/sub/b.js') +
+            entry('100644', 'blob', S1, 'core/notes.md');
+        expect(lib().selectCoreFiles(listing)).toEqual([
+            { path: 'core/a.js', oid: S2 },
+            { path: 'core/sub/b.js', oid: T },
+        ]);
+    });
+
+    it('returns nothing for an empty listing', () => {
+        expect(lib().selectCoreFiles('')).toEqual([]);
+    });
+
+    it.each([
+        ['a symlink', entry('120000', 'blob', S1, 'core/link.js'), 'core/link.js is not a regular file in the merge'],
+        ['a submodule', entry('160000', 'commit', S1, 'core/vendor'), 'core/vendor is a submodule in the merge'],
+        ['a core that is a link', entry('120000', 'blob', S1, 'core'), 'core is not a folder in the merge'],
+    ])('throws for %s', (_name, listing, message) => {
+        expect(() => lib().selectCoreFiles(listing)).toThrow(message);
     });
 });
 
