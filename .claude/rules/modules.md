@@ -31,3 +31,4 @@ Spec: [v2 modules](../../docs/superpowers/specs/2026-10-22-v2-modules-design.md)
   - `launchApp({ stateDir, moduleRoot, modulesEnabled })`. An inherited value of either variable is dropped.
   - F1 and Escape open and close the overlay with or without a folder open, so the tests press them.
   - A launch's own session log is `global.__mvLogPath` (through `electronApp.evaluate`); the logs folder is shared with every other launch.
+  - `launchApp()` returns before the module host has activated the modules (`moduleHost.start()` is not awaited; `loadFolder` waits for `moduleHost.ready`). A read of `window.mediaViewer.modules.<id>` straight after launch waits for it first: three hash-parity tests read it too early in G2's first hidden run.

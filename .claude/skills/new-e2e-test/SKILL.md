@@ -60,7 +60,7 @@ test.describe('<Feature Name>', () => {
 - Only import helpers you actually use.
 
 ### Lifecycle
-- `launchApp()` in beforeEach — returns `{ electronApp, page }`.
+- `launchApp()` in beforeEach — returns `{ electronApp, page }`. The window is hidden (G2): nothing appears on the user's screens, and the page still behaves as visible. Pass `launchApp({ showWindow: true })` only for a test shown to need a real window, with a comment naming what needs it and the run that showed it. To watch a run, set `MV_E2E_SHOW_WINDOWS=1` in the shell.
 - `closeApp(electronApp)` in afterEach — handles Windows process tree cleanup.
 - `tmpFixtures.cleanup()` in afterEach — removes temp dirs.
 - **Guard every cleanup** (`if (electronApp)`, `if (tmpFixtures)`, `if (page)`): when `beforeEach` throws, these are undefined, and an unguarded call throws a TypeError that hides the original failure. A test that needs no fixtures sets `tmpFixtures = null` and relies on the same guard.
@@ -107,7 +107,7 @@ npx playwright test tests/e2e/file.test.js # single file
 ```
 
 ## Checklist Before Finalizing
-- [ ] Uses `launchApp()`/`closeApp()` from helpers (never custom Electron launch)
+- [ ] Uses `launchApp()`/`closeApp()` from helpers (never custom Electron launch); no `showWindow: true` without a comment saying why
 - [ ] Cleans up temp fixtures in afterEach
 - [ ] Uses `{ force: true }` for button clicks blocked by overlay
 - [ ] No network dependencies (CDN already stubbed)

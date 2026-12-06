@@ -94,7 +94,7 @@ Shipped far beyond the v1.1 scope (Feb–Aug 2026): Tournament mode (Swiss engin
 | P7 | Finish: responsive pass, UI zoom, CompareManager, install from a file | ⬜ Planned |
 | P8 | Packaging (optional) | ⬜ Optional |
 
-**Every phase** shows net `wc -l media-viewer.js` ≤ 0 in its PR (spec § 11.1), enforced by the blocking line ratchet (in place since 2026-10-30, PR #94: a pre-push check on the merge into `origin/main`). `media-viewer.js` was 11,529 lines at `1017a9a` (2026-10-27), 11,597 after G3 (2026-11-03), and 11,674 on 2026-12-03, after the rating-data tail's fixes (six approved raises).
+**Every phase** shows net `wc -l media-viewer.js` ≤ 0 in its PR (spec § 11.1), enforced by the blocking line ratchet (in place since 2026-10-30, PR #94: a pre-push check on the merge into `origin/main`; since G2, 2026-12-06, a second ceiling counts the renderer plus `core/`, starting at 11,543). `media-viewer.js` was 11,529 lines at `1017a9a` (2026-10-27), 11,597 after G3 (2026-11-03), and 11,674 on 2026-12-03, after the rating-data tail's fixes (six approved raises).
 
 **Target**: about May 2027 (soft) — about 131–136 SP nominal, with estimates historically ~1.9× low (spec § 14, whose end-of-Q1 date assumed the whole 🔵 share)
 
