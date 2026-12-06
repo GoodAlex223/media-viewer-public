@@ -1,0 +1,29 @@
+/**
+ * launchApp()'s environment rules (G2), kept apart from electron-app.js and importing nothing, so a unit test
+ * (tests/launch-env.test.js) can load them without Playwright.
+ */
+
+// Set by launchApp() for a hidden launch; main reads it (main/window-mode.js). On only for exactly '1'.
+export const HIDE_WINDOW_ENV = 'MV_E2E_HIDE_WINDOW';
+// Typed by the user in their shell to watch a run: every launch shows its window (also the visible fallback, D3).
+export const SHOW_WINDOWS_ENV = 'MV_E2E_SHOW_WINDOWS';
+
+// Variables a launch sets itself, dropped from the inherited environment in any spelling (Windows names are
+// case-insensitive): a shell that left one set must not change every launch.
+export const LAUNCH_OWNED_ENV = new Set(['MV_HASH_PARITY', 'MV_E2E_STATE_DIR', 'MV_E2E_MODULE_ROOT', HIDE_WINDOW_ENV]);
+
+// `env` without any launch-owned variable, whatever its case (PR #87 review #9: a `mv_hash_parity` copied through
+// would still read as MV_HASH_PARITY in main).
+export function inheritedLaunchEnv(env) {
+    return Object.fromEntries(Object.entries(env).filter(([name]) => !LAUNCH_OWNED_ENV.has(name.toUpperCase())));
+}
+
+// Hidden unless the test asks for a real window, or the shell sets MV_E2E_SHOW_WINDOWS to anything but '' or '0'
+// (after trimming): a user who types `=true` or `=yes` expects windows, not a silent hidden run.
+export function shouldHideWindow({ showWindow = false, env = {} } = {}) {
+    if (showWindow) {
+        return false;
+    }
+    const showAll = env[SHOW_WINDOWS_ENV];
+    return showAll === undefined || ['', '0'].includes(showAll.trim());
+}
