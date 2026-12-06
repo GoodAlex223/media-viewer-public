@@ -38,6 +38,10 @@ const { windowModeFromEnv } = require('./main/window-mode');
 // G2: an E2E launch's window is hidden, unthrottled and leaves Alt+F4 alone (main/window-mode.js); unset, as under
 // `npm start`, it is today's visible window.
 const WINDOW_MODE = windowModeFromEnv(process.env);
+// A Chromium switch, so it must be set before the app is ready.
+if (!WINDOW_MODE.limitFrameRate) {
+    app.commandLine.appendSwitch('disable-frame-rate-limit');
+}
 
 // Per-folder cache files the renderer may read and write by NAME (G1): main joins the file
 // name, so the renderer never names a file path for these channels.

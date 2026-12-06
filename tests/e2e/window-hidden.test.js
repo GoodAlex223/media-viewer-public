@@ -57,6 +57,29 @@ test.describe('Hidden test window', () => {
         });
         expect(chainedMs).toBeLessThan(1000);
 
+        // Frames keep their rate after mouse input. A hidden window drops to one frame a second after the first mouse
+        // move, and Chromium hands mouse moves to the page on frames, so each move then takes ~1 s and a stepped drag
+        // times out (zoom and recent-folders tests, G2 plan § 4). Five moves take ~4 s at that rate, ~50 ms at full
+        // rate; then ten frames.
+        const movesStart = Date.now();
+        for (let i = 0; i < 5; i++) {
+            await page.mouse.move(200 + i * 10, 200);
+        }
+        expect(Date.now() - movesStart).toBeLessThan(2000);
+        const tenFramesMs = await page.evaluate(() =>
+            Promise.race([
+                (async () => {
+                    const start = performance.now();
+                    for (let i = 0; i < 10; i++) {
+                        await new Promise((resolve) => requestAnimationFrame(resolve));
+                    }
+                    return performance.now() - start;
+                })(),
+                new Promise((resolve) => setTimeout(() => resolve(Infinity), 3000)),
+            ])
+        );
+        expect(tenFramesMs).toBeLessThan(1000);
+
         // No system-wide key: on Windows a registered Alt+F4 would take the key from the user's own programs. Where
         // another program already holds Alt+F4 (measured on the dev machine, 2026-12-06: RegisterHotKey fails with
         // 1409), no launch can register it and this reads false either way; tests/window-mode.test.js pins main's

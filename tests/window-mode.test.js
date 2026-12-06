@@ -8,7 +8,7 @@ import path from 'path';
 const require = createRequire(import.meta.url);
 const { HIDE_WINDOW_ENV, windowModeFromEnv } = require('../main/window-mode');
 
-const VISIBLE = { show: true, backgroundThrottling: true, registerAltF4: true };
+const VISIBLE = { show: true, backgroundThrottling: true, registerAltF4: true, limitFrameRate: true };
 
 describe('windowModeFromEnv', () => {
     it('keeps the visible window when the variable is unset', () => {
@@ -19,11 +19,12 @@ describe('windowModeFromEnv', () => {
         expect(windowModeFromEnv({ MV_E2E_HIDE_WINDOW: value })).toEqual(VISIBLE);
     });
 
-    it('hides the window, keeps the page unthrottled and leaves Alt+F4 alone for "1"', () => {
+    it('hides the window, keeps the page unthrottled, lifts the frame rate limit and leaves Alt+F4 alone for "1"', () => {
         expect(windowModeFromEnv({ MV_E2E_HIDE_WINDOW: '1' })).toEqual({
             show: false,
             backgroundThrottling: false,
             registerAltF4: false,
+            limitFrameRate: false,
         });
     });
 
@@ -48,6 +49,15 @@ describe('main.js applies the window mode', () => {
         expect(options).not.toBeNull();
         expect(options[1]).toContain('\n        show: WINDOW_MODE.show,\n');
         expect(options[1]).toContain('\n            backgroundThrottling: WINDOW_MODE.backgroundThrottling,\n');
+    });
+
+    it('lifts the frame rate limit only when the mode says so, before the app is ready', () => {
+        const lift = main.match(
+            /\nif \(!WINDOW_MODE\.limitFrameRate\) \{\n\s*app\.commandLine\.appendSwitch\('disable-frame-rate-limit'\);\n\}\n/
+        );
+        expect(lift).not.toBeNull();
+        expect(main.match(/disable-frame-rate-limit/g)).toHaveLength(1);
+        expect(lift.index).toBeLessThan(main.indexOf('app.whenReady()'));
     });
 
     it('registers Alt+F4 only when the mode says so, and nothing else system-wide', () => {
