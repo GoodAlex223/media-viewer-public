@@ -32,7 +32,7 @@
 > **Model:** start Opus · `high` (the 8+ SP row: edge cases likely across many files); `xhigh` to write the plan (deeper reasoning) → execute Opus · `medium`, Sonnet · `medium` for the steps the plan spells out; review deep (`max`, or `xhigh` if the week is tight: your call, asked before the review session starts), in a separate session — first guess; the plan confirms or revises it (WORKFLOW.md § 1.0)
 
 - [x] **v2 P1b: the similarity sort runs as the `similarity` module, with no change in behaviour** — per the v2 spec § 12.1 and § 14. `media-viewer.js` (the similarity clusters), a new `modules/similarity/` (taking `similarity-sort.js`, the sort worker, and the hash pool and workers), `core/` (the host groups), the similarity unit and E2E tests, `.claude/rules/`, `CLAUDE.md`, `docs/ARCHITECTURE.md` (10) — v2 spec § 14 ← 🔵 [2026-10-22] v2 modules brainstorm; ROADMAP "Next"
-- [x] ✅ **MERGED 2026-12-06 via public PR #2 (merge `fa24bad`)**, ahead of its week, in two PRs, each reviewed in a separate session: PR 1, the host (`bbb91f4`, 2026-12-04; three rounds, 12 findings, then 2, then none), and PR 2, the move (`fa24bad`; round 1 at `/code-review xhigh`, 8 findings, all fixed; round 2, none). Both pushed before G2, PR 1 by the 2026-12-04 order change and PR 2 with your consent of 2026-12-05. `media-viewer.js` 11,674 → 9,911; with `core/*.js` 12,383 → 11,543, under G-7's 11,945 (G2's starting value is still asked with that day's count). Against the pre-P1b build: the same orders, and every timing within its bar except the cache-hit apply (+34 ms, accepted 2026-12-05). Your 24k smoke after it is still yours (MILESTONES). See [DONE.md](DONE.md).
+- [x] ✅ **MERGED 2026-12-06 via public PR #2 (merge `fa24bad`)**, ahead of its week, in two PRs, each reviewed in a separate session: PR 1, the host (`bbb91f4`, 2026-12-04; three rounds, 12 findings, then 2, then none), and PR 2, the move (`fa24bad`; round 1 at `/code-review xhigh`, 8 findings, all fixed; round 2, none). Both pushed before G2, PR 1 by the 2026-12-04 order change and PR 2 with your consent of 2026-12-05. `media-viewer.js` 11,674 → 9,911; with `core/*.js` 12,383 → 11,543, under G-7's 11,945 (G2's starting value is still asked with that day's count). Against the pre-P1b build: the same orders, and every timing within its bar except the cache-hit apply (+34 ms, accepted 2026-12-05). The 24k smoke: your ruling (2026-12-06) is that Task 13's run on the 31,913-file folder counts, so the v2 pilot milestone is complete. See [DONE.md](DONE.md).
 
 ### G2. Before P1b's first push `[batch]` 🔵 🟤 — push gate — 5 SP
 
@@ -92,7 +92,7 @@
 ### Friday, December 11 — Weekly Reviews; P1b lands
 
 - **[G3](#g3-weekly-reviews-batch--overhead--research--process--5-sp)** ⚪ — § 5's read-out and the `/skill-doctor` trial, then §§1–4; the PR.
-- **[G1](#g1-v2-p1b-the-similarity-module-solo----v2-pilot--10-sp)** 🔵 🏆 — review rounds; merge; your 24k smoke after it. ✅ merged `fa24bad`; the smoke is yours.
+- **[G1](#g1-v2-p1b-the-similarity-module-solo----v2-pilot--10-sp)** 🔵 🏆 — review rounds; merge; your 24k smoke after it. ✅ merged `fa24bad`; the smoke: Task 13's 31,913-file run counts (your ruling, 2026-12-06).
 - Buffer for review rounds. Closeout per group, **after its merge**: Summary-Table Status → `✅ <merge-SHA>`, the group's Daily-Schedule rows, and every BACKLOG/TODO entry it closed — in the closeout commit.
 
 **Daily total**: ~5 overhead + review rounds

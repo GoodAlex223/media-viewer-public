@@ -664,7 +664,7 @@ Both PRs were reviewed in a separate session. Each finding was checked first-han
 - **Merge**: `fa24bad` (2026-12-06), a merge commit, with the user's consent.
 - **DONE.md**: the G1 entry.
 - **WEEKLY.md**: G1 to `✅ fa24bad`, its box and Daily-Schedule lines checked.
-- **ROADMAP, GOALS, MILESTONES**: P1b done. GOALS G-3 is 🟡 (similarity moved). G-7's combined count is 11,543, under its 11,945 target. The milestone's "the user's 24k smoke after P1b" box stays open for the user.
+- **ROADMAP, GOALS, MILESTONES**: P1b done. GOALS G-3 is 🟡 (similarity moved). G-7's combined count is 11,543, under its 11,945 target. The milestone's "the user's 24k smoke after P1b" box: the user ruled on 2026-12-06 that Task 13's 31,913-file run counts, so the v2 pilot milestone is complete. The merged branch was deleted on GitHub with the user's consent.
 - **BACKLOG**, by design § 10 and § 6:
   - Closed: "Event-based cache invalidation" (`removeFileFromList` calls `moduleHost.fileRemoved`, and the module subscribes through `host.files.onFileRemoved`); "Move the parity glue out of the renderer".
   - Dated notes: "Measure the module store's cost at P1b's scale" (its first item was measured in Task 6 and Task 13; the other three were not, so it stays open), "Extract ShortcutManager module" (to P4b), "Migrate path-conditional CLAUDE.md content…" (the first module's rules), "Extend the size warning to `.claude/rules/*.md`…", "Extract `extractAsyncMethod` helper…", and 🔵 the graph-build entry (the module owns it).

@@ -73,7 +73,7 @@ Completed tasks with implementation details and learnings.
   - Launch, folder load, Next and a forced re-sort are within 2%.
   - A cache-hit apply went 109 → 143 ms, which the user accepted on 2026-12-05.
   - The cold 31,913-file run kept Next at a 168 ms median (baseline 171).
-- **The user's 24k smoke after P1b is still open** (MILESTONES).
+- **The user's 24k smoke after P1b**: the user ruled on 2026-12-06 that Task 13's 31,913-file run counts, so MILESTONES' v2 pilot is complete.
 
 **Closed**: BACKLOG "Event-based cache invalidation" and "Move the parity glue out of the renderer". Filed: three 🟤 [2026-12-06] entries (the unused cache channels, a long-path notice, a quit during a cache hit's render). Dated notes on six more.
 
