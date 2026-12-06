@@ -36,6 +36,14 @@ async function waitForIdle(page) {
     await page.waitForFunction(() => !window.mediaViewer.isLoading && !window.mediaViewer.mediaNavigationInProgress);
 }
 
+// The similarity module's parity flag, read once the module is active. launchApp() returns when the viewer exists, and
+// the module host activates modules after that, unawaited (loadFolder waits for it; a read straight after launch does
+// not). G2's first hidden run read it before activation in all three tests.
+async function parityModeOnceActive(page) {
+    await page.waitForFunction(() => window.mediaViewer.modules.similarity !== undefined);
+    return page.evaluate(() => window.mediaViewer.modules.similarity.hashParityMode);
+}
+
 test.describe('hash routes on generated fixtures', () => {
     let electronApp;
     let page;
@@ -540,7 +548,7 @@ test.describe('parity mode', () => {
         tmpFixtures = await createTempFixtureDir(['playable-64x64.mp4']);
         await copyInto(tmpFixtures.dir, SMALL_IMAGES);
         ({ electronApp, page } = await launchApp({ env: { MV_HASH_PARITY: '1' } }));
-        expect(await page.evaluate(() => window.mediaViewer.modules.similarity.hashParityMode)).toBe(true);
+        expect(await parityModeOnceActive(page)).toBe(true);
         await loadFolder(page, tmpFixtures.dir);
         await waitForIdle(page);
 
@@ -574,7 +582,7 @@ test.describe('parity mode', () => {
             process.env[name] = '1';
             try {
                 ({ electronApp, page } = await launchApp());
-                expect(await page.evaluate(() => window.mediaViewer.modules.similarity.hashParityMode)).toBe(false);
+                expect(await parityModeOnceActive(page)).toBe(false);
             } finally {
                 if (previous === undefined) {
                     delete process.env[name];
