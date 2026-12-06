@@ -33,6 +33,11 @@ const { createAtomicWriter, readRecoveryCopy } = require('./atomic-write');
 const { createModuleRegistry } = require('./main/module-registry');
 const { createFolderFiles } = require('./main/folder-files');
 const { registerModuleIpc } = require('./main/module-ipc');
+const { windowModeFromEnv } = require('./main/window-mode');
+
+// G2: an E2E launch's window is hidden, unthrottled and leaves Alt+F4 alone (main/window-mode.js); unset, as under
+// `npm start`, it is today's visible window.
+const WINDOW_MODE = windowModeFromEnv(process.env);
 
 // Per-folder cache files the renderer may read and write by NAME (G1): main joins the file
 // name, so the renderer never names a file path for these channels.
@@ -192,12 +197,14 @@ async function createWindow() {
         height: 800,
         minWidth: 800,
         minHeight: 600,
+        show: WINDOW_MODE.show,
         webPreferences: {
             nodeIntegration: false,
             contextIsolation: true,
             preload: path.join(__dirname, 'preload.js'),
             sandbox: false, // Changed from true to false
             spellcheck: false, // no dictionary download (G1 I1: the renderer makes no network requests)
+            backgroundThrottling: WINDOW_MODE.backgroundThrottling,
         },
         title: 'Media Viewer',
     });
@@ -453,13 +460,16 @@ app.whenReady().then(async () => {
         { isTrusted: isMainWindowSender }
     );
 
-    // Register Alt+F4 to close the focused window (Windows compatibility)
-    globalShortcut.register('Alt+F4', () => {
-        const focusedWindow = BrowserWindow.getFocusedWindow();
-        if (focusedWindow) {
-            focusedWindow.close();
-        }
-    });
+    // Register Alt+F4 to close the focused window (Windows compatibility). It is system-wide on Windows, so a hidden
+    // test app must not hold it (main/window-mode.js).
+    if (WINDOW_MODE.registerAltF4) {
+        globalShortcut.register('Alt+F4', () => {
+            const focusedWindow = BrowserWindow.getFocusedWindow();
+            if (focusedWindow) {
+                focusedWindow.close();
+            }
+        });
+    }
 
     // Handle folder selection. The ONLY place a folder is granted (G1): the user picked it here.
     guard.handle(

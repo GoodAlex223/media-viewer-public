@@ -1,0 +1,23 @@
+// G2: the test window mode (spec docs/superpowers/specs/2026-12-06-g2-push-gate-design.md § 5.1). Test-only:
+// launchApp() (tests/e2e/helpers/electron-app.js) sets MV_E2E_HIDE_WINDOW=1 for every E2E launch unless a test asks
+// for a real window, and `npm start` sets nothing, so the app's own window is unchanged.
+//
+// Hidden means three things, and only for exactly '1' (an internal contract between launchApp() and main):
+// - `show: false`: the window never appears. Nothing in the app shows or focuses it later.
+// - `backgroundThrottling: false`: the page still behaves as visible. Electron 39 docs, browser-window.md § Page
+//   visibility: "If a `BrowserWindow` is created with `show: false`, the initial visibility state will be `visible`
+//   despite the window actually being hidden", and "If `backgroundThrottling` is disabled, the visibility state will
+//   remain `visible` even if the window is minimized, occluded, or hidden." web-preferences.md: with it disabled,
+//   "frames will be drawn and swapped for the whole window". tests/e2e/window-hidden.test.js measures it.
+// - no Alt+F4: main registers it through globalShortcut, a system-wide hotkey on Windows, so a hidden test app would
+//   take the key from the user's own programs for the length of a run.
+'use strict';
+
+const HIDE_WINDOW_ENV = 'MV_E2E_HIDE_WINDOW';
+
+function windowModeFromEnv(env) {
+    const visible = env[HIDE_WINDOW_ENV] !== '1';
+    return { show: visible, backgroundThrottling: visible, registerAltF4: visible };
+}
+
+module.exports = { HIDE_WINDOW_ENV, windowModeFromEnv };
