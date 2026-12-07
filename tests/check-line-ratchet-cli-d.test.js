@@ -161,6 +161,20 @@ describe('CLI on a real repo with a local origin (D): the combined ceiling', { t
         );
     });
 
+    // PR #3 review #1: without -z, merge-tree quoted this path ("core/\303\251.js"), the conflict check never matched
+    // it, and the merged blob, conflict markers and all, was counted instead.
+    it('combined 12: refuses when a core/ file with a non-ASCII name conflicts', () => {
+        const file = 'core/é.js';
+        const withLine10 = (text) => body(9) + `${text}\n` + body(10, { from: 11 });
+        const b = repo.commit(null, { [R]: body(100), [file]: body(20), [C]: ceiling(100), [K]: ceiling(120) }, 'E');
+        repo.publishMain(repo.commit(b, { [file]: withLine10('main 10') }, 'main changes line 10'));
+        const tip = repo.commit(b, { [file]: withLine10('branch 10') }, 'tip changes line 10');
+        repo.expectRefused(
+            repo.run([repo.branch(tip)]),
+            'core/é.js conflicts with origin/main — merge origin/main first'
+        );
+    });
+
     // Review Focus 4: a branch cut before G2 merges has no combined ceiling, but the merge takes main's.
     it('combined 11: measures a branch cut before the combined ceiling existed', () => {
         const p = repo.commit(null, { [R]: body(100), [CORE]: body(20), [C]: ceiling(100) }, 'P');

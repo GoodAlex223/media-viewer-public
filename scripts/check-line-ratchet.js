@@ -105,18 +105,21 @@ function selectUpdates(stdin) {
 }
 
 /**
- * `git merge-tree --write-tree --name-only --no-messages` output: the merged tree on the first line,
- * then the conflicted paths. Exit 0 is clean and exit 1 is conflicted; any other status, or an exit 1
- * without a tree (git 2.38's answer to a ref it cannot resolve), means git did not merge → `null`.
+ * `git merge-tree --write-tree --name-only --no-messages -z` output: NUL-terminated records, the merged
+ * tree first, then the conflicted paths, unquoted. Without `-z` git quotes a path with a non-ASCII or
+ * special character (`"core/\303\251.js"`), and the conflict check would never match it (PR #3 review #1).
+ * Exit 0 is clean and exit 1 is conflicted; any other status, or an exit 1 without a tree (git 2.38's
+ * answer to a ref it cannot resolve), means git did not merge → `null`.
  * @param {string} stdout
  * @param {number} status
  * @returns {{tree:string, conflicts:string[]}|null}
  */
 function parseMergeTree(stdout, status) {
     if (status !== 0 && status !== 1) return null;
-    const [tree, ...rest] = stdout.split('\n');
+    const [tree, ...rest] = stdout.split('\0');
     if (!SHA.test(tree)) return null;
-    const conflicts = rest.map((line) => line.trim()).filter(Boolean);
+    // A path is taken as git wrote it: it may start or end with a space.
+    const conflicts = rest.filter((path) => path !== '');
     // A clean merge lists no path, and a conflicted one always lists one.
     if ((status === 0) !== (conflicts.length === 0)) return null;
     return { tree, conflicts };
@@ -334,6 +337,7 @@ if (require.main === module) {
                     '--write-tree',
                     '--name-only',
                     '--no-messages',
+                    '-z',
                     '--allow-unrelated-histories',
                     text(originMain),
                     text(tip),

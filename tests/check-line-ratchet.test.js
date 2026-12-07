@@ -192,17 +192,21 @@ describe('decide', () => {
     });
 });
 
+// `git merge-tree --write-tree --name-only --no-messages -z`: every record ends in a NUL, the tree first, and paths are
+// not quoted. Without -z, git 2.38 printed a conflicted `core/é.js` as `"core/\303\251.js"` (PR #3 review #1).
 describe('parseMergeTree', () => {
     it.each([
-        ['a clean merge', `${T}\n`, 0, { tree: T, conflicts: [] }],
+        ['a clean merge', `${T}\0`, 0, { tree: T, conflicts: [] }],
         [
             'a conflict in both files',
-            `${T}\nmedia-viewer.js\nscripts/renderer-line-ceiling.txt\n\n`,
+            `${T}\0media-viewer.js\0scripts/renderer-line-ceiling.txt\0`,
             1,
             { tree: T, conflicts: ['media-viewer.js', 'scripts/renderer-line-ceiling.txt'] },
         ],
-        ['a conflict in another file', `${T}\ndocs/a.md\n`, 1, { tree: T, conflicts: ['docs/a.md'] }],
-        ['a 64-hex tree', `${'e'.repeat(64)}\n`, 0, { tree: 'e'.repeat(64), conflicts: [] }],
+        ['a conflict in another file', `${T}\0docs/a.md\0`, 1, { tree: T, conflicts: ['docs/a.md'] }],
+        ['a 64-hex tree', `${'e'.repeat(64)}\0`, 0, { tree: 'e'.repeat(64), conflicts: [] }],
+        ['a non-ASCII path, unquoted', `${T}\0core/é.js\0`, 1, { tree: T, conflicts: ['core/é.js'] }],
+        ['a path with a quote and spaces', `${T}\0core/"a b ".js\0`, 1, { tree: T, conflicts: ['core/"a b ".js'] }],
     ])('accepts %s', (_name, stdout, status, expected) => {
         expect(lib().parseMergeTree(stdout, status)).toEqual(expected);
     });
@@ -210,10 +214,11 @@ describe('parseMergeTree', () => {
     it.each([
         ["git 2.38's unresolvable ref", '', 1],
         ['an empty clean exit', '', 0],
-        ['an error exit', `${T}\n`, 128],
-        ['a tree that is not an oid', 'not-an-oid\n', 0],
-        ['a clean exit that lists a conflict', `${T}\nmedia-viewer.js\n`, 0],
-        ['a conflict exit that lists none', `${T}\n`, 1],
+        ['an error exit', `${T}\0`, 128],
+        ['a tree that is not an oid', 'not-an-oid\0', 0],
+        ['a clean exit that lists a conflict', `${T}\0media-viewer.js\0`, 0],
+        ['a conflict exit that lists none', `${T}\0`, 1],
+        ['newline-separated output (a call without -z)', `${T}\nmedia-viewer.js\n`, 1],
     ])('returns null for %s', (_name, stdout, status) => {
         expect(lib().parseMergeTree(stdout, status)).toBeNull();
     });
