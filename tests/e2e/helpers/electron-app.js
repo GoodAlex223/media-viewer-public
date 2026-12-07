@@ -136,8 +136,14 @@ export async function launchApp({
  * The wrapper pattern (electron-wrapper.cjs → electron.exe) means SIGKILL on the
  * wrapper orphans the real Electron child on Windows. Use taskkill /F /T /PID to
  * kill the entire process tree.
+ *
+ * A hidden launch records Electron's error box instead of showing it (main/window-mode.js); after closing, this
+ * throws if main recorded one, so an uncaught throw in main fails its test, as the shown box's hang once did.
  */
 export async function closeApp(electronApp) {
+    const errorBoxes = await electronApp
+        .evaluate(() => (Array.isArray(global.__mvHiddenErrorBoxes) ? [...global.__mvHiddenErrorBoxes] : []))
+        .catch(() => []);
     // Don't leak saved folders into the next launch: since G1, a saved folder main has not
     // granted raises a re-confirm notice at startup, and E2E launches share one profile. The
     // recent-folders list (G4) would otherwise list folders from earlier tests on the drop zone.
@@ -183,6 +189,12 @@ export async function closeApp(electronApp) {
     const grantsDir = grantsDirByApp.get(electronApp);
     if (grantsDir) {
         await rm(grantsDir, { recursive: true, force: true }).catch(() => {});
+    }
+    if (errorBoxes.length > 0) {
+        throw new Error(
+            `main hit an uncaught error during this test; Electron's error box was not shown (hidden window): ` +
+                `${errorBoxes.join(' | ')}. The session log has the details.`
+        );
     }
 }
 

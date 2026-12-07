@@ -89,5 +89,19 @@ test.describe('Hidden test window', () => {
         // 1409), no launch can register it and this reads false either way; tests/window-mode.test.js pins main's
         // wiring at the source for that case.
         expect(await electronApp.evaluate(({ globalShortcut }) => globalShortcut.isRegistered('Alt+F4'))).toBe(false);
+
+        // No error box on screen (PR #3 review #3): an uncaught throw in main shows Electron's box, a window of its own.
+        // Hidden, main records it instead and closeApp fails the test on it. Checked for the stub first, so a missing
+        // one fails here rather than putting a real box on screen.
+        const recorded = await electronApp.evaluate(({ dialog }) => {
+            if (!Array.isArray(global.__mvHiddenErrorBoxes)) {
+                return 'no stub: a real error box would show';
+            }
+            dialog.showErrorBox('g2-probe', 'a hidden launch records this box instead of showing it');
+            const titles = [...global.__mvHiddenErrorBoxes];
+            global.__mvHiddenErrorBoxes.length = 0; // the probe's own box is not this test's failure
+            return titles;
+        });
+        expect(recorded).toEqual(['g2-probe']);
     });
 });

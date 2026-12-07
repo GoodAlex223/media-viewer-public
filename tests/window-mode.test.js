@@ -8,7 +8,13 @@ import path from 'path';
 const require = createRequire(import.meta.url);
 const { HIDE_WINDOW_ENV, windowModeFromEnv } = require('../main/window-mode');
 
-const VISIBLE = { show: true, backgroundThrottling: true, registerAltF4: true, limitFrameRate: true };
+const VISIBLE = {
+    show: true,
+    backgroundThrottling: true,
+    registerAltF4: true,
+    limitFrameRate: true,
+    showErrorBox: true,
+};
 
 describe('windowModeFromEnv', () => {
     it('keeps the visible window when the variable is unset', () => {
@@ -19,12 +25,13 @@ describe('windowModeFromEnv', () => {
         expect(windowModeFromEnv({ MV_E2E_HIDE_WINDOW: value })).toEqual(VISIBLE);
     });
 
-    it('hides the window, keeps the page unthrottled, lifts the frame rate limit and leaves Alt+F4 alone for "1"', () => {
+    it('hides the window and its error box, keeps the page unthrottled, lifts the frame rate limit and leaves Alt+F4 alone for "1"', () => {
         expect(windowModeFromEnv({ MV_E2E_HIDE_WINDOW: '1' })).toEqual({
             show: false,
             backgroundThrottling: false,
             registerAltF4: false,
             limitFrameRate: false,
+            showErrorBox: false,
         });
     });
 
@@ -58,6 +65,17 @@ describe('main.js applies the window mode', () => {
         expect(lift).not.toBeNull();
         expect(main.match(/disable-frame-rate-limit/g)).toHaveLength(1);
         expect(lift.index).toBeLessThan(main.indexOf('app.whenReady()'));
+    });
+
+    // PR #3 review #3: an uncaught throw in main shows Electron's error box (logger.js keeps it on purpose), a window on
+    // the user's screen even in a hidden run. Hidden, main records it instead, and closeApp fails the test on it.
+    it('replaces the error box only when the mode says so, before the app is ready', () => {
+        const stub = main.match(
+            /\nif \(!WINDOW_MODE\.showErrorBox\) \{\n\s*global\.__mvHiddenErrorBoxes = \[\];\n\s*dialog\.showErrorBox = /
+        );
+        expect(stub).not.toBeNull();
+        expect(main.match(/dialog\.showErrorBox = /g)).toHaveLength(1);
+        expect(stub.index).toBeLessThan(main.indexOf('app.whenReady()'));
     });
 
     it('registers Alt+F4 only when the mode says so, and nothing else system-wide', () => {

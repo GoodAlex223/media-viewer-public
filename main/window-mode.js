@@ -2,7 +2,7 @@
 // launchApp() (tests/e2e/helpers/electron-app.js) sets MV_E2E_HIDE_WINDOW=1 for every E2E launch unless a test asks
 // for a real window, and `npm start` sets nothing, so the app's own window is unchanged.
 //
-// Hidden means four things, and only for exactly '1' (an internal contract between launchApp() and main):
+// Hidden means five things, and only for exactly '1' (an internal contract between launchApp() and main):
 // - `show: false`: the window never appears. Nothing in the app shows or focuses it later.
 // - `backgroundThrottling: false`: the page still behaves as visible. Electron 39 docs, browser-window.md § Page
 //   visibility: "If a `BrowserWindow` is created with `show: false`, the initial visibility state will be `visible`
@@ -16,13 +16,22 @@
 //   take milliseconds. Not the visible window's 60 Hz: an E2E check that counts frames against wall time would differ.
 // - no Alt+F4: main registers it through globalShortcut, a system-wide hotkey on Windows, so a hidden test app would
 //   take the key from the user's own programs for the length of a run.
+// - no error box: an uncaught throw in main shows Electron's error box (logger.js keeps it on purpose), a window of its
+//   own on the user's screen. Main records it in `global.__mvHiddenErrorBoxes` and logs it instead, and closeApp()
+//   fails the test on it: shown, the box blocked main and the test timed out, so a hidden run must fail it too.
 'use strict';
 
 const HIDE_WINDOW_ENV = 'MV_E2E_HIDE_WINDOW';
 
 function windowModeFromEnv(env) {
     const visible = env[HIDE_WINDOW_ENV] !== '1';
-    return { show: visible, backgroundThrottling: visible, registerAltF4: visible, limitFrameRate: visible };
+    return {
+        show: visible,
+        backgroundThrottling: visible,
+        registerAltF4: visible,
+        limitFrameRate: visible,
+        showErrorBox: visible,
+    };
 }
 
 module.exports = { HIDE_WINDOW_ENV, windowModeFromEnv };

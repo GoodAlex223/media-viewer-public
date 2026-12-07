@@ -42,6 +42,15 @@ const WINDOW_MODE = windowModeFromEnv(process.env);
 if (!WINDOW_MODE.limitFrameRate) {
     app.commandLine.appendSwitch('disable-frame-rate-limit');
 }
+// Electron's error box for an uncaught throw is a window of its own: recorded and logged instead, and closeApp() fails
+// the test on it (main/window-mode.js).
+if (!WINDOW_MODE.showErrorBox) {
+    global.__mvHiddenErrorBoxes = [];
+    dialog.showErrorBox = (title, content) => {
+        global.__mvHiddenErrorBoxes.push(String(title));
+        console.error(`Error box not shown (hidden test window): ${title}\n${content}`);
+    };
+}
 
 // Per-folder cache files the renderer may read and write by NAME (G1): main joins the file
 // name, so the renderer never names a file path for these channels.
