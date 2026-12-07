@@ -21,13 +21,20 @@ describe('shouldHideWindow', () => {
         expect(shouldHideWindow({ showWindow: true })).toBe(false);
     });
 
-    it.each(['1', 'true', 'yes', ' 1 '])('shows every window when the shell sets MV_E2E_SHOW_WINDOWS=%j', (value) => {
-        expect(shouldHideWindow({ env: { MV_E2E_SHOW_WINDOWS: value } })).toBe(false);
-    });
+    it.each(['1', 'true', 'yes', ' 1 ', 'on', 'show'])(
+        'shows every window when the shell sets MV_E2E_SHOW_WINDOWS=%j',
+        (value) => {
+            expect(shouldHideWindow({ env: { MV_E2E_SHOW_WINDOWS: value } })).toBe(false);
+        }
+    );
 
-    it.each(['', '0', ' 0 ', undefined])('stays hidden for MV_E2E_SHOW_WINDOWS=%j', (value) => {
-        expect(shouldHideWindow({ env: { MV_E2E_SHOW_WINDOWS: value } })).toBe(true);
-    });
+    // The user's ruling on PR #3 review #5: a typed "false", "no" or "off" means off, in any case.
+    it.each(['', '0', ' 0 ', undefined, 'false', 'FALSE', ' no ', 'off', 'Off'])(
+        'stays hidden for MV_E2E_SHOW_WINDOWS=%j',
+        (value) => {
+            expect(shouldHideWindow({ env: { MV_E2E_SHOW_WINDOWS: value } })).toBe(true);
+        }
+    );
 
     it('names the show-all variable', () => {
         expect(SHOW_WINDOWS_ENV).toBe('MV_E2E_SHOW_WINDOWS');

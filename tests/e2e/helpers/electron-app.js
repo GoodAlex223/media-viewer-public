@@ -106,7 +106,9 @@ export async function launchApp({
             MV_E2E_MIGRATION_MARKER: marker,
             MV_E2E_STATE_DIR: state,
             ...(moduleRoot ? { MV_E2E_MODULE_ROOT: moduleRoot } : {}),
-            // Last, so nothing above can set or clear it: hidden unless this test or the user's shell asks to see it.
+            // Hidden unless this test or the user's shell asks to see it. Last, so nothing above can clear it; when the
+            // window is shown, an inherited value is already dropped (LAUNCH_OWNED_ENV), but a test's own `env` could
+            // still set it (none does).
             ...(shouldHideWindow({ showWindow, env: process.env }) ? { [HIDE_WINDOW_ENV]: '1' } : {}),
         },
     });

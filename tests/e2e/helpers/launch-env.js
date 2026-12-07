@@ -18,12 +18,15 @@ export function filterInheritedEnv(env) {
     return Object.fromEntries(Object.entries(env).filter(([name]) => !LAUNCH_OWNED_ENV.has(name.toUpperCase())));
 }
 
-// Hidden unless the test asks for a real window, or the shell sets MV_E2E_SHOW_WINDOWS to anything but '' or '0'
-// (after trimming): a user who types `=true` or `=yes` expects windows, not a silent hidden run.
+// The show-all values that mean off, after trimming and lower-casing (the user's ruling on PR #3 review #5).
+const SHOW_WINDOWS_OFF = new Set(['', '0', 'false', 'no', 'off']);
+
+// Hidden unless the test asks for a real window, or the shell sets MV_E2E_SHOW_WINDOWS to anything but an off value:
+// a user who types `=true` or `=yes` expects windows, not a silent hidden run, and one who types `=false` does not.
 export function shouldHideWindow({ showWindow = false, env = {} } = {}) {
     if (showWindow) {
         return false;
     }
     const showAll = env[SHOW_WINDOWS_ENV];
-    return showAll === undefined || ['', '0'].includes(showAll.trim());
+    return showAll === undefined || SHOW_WINDOWS_OFF.has(showAll.trim().toLowerCase());
 }
