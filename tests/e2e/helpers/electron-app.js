@@ -8,6 +8,7 @@ import { cp, mkdir, mkdtemp, rm, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { dirname, join, resolve } from 'path';
 import { fileURLToPath } from 'url';
+import { HIDE_WINDOW_ENV, filterInheritedEnv, shouldHideWindow } from './launch-env.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = resolve(__dirname, '..', '..', '..');
@@ -15,9 +16,6 @@ const FIXTURES_DIR = resolve(__dirname, '..', 'fixtures');
 // The E2E module root (v2 P1a, plan C5): main reads it only when a launch sets both MV_E2E_STATE_DIR and
 // MV_E2E_MODULE_ROOT, so its test modules never reach the user's Modules list.
 export const MODULE_FIXTURES_DIR = join(FIXTURES_DIR, 'modules');
-// Variables a launch sets itself, dropped from the inherited environment in any spelling (Windows names are
-// case-insensitive): a shell that left one set must not change every launch.
-const LAUNCH_OWNED_ENV = new Set(['MV_HASH_PARITY', 'MV_E2E_STATE_DIR', 'MV_E2E_MODULE_ROOT']);
 
 // page → electronApp, so page-only helpers (loadFolder, seedLocalStorage) can reach the main
 // process to grant a folder without every call site changing signature (G1).
@@ -61,9 +59,19 @@ function getLaunchArgs() {
  * when given (the caller owns and removes it, and can launch again on it), else this launch's grants folder.
  * `moduleRoot` adds that module root (MV_E2E_MODULE_ROOT; MODULE_FIXTURES_DIR for the test modules), and
  * `modulesEnabled` ({ id: true }) is written as the state folder's modules.json before launch.
+ * The window is hidden (G2: MV_E2E_HIDE_WINDOW=1, main/window-mode.js), so a run puts nothing on the user's screens.
+ * `showWindow: true` launches today's visible window; use it only for a test shown to need a real window, with a
+ * comment naming what needs it and the run that showed it. MV_E2E_SHOW_WINDOWS=1 in the shell shows every window.
  * Returns { electronApp, page }.
  */
-export async function launchApp({ migrationMarker, env = {}, stateDir, moduleRoot, modulesEnabled } = {}) {
+export async function launchApp({
+    migrationMarker,
+    env = {},
+    stateDir,
+    moduleRoot,
+    modulesEnabled,
+    showWindow = false,
+} = {}) {
     // A fresh grant store per launch (G1): main reads MV_E2E_GRANTS_FILE instead of
     // <userData>/folder-grants.json, so a grant left by an earlier test can never make a
     // refusal test pass for the wrong reason. The same env var exposes global.__mvGrants in the
@@ -80,10 +88,9 @@ export async function launchApp({ migrationMarker, env = {}, stateDir, moduleRoo
     // A shell that left MV_HASH_PARITY set must not turn every E2E launch into a parity run (G2 PR 2, Review Focus
     // #5): drop it, then let the test ask for it through `env`. In any spelling: Windows names are case-insensitive,
     // so a `mv_hash_parity` copied here would still read as MV_HASH_PARITY in main (PR #87 review #9). The two module
-    // variables are dropped too, and set below from this launch's own options (LAUNCH_OWNED_ENV).
-    const launchEnv = Object.fromEntries(
-        Object.entries(process.env).filter(([name]) => !LAUNCH_OWNED_ENV.has(name.toUpperCase()))
-    );
+    // variables and the hide variable are dropped too, and set below from this launch's own options
+    // (LAUNCH_OWNED_ENV, launch-env.js).
+    const launchEnv = filterInheritedEnv(process.env);
     const state = stateDir ?? grantsDir;
     if (modulesEnabled) {
         await writeFile(join(state, 'modules.json'), JSON.stringify({ version: 1, enabled: modulesEnabled }));
@@ -99,6 +106,10 @@ export async function launchApp({ migrationMarker, env = {}, stateDir, moduleRoo
             MV_E2E_MIGRATION_MARKER: marker,
             MV_E2E_STATE_DIR: state,
             ...(moduleRoot ? { MV_E2E_MODULE_ROOT: moduleRoot } : {}),
+            // Hidden unless this test or the user's shell asks to see it. Last, so nothing above can clear it; when the
+            // window is shown, an inherited value is already dropped (LAUNCH_OWNED_ENV), but a test's own `env` could
+            // still set it (none does).
+            ...(shouldHideWindow({ showWindow, env: process.env }) ? { [HIDE_WINDOW_ENV]: '1' } : {}),
         },
     });
     grantsDirByApp.set(electronApp, grantsDir);
@@ -127,8 +138,14 @@ export async function launchApp({ migrationMarker, env = {}, stateDir, moduleRoo
  * The wrapper pattern (electron-wrapper.cjs → electron.exe) means SIGKILL on the
  * wrapper orphans the real Electron child on Windows. Use taskkill /F /T /PID to
  * kill the entire process tree.
+ *
+ * A hidden launch records Electron's error box instead of showing it (main/window-mode.js); after closing, this
+ * throws if main recorded one, so an uncaught throw in main fails its test, as the shown box's hang once did.
  */
 export async function closeApp(electronApp) {
+    const errorBoxes = await electronApp
+        .evaluate(() => (Array.isArray(global.__mvHiddenErrorBoxes) ? [...global.__mvHiddenErrorBoxes] : []))
+        .catch(() => []);
     // Don't leak saved folders into the next launch: since G1, a saved folder main has not
     // granted raises a re-confirm notice at startup, and E2E launches share one profile. The
     // recent-folders list (G4) would otherwise list folders from earlier tests on the drop zone.
@@ -174,6 +191,12 @@ export async function closeApp(electronApp) {
     const grantsDir = grantsDirByApp.get(electronApp);
     if (grantsDir) {
         await rm(grantsDir, { recursive: true, force: true }).catch(() => {});
+    }
+    if (errorBoxes.length > 0) {
+        throw new Error(
+            `main hit an uncaught error during this test; Electron's error box was not shown (hidden window): ` +
+                `${errorBoxes.join(' | ')}. The session log has the details.`
+        );
     }
 }
 

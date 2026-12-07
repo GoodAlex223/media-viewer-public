@@ -1,0 +1,8 @@
+# The combined line ceiling: media-viewer.js plus every .js file under core/, at any depth, case folded (G2, spec
+# docs/superpowers/specs/2026-12-06-g2-push-gate-design.md § 6). .husky/pre-push refuses a push whose merge into
+# origin/main carries more lines than this, and a push to main while this is above the count, as it does for the
+# renderer alone in scripts/renderer-line-ceiling.txt; moving renderer code into core/ no longer lowers the checked
+# count without shrinking anything. Raising it is an explicit edit here, and the owner is asked first.
+# Started at 11,543 (media-viewer.js 9,911 + core/*.js 1,632, measured 2026-12-06 on bcc7bc9), by the owner's ruling
+# of 2026-12-06 over GOALS G-7's 11,945: a ceiling with 402 lines of headroom is not a ratchet.
+11543

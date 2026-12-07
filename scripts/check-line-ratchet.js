@@ -1,35 +1,41 @@
-// Pre-push renderer line ratchet.
+// Pre-push line ratchet: two ceilings.
 //
 // Reads git's pre-push stdin (one `<local_ref> <local_sha> <remote_ref> <remote_sha>` line per pushed
-// ref) and, for each branch being pushed, measures `media-viewer.js` on the merge of that tip into
-// `origin/main` (`git merge-tree --write-tree`, so the count is what the PR would land, not what the
-// branch carries), against the ceiling committed in `scripts/renderer-line-ceiling.txt`, read from the
-// same merge. Over the ceiling refuses the push. Under it passes with a reminder to lower the ceiling,
-// except on `refs/heads/main`, where it refuses until the ceiling equals the count.
+// ref) and, for each branch being pushed, measures on the merge of that tip into `origin/main`
+// (`git merge-tree --write-tree`, so the count is what the PR would land, not what the branch carries):
+// - `media-viewer.js` against the ceiling committed in `scripts/renderer-line-ceiling.txt`;
+// - `media-viewer.js` plus every `.js` file under `core/` (any depth, case folded: on Windows `Core/x.JS` loads
+//   from the same folder) against `scripts/renderer-core-line-ceiling.txt` (G2, spec
+//   docs/superpowers/specs/2026-12-06-g2-push-gate-design.md § 6), so moving renderer code into `core/` no longer
+//   lowers the checked count without shrinking anything.
+// Each ceiling is read from the same merge. Over a ceiling refuses the push. Under it passes with a reminder to
+// lower that ceiling, except on `refs/heads/main`, where it refuses until the ceiling equals the count.
 //
-// A main that is itself over its ceiling (two PRs that each fitted the slack, a SKIP, a web-UI commit)
+// A main that is itself over a ceiling (two PRs that each fitted the slack, a SKIP, a web-UI commit)
 // does not blame a branch that adds no lines to it: that branch passes with a note naming main's overage.
 // A branch that adds lines, and any push to main itself, still refuse, and say whose overage it is. A main
-// with no ceiling file yet (before this check reaches it) passes with a note.
+// with no file for a ceiling yet (before this check reaches it) passes that ceiling with a note.
 //
-// Fails closed: a failed fetch or merge, an unreadable or unparsable file, a renderer or ceiling file
-// that is not a regular file, or a malformed ref line refuses the push (`SKIP=ratchet git push` is the
-// bypass, which the hook names). A conflict in the renderer or the ceiling file refuses too, since the
-// merge's blob then carries conflict markers; a conflict elsewhere does not matter here and is measured
-// past. It never writes the ceiling. Exit 0 passes and exit 1 refuses; every message goes to stderr.
+// Fails closed: a failed fetch or merge, an unreadable or unparsable file, a counted file or ceiling file
+// that is not a regular file (or a `core` that is not a folder), or a malformed ref line refuses the push
+// (`SKIP=ratchet git push` is the bypass for both ceilings, which the hook names). A conflict in any counted
+// file or either ceiling file refuses too, since the merge's blob then carries conflict markers; a conflict
+// elsewhere does not matter here and is measured past. It never writes a ceiling. Exit 0 passes and exit 1
+// refuses; every message goes to stderr.
 //
 // Needs git 2.38 or newer (`merge-tree --write-tree`). The fetch goes to a private ref,
 // `refs/ratchet/origin-main`, so it never moves the user's own `origin/main` (the implicit lease of a
 // later `--force-with-lease`) or `FETCH_HEAD`.
 //
-// `countLines`, `parseCeiling`, `selectUpdates`, `parseMergeTree` and `decide` are pure and unit-tested;
-// the CLI section is a thin git wrapper.
+// `countLines`, `parseCeiling`, `selectUpdates`, `parseMergeTree`, `decide`, `isCountedCorePath` and
+// `selectCoreFiles` are pure and unit-tested; the CLI section is a thin git wrapper.
 
 const { spawnSync } = require('child_process');
 const fs = require('fs');
 
 const RENDERER = 'media-viewer.js';
 const CEILING_FILE = 'scripts/renderer-line-ceiling.txt';
+const COMBINED_CEILING_FILE = 'scripts/renderer-core-line-ceiling.txt';
 const MAIN_REF = 'refs/heads/main';
 const FETCHED_MAIN = 'refs/ratchet/origin-main';
 const PREFIX = 'pre-push ratchet: ';
@@ -99,18 +105,21 @@ function selectUpdates(stdin) {
 }
 
 /**
- * `git merge-tree --write-tree --name-only --no-messages` output: the merged tree on the first line,
- * then the conflicted paths. Exit 0 is clean and exit 1 is conflicted; any other status, or an exit 1
- * without a tree (git 2.38's answer to a ref it cannot resolve), means git did not merge → `null`.
+ * `git merge-tree --write-tree --name-only --no-messages -z` output: NUL-terminated records, the merged
+ * tree first, then the conflicted paths, unquoted. Without `-z` git quotes a path with a non-ASCII or
+ * special character (`"core/\303\251.js"`), and the conflict check would never match it (PR #3 review #1).
+ * Exit 0 is clean and exit 1 is conflicted; any other status, or an exit 1 without a tree (git 2.38's
+ * answer to a ref it cannot resolve), means git did not merge → `null`.
  * @param {string} stdout
  * @param {number} status
  * @returns {{tree:string, conflicts:string[]}|null}
  */
 function parseMergeTree(stdout, status) {
     if (status !== 0 && status !== 1) return null;
-    const [tree, ...rest] = stdout.split('\n');
+    const [tree, ...rest] = stdout.split('\0');
     if (!SHA.test(tree)) return null;
-    const conflicts = rest.map((line) => line.trim()).filter(Boolean);
+    // A path is taken as git wrote it: it may start or end with a space.
+    const conflicts = rest.filter((path) => path !== '');
     // A clean merge lists no path, and a conflicted one always lists one.
     if ((status === 0) !== (conflicts.length === 0)) return null;
     return { tree, conflicts };
@@ -127,6 +136,45 @@ function decide(count, ceiling, remoteRef) {
     if (count > ceiling) return 'over';
     if (count === ceiling) return 'pass';
     return remoteRef === MAIN_REF ? 'lower' : 'remind';
+}
+
+/**
+ * Whether the combined ceiling counts `path`: after lower-casing, under `core/` at any depth and ending in `.js`.
+ * Folding case can only over-count, the safe direction for a counter.
+ * @param {string} path
+ * @returns {boolean}
+ */
+function isCountedCorePath(path) {
+    const lower = path.toLowerCase();
+    return lower.startsWith('core/') && lower.endsWith('.js');
+}
+
+/**
+ * The counted core files in `git ls-tree -r -z --full-tree` output (`<mode> <type> <oid>\t<path>\0` records),
+ * in listing order. Throws for anything the count cannot read as a file: a counted path that is not a regular
+ * blob (a symlink would count as its link text), a submodule under `core/`, or an entry at `core` itself (with
+ * `-r` a folder is never listed, so `core` there is a file, a link or a submodule), or a record with no path.
+ * @param {string} lsTreeZ
+ * @returns {Array<{path:string, oid:string}>}
+ */
+function selectCoreFiles(lsTreeZ) {
+    const files = [];
+    for (const record of lsTreeZ.split('\0')) {
+        if (!record) continue;
+        const tab = record.indexOf('\t');
+        if (tab === -1) throw new Error(`cannot read the merge's file list (${JSON.stringify(record)})`);
+        const [mode, type, oid] = record.slice(0, tab).split(' ');
+        const path = record.slice(tab + 1);
+        const lower = path.toLowerCase();
+        if (lower === 'core') throw new Error('core is not a folder in the merge');
+        if (type === 'commit' && lower.startsWith('core/')) throw new Error(`${path} is a submodule in the merge`);
+        if (!isCountedCorePath(path)) continue;
+        if (type !== 'blob' || (mode !== '100644' && mode !== '100755')) {
+            throw new Error(`${path} is not a regular file in the merge`);
+        }
+        files.push({ path, oid });
+    }
+    return files;
 }
 
 if (require.main === module) {
@@ -155,6 +203,32 @@ if (require.main === module) {
         if (blob.status !== 0) throw new Error(`cannot read ${file} from the merge`);
         return blob.stdout;
     };
+
+    // The lines of every counted core file in `tree` (`selectCoreFiles`), each blob read as `readBlob` reads one.
+    // One listing of the whole tree, so a `Core/` spelled in another case is seen too.
+    const coreLines = (tree) => {
+        const listed = git(['ls-tree', '-r', '-z', '--full-tree', tree]);
+        if (listed.status !== 0) throw new Error('cannot list the files of the merge');
+        let total = 0;
+        for (const { path, oid } of selectCoreFiles(listed.stdout.toString('utf8'))) {
+            const blob = git(['cat-file', 'blob', oid]);
+            if (blob.status !== 0) throw new Error(`cannot read ${path} from the merge`);
+            total += countLines(blob.stdout);
+        }
+        return total;
+    };
+
+    // The two ceilings, checked in this order: what each counts in a tree (given the renderer's lines), how its
+    // messages name the count, and what its over-advice says to shrink.
+    const CEILINGS = [
+        { file: CEILING_FILE, what: RENDERER, shrink: RENDERER, count: (_tree, renderer) => renderer },
+        {
+            file: COMBINED_CEILING_FILE,
+            what: `${RENDERER} + core/`,
+            shrink: `${RENDERER} or core/`,
+            count: (tree, renderer) => renderer + coreLines(tree),
+        },
+    ];
 
     const measure = () => {
         const updates = selectUpdates(fs.readFileSync(0, 'utf8'));
@@ -186,19 +260,73 @@ if (require.main === module) {
         const mainTree = git(['rev-parse', '--verify', '--quiet', `${FETCHED_MAIN}^{tree}`]);
         if (mainTree.status !== 0) throw new Error('cannot resolve the tree of origin/main');
 
-        // origin/main's own count and ceiling, read when the merge alone would mislead; null if unreadable.
-        const mainState = () => {
+        // origin/main's own count and ceiling for `ceil`, read when the merge alone would mislead; null if unreadable.
+        const mainState = (ceil) => {
             try {
-                const renderer = readBlob(text(mainTree), RENDERER);
-                const ceilingBlob = readBlob(text(mainTree), CEILING_FILE);
+                const tree = text(mainTree);
+                const renderer = readBlob(tree, RENDERER);
+                const ceilingBlob = readBlob(tree, ceil.file);
                 const ceiling = ceilingBlob && parseCeiling(ceilingBlob.toString('utf8'));
-                return renderer && ceiling ? { count: countLines(renderer), ceiling } : null;
+                return renderer && ceiling ? { count: ceil.count(tree, countLines(renderer)), ceiling } : null;
             } catch (_err) {
                 return null;
             }
         };
 
-        const outcome = { refused: false, overAdvice: false };
+        // `overAdvice` holds each ceiling a ref was over, for the closing advice.
+        const outcome = { refused: false, overAdvice: new Set() };
+
+        // One ceiling on one merged tree: today's four outcomes, the over-ceiling-main pass, and the note for a
+        // main that has no file for this ceiling yet.
+        const checkCeiling = (ceil, tree, rendererLines, remoteRef) => {
+            const ceilingBlob = readBlob(tree, ceil.file);
+            if (!ceilingBlob) {
+                // A merge that lacks the ceiling file is only a problem once main has one: before this check
+                // reaches main, a branch cut without it has nothing to be measured against.
+                if (readBlob(text(mainTree), ceil.file) === null) {
+                    say(`${remoteRef}: origin/main has no ${ceil.file} yet — nothing to measure against, not measured`);
+                    return;
+                }
+                throw new Error(`${ceil.file} is missing from the merge`);
+            }
+            const ceiling = parseCeiling(ceilingBlob.toString('utf8'));
+            if (ceiling === null) throw new Error(`${ceil.file} does not parse`);
+
+            const count = ceil.count(tree, rendererLines);
+            const head = `${remoteRef}: ${ceil.what} ${count} lines, ceiling ${ceiling}`;
+            switch (decide(count, ceiling, remoteRef)) {
+                case 'over': {
+                    const main = mainState(ceil);
+                    const over = `${head} — over by ${count - ceiling}`;
+                    if (main && main.count > main.ceiling) {
+                        const itself = `origin/main is itself over its ceiling (${main.count} lines, ceiling ${main.ceiling})`;
+                        // Only a branch gets the pass. The push to main is the backstop that forces an over-ceiling
+                        // main back under, and its pusher is the one landing on main, so refusing there blames no one else.
+                        if (count <= main.count && remoteRef !== MAIN_REF) {
+                            say(`${over}, but ${itself} and this push adds no lines. Fix main.`);
+                            break;
+                        }
+                        say(`${over}. ${itself}.`);
+                    } else {
+                        say(over);
+                    }
+                    outcome.refused = true;
+                    outcome.overAdvice.add(ceil);
+                    break;
+                }
+                case 'lower':
+                    // Shrinking or raising would widen the gap, so only the one remedy is named.
+                    say(`${head} — lower the ceiling to ${count} in ${ceil.file}`);
+                    outcome.refused = true;
+                    break;
+                case 'remind':
+                    say(`${head} — lower the ceiling to ${count} before this reaches main`);
+                    break;
+                default:
+                    say(`${head} — at the ceiling`);
+            }
+        };
+
         for (const { localSha, remoteRef } of updates) {
             const tip = git(['rev-parse', '--verify', '--quiet', `${localSha}^{commit}`]);
             if (tip.status !== 0) throw new Error(`cannot resolve ${localSha}`);
@@ -209,6 +337,7 @@ if (require.main === module) {
                     '--write-tree',
                     '--name-only',
                     '--no-messages',
+                    '-z',
                     '--allow-unrelated-histories',
                     text(originMain),
                     text(tip),
@@ -224,7 +353,15 @@ if (require.main === module) {
                 );
             }
 
-            const conflicted = [RENDERER, CEILING_FILE].filter((file) => merged.conflicts.includes(file));
+            // Either ceiling file, the renderer, or any counted core file: its merged blob carries conflict markers.
+            const conflicted = [
+                ...new Set([
+                    ...[RENDERER, CEILING_FILE, COMBINED_CEILING_FILE].filter((file) =>
+                        merged.conflicts.includes(file)
+                    ),
+                    ...merged.conflicts.filter(isCountedCorePath),
+                ]),
+            ];
             if (conflicted.length > 0) {
                 for (const file of conflicted)
                     say(`${remoteRef}: ${file} conflicts with origin/main — merge origin/main first`);
@@ -234,54 +371,8 @@ if (require.main === module) {
 
             const renderer = readBlob(merged.tree, RENDERER);
             if (!renderer) throw new Error(`${RENDERER} is missing from the merge`);
-            const ceilingBlob = readBlob(merged.tree, CEILING_FILE);
-            if (!ceilingBlob) {
-                // A merge that lacks the ceiling file is only a problem once main has one: before this check
-                // reaches main, a branch cut without it has nothing to be measured against.
-                if (readBlob(text(mainTree), CEILING_FILE) === null) {
-                    say(
-                        `${remoteRef}: origin/main has no ${CEILING_FILE} yet — nothing to measure against, not measured`
-                    );
-                    continue;
-                }
-                throw new Error(`${CEILING_FILE} is missing from the merge`);
-            }
-            const ceiling = parseCeiling(ceilingBlob.toString('utf8'));
-            if (ceiling === null) throw new Error(`${CEILING_FILE} does not parse`);
-
-            const count = countLines(renderer);
-            const head = `${remoteRef}: ${RENDERER} ${count} lines, ceiling ${ceiling}`;
-            switch (decide(count, ceiling, remoteRef)) {
-                case 'over': {
-                    const main = mainState();
-                    const over = `${head} — over by ${count - ceiling}`;
-                    if (main && main.count > main.ceiling) {
-                        const itself = `origin/main is itself over its ceiling (${main.count} lines, ceiling ${main.ceiling})`;
-                        // Only a branch gets the pass. The push to main is the backstop that forces an over-ceiling
-                        // main back under, and its pusher is the one landing on main, so refusing there blames no one else.
-                        if (count <= main.count && remoteRef !== MAIN_REF) {
-                            say(`${over}, but ${itself} and this push adds no lines. Fix main.`);
-                            break;
-                        }
-                        say(`${over}. ${itself}.`);
-                    } else {
-                        say(over);
-                    }
-                    outcome.refused = true;
-                    outcome.overAdvice = true;
-                    break;
-                }
-                case 'lower':
-                    // Shrinking or raising would widen the gap, so only the one remedy is named.
-                    say(`${head} — lower the ceiling to ${count} in ${CEILING_FILE}`);
-                    outcome.refused = true;
-                    break;
-                case 'remind':
-                    say(`${head} — lower the ceiling to ${count} before this reaches main`);
-                    break;
-                default:
-                    say(`${head} — at the ceiling`);
-            }
+            const rendererLines = countLines(renderer);
+            for (const ceil of CEILINGS) checkCeiling(ceil, merged.tree, rendererLines, remoteRef);
         }
         return outcome;
     };
@@ -290,8 +381,10 @@ if (require.main === module) {
         const outcome = measure();
         if (outcome && outcome.refused) {
             // The hook names the SKIP token (check_failed), so only the remedy for being over is named here.
-            if (outcome.overAdvice)
-                say(`to get under the ceiling: shrink ${RENDERER}, or raise the ceiling in ${CEILING_FILE}.`);
+            for (const ceil of CEILINGS) {
+                if (outcome.overAdvice.has(ceil))
+                    say(`to get under the ceiling: shrink ${ceil.shrink}, or raise the ceiling in ${ceil.file}.`);
+            }
             process.exit(1);
         }
     } catch (err) {
@@ -300,4 +393,15 @@ if (require.main === module) {
     }
 }
 
-module.exports = { RENDERER, CEILING_FILE, countLines, parseCeiling, selectUpdates, parseMergeTree, decide };
+module.exports = {
+    RENDERER,
+    CEILING_FILE,
+    COMBINED_CEILING_FILE,
+    countLines,
+    parseCeiling,
+    selectUpdates,
+    parseMergeTree,
+    decide,
+    isCountedCorePath,
+    selectCoreFiles,
+};

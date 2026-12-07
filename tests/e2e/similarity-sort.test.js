@@ -389,13 +389,17 @@ test.describe('the similarity module: settings, CLIP off, and the app without it
     let electronApp, page, tmpFixtures;
 
     test.afterEach(async () => {
-        if (electronApp) {
-            await closeApp(electronApp).catch(() => {});
+        // closeApp's own throw (an uncaught error main recorded, G2) must fail the test, so it is not caught here.
+        try {
+            if (electronApp) {
+                await closeApp(electronApp);
+            }
+        } finally {
+            if (tmpFixtures) {
+                await tmpFixtures.cleanup().catch(() => {});
+            }
+            electronApp = page = tmpFixtures = undefined;
         }
-        if (tmpFixtures) {
-            await tmpFixtures.cleanup().catch(() => {});
-        }
-        electronApp = page = tmpFixtures = undefined;
     });
 
     const setStorage = (p, key, value) =>

@@ -1,4 +1,4 @@
-# SKIP=ratchet waives the renderer line ratchet and SKIP=e2e the E2E suite, each for one push — see .husky/skip.sh.
+# SKIP=ratchet waives the line ratchet (both ceilings) and SKIP=e2e the E2E suite, each for one push — see .husky/skip.sh.
 . "$(dirname "$0")/skip.sh"
 check_skip_tokens "ratchet e2e"
 
