@@ -87,9 +87,14 @@ test.describe('v2 P1a: the module host', () => {
     const extraApps = [];
 
     test.afterEach(async () => {
+        // Every app is closed and every folder removed first; then closeApp's first throw (an uncaught error main
+        // recorded, G2) fails the test, as it must.
+        let firstError = null;
         for (const app of [electronApp, ...extraApps.splice(0)]) {
             if (app) {
-                await closeApp(app).catch(() => {});
+                await closeApp(app).catch((err) => {
+                    firstError ??= err;
+                });
             }
         }
         electronApp = null;
@@ -100,6 +105,9 @@ test.describe('v2 P1a: the module host', () => {
         if (stateDir) {
             await rm(stateDir, { recursive: true, force: true });
             stateDir = null;
+        }
+        if (firstError) {
+            throw firstError;
         }
     });
 

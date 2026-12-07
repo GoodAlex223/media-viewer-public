@@ -77,10 +77,14 @@ test.describe('v2 P1b: the host groups, through a fixture module', () => {
     });
 
     test.afterEach(async () => {
-        if (electronApp) await closeApp(electronApp).catch(() => {});
-        if (fixtures) await fixtures.cleanup().catch(() => {});
-        if (other) await other.cleanup().catch(() => {});
-        electronApp = page = fixtures = other = undefined;
+        // closeApp's own throw (an uncaught error main recorded, G2) must fail the test, so it is not caught here.
+        try {
+            if (electronApp) await closeApp(electronApp);
+        } finally {
+            if (fixtures) await fixtures.cleanup().catch(() => {});
+            if (other) await other.cleanup().catch(() => {});
+            electronApp = page = fixtures = other = undefined;
+        }
     });
 
     // The slot holds a module's sort controls (plan D6), since P1b PR 2 the similarity module's own (the slot's one
