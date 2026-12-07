@@ -8,7 +8,7 @@ import { cp, mkdir, mkdtemp, rm, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { dirname, join, resolve } from 'path';
 import { fileURLToPath } from 'url';
-import { HIDE_WINDOW_ENV, inheritedLaunchEnv, shouldHideWindow } from './launch-env.js';
+import { HIDE_WINDOW_ENV, filterInheritedEnv, shouldHideWindow } from './launch-env.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = resolve(__dirname, '..', '..', '..');
@@ -90,7 +90,7 @@ export async function launchApp({
     // so a `mv_hash_parity` copied here would still read as MV_HASH_PARITY in main (PR #87 review #9). The two module
     // variables and the hide variable are dropped too, and set below from this launch's own options
     // (LAUNCH_OWNED_ENV, launch-env.js).
-    const launchEnv = inheritedLaunchEnv(process.env);
+    const launchEnv = filterInheritedEnv(process.env);
     const state = stateDir ?? grantsDir;
     if (modulesEnabled) {
         await writeFile(join(state, 'modules.json'), JSON.stringify({ version: 1, enabled: modulesEnabled }));

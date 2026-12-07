@@ -23,7 +23,7 @@
 
 const HIDE_WINDOW_ENV = 'MV_E2E_HIDE_WINDOW';
 
-function windowModeFromEnv(env) {
+function readWindowMode(env) {
     const visible = env[HIDE_WINDOW_ENV] !== '1';
     return {
         show: visible,
@@ -34,4 +34,4 @@ function windowModeFromEnv(env) {
     };
 }
 
-module.exports = { HIDE_WINDOW_ENV, windowModeFromEnv };
+module.exports = { HIDE_WINDOW_ENV, readWindowMode };

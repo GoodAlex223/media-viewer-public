@@ -14,7 +14,7 @@ export const LAUNCH_OWNED_ENV = new Set(['MV_HASH_PARITY', 'MV_E2E_STATE_DIR', '
 
 // `env` without any launch-owned variable, whatever its case (PR #87 review #9: a `mv_hash_parity` copied through
 // would still read as MV_HASH_PARITY in main).
-export function inheritedLaunchEnv(env) {
+export function filterInheritedEnv(env) {
     return Object.fromEntries(Object.entries(env).filter(([name]) => !LAUNCH_OWNED_ENV.has(name.toUpperCase())));
 }
 

@@ -33,11 +33,11 @@ const { createAtomicWriter, readRecoveryCopy } = require('./atomic-write');
 const { createModuleRegistry } = require('./main/module-registry');
 const { createFolderFiles } = require('./main/folder-files');
 const { registerModuleIpc } = require('./main/module-ipc');
-const { windowModeFromEnv } = require('./main/window-mode');
+const { readWindowMode } = require('./main/window-mode');
 
 // G2: an E2E launch's window is hidden, unthrottled and leaves Alt+F4 alone (main/window-mode.js); unset, as under
 // `npm start`, it is today's visible window.
-const WINDOW_MODE = windowModeFromEnv(process.env);
+const WINDOW_MODE = readWindowMode(process.env);
 // A Chromium switch, so it must be set before the app is ready.
 if (!WINDOW_MODE.limitFrameRate) {
     app.commandLine.appendSwitch('disable-frame-rate-limit');

@@ -36,12 +36,14 @@ async function waitForIdle(page) {
     await page.waitForFunction(() => !window.mediaViewer.isLoading && !window.mediaViewer.mediaNavigationInProgress);
 }
 
-// The similarity module's parity flag, read once the module is active. launchApp() returns when the viewer exists, and
-// the module host activates modules after that, unawaited (loadFolder waits for it; a read straight after launch does
-// not). G2's first hidden run read it before activation in all three tests.
-async function parityModeOnceActive(page) {
-    await page.waitForFunction(() => window.mediaViewer.modules.similarity !== undefined);
-    return page.evaluate(() => window.mediaViewer.modules.similarity.hashParityMode);
+// The similarity module's parity flag, read once the module host has activated its modules. launchApp() returns when
+// the viewer exists, and the host activates modules after that, unawaited (loadFolder waits for it; a read straight
+// after launch does not). G2's first hidden run read it before activation in all three tests. Waiting for the host,
+// not the module, makes a module that failed to activate fail here by name (undefined) instead of by a timeout
+// (PR #3 review #4).
+async function readParityMode(page) {
+    await page.evaluate(() => window.mediaViewer.moduleHost.ready);
+    return page.evaluate(() => window.mediaViewer.modules.similarity?.hashParityMode);
 }
 
 test.describe('hash routes on generated fixtures', () => {
@@ -548,7 +550,7 @@ test.describe('parity mode', () => {
         tmpFixtures = await createTempFixtureDir(['playable-64x64.mp4']);
         await copyInto(tmpFixtures.dir, SMALL_IMAGES);
         ({ electronApp, page } = await launchApp({ env: { MV_HASH_PARITY: '1' } }));
-        expect(await parityModeOnceActive(page)).toBe(true);
+        expect(await readParityMode(page)).toBe(true);
         await loadFolder(page, tmpFixtures.dir);
         await waitForIdle(page);
 
@@ -582,7 +584,7 @@ test.describe('parity mode', () => {
             process.env[name] = '1';
             try {
                 ({ electronApp, page } = await launchApp());
-                expect(await parityModeOnceActive(page)).toBe(false);
+                expect(await readParityMode(page)).toBe(false);
             } finally {
                 if (previous === undefined) {
                     delete process.env[name];

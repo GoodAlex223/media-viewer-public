@@ -6,7 +6,7 @@ import { createRequire } from 'module';
 import fs from 'fs';
 import path from 'path';
 const require = createRequire(import.meta.url);
-const { HIDE_WINDOW_ENV, windowModeFromEnv } = require('../main/window-mode');
+const { HIDE_WINDOW_ENV, readWindowMode } = require('../main/window-mode');
 
 const VISIBLE = {
     show: true,
@@ -16,17 +16,17 @@ const VISIBLE = {
     showErrorBox: true,
 };
 
-describe('windowModeFromEnv', () => {
+describe('readWindowMode', () => {
     it('keeps the visible window when the variable is unset', () => {
-        expect(windowModeFromEnv({})).toEqual(VISIBLE);
+        expect(readWindowMode({})).toEqual(VISIBLE);
     });
 
     it.each(['0', '', 'true', ' 1', '1 ', 'yes'])('stays visible for %j', (value) => {
-        expect(windowModeFromEnv({ MV_E2E_HIDE_WINDOW: value })).toEqual(VISIBLE);
+        expect(readWindowMode({ MV_E2E_HIDE_WINDOW: value })).toEqual(VISIBLE);
     });
 
     it('hides the window and its error box, keeps the page unthrottled, lifts the frame rate limit and leaves Alt+F4 alone for "1"', () => {
-        expect(windowModeFromEnv({ MV_E2E_HIDE_WINDOW: '1' })).toEqual({
+        expect(readWindowMode({ MV_E2E_HIDE_WINDOW: '1' })).toEqual({
             show: false,
             backgroundThrottling: false,
             registerAltF4: false,
@@ -48,7 +48,7 @@ describe('main.js applies the window mode', () => {
     const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf-8');
 
     it('reads it once from the environment', () => {
-        expect(main).toContain('const WINDOW_MODE = windowModeFromEnv(process.env);');
+        expect(main).toContain('const WINDOW_MODE = readWindowMode(process.env);');
     });
 
     it("sets the window's show and backgroundThrottling from it", () => {

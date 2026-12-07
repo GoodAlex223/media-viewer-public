@@ -7,7 +7,7 @@ import {
     HIDE_WINDOW_ENV,
     SHOW_WINDOWS_ENV,
     LAUNCH_OWNED_ENV,
-    inheritedLaunchEnv,
+    filterInheritedEnv,
     shouldHideWindow,
 } from './e2e/helpers/launch-env.js';
 const require = createRequire(import.meta.url);
@@ -34,10 +34,10 @@ describe('shouldHideWindow', () => {
     });
 });
 
-describe('inheritedLaunchEnv', () => {
+describe('filterInheritedEnv', () => {
     it('drops every variable the launch sets itself, in any spelling, and keeps the rest', () => {
         expect(
-            inheritedLaunchEnv({
+            filterInheritedEnv({
                 PATH: 'p',
                 MV_HASH_PARITY: '1',
                 mv_e2e_hide_window: '1',
