@@ -78,7 +78,10 @@ mv docs/planning/plans/YYYY-MM-DD_task.md docs/archive/plans/
 
 | Plan | Group | Status |
 | --- | --- | --- |
-| [2026-12-06_g2-push-gate.md](2026-12-06_g2-push-gate.md) | WEEKLY G2 (Dec 7–11) | In review — PR #3 (2026-12-07) |
+
+<!-- 2026-12-07 (Group G2 closeout, the push gate): 2026-12-06_g2-push-gate.md left this table on archive. Merged
+     `6cb8182` via public PR #3, moved to docs/archive/plans/ with `git mv`, and indexed in docs/README.md as
+     "G2 Push Gate Plan" in the same commit. -->
 
 <!-- 2026-12-06 (Group G1 closeout, v2 P1b): 2026-12-04_v2-p1b-similarity-module.md never sat in this table (it was
      indexed in docs/README.md's Active Plans only). Merged `fa24bad` via public PR #2 (PR 1 `bbb91f4`), moved to

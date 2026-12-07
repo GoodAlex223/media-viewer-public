@@ -61,7 +61,7 @@ test.describe('<Feature Name>', () => {
 
 ### Lifecycle
 - `launchApp()` in beforeEach — returns `{ electronApp, page }`. The window is hidden (G2): nothing appears on the user's screens, and the page still behaves as visible. Pass `launchApp({ showWindow: true })` only for a test shown to need a real window, with a comment naming what needs it and the run that showed it. To watch a run, set `MV_E2E_SHOW_WINDOWS=1` in the shell.
-- `closeApp(electronApp)` in afterEach — handles Windows process tree cleanup.
+- `closeApp(electronApp)` in afterEach — handles Windows process tree cleanup. Never `.catch` it: it throws when main hit an uncaught error during the test (a hidden launch records Electron's error box instead of showing it), and that must fail the test. Cleanup that must still run goes in a `finally`.
 - `tmpFixtures.cleanup()` in afterEach — removes temp dirs.
 - **Guard every cleanup** (`if (electronApp)`, `if (tmpFixtures)`, `if (page)`): when `beforeEach` throws, these are undefined, and an unguarded call throws a TypeError that hides the original failure. A test that needs no fixtures sets `tmpFixtures = null` and relies on the same guard.
 

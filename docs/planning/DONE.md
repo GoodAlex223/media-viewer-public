@@ -2,7 +2,8 @@
 
 Completed tasks with implementation details and learnings.
 
-**Last Updated**: 2026-12-06 <!-- Group G1: v2 P1b, the similarity module (🔵 🏆, planned for Dec 7–11, run Dec 4–6). MERGED 2026-12-06 via public PR #2 (merge fa24bad), PR 1 merged bbb91f4; PR 1 had three review rounds (12 → 2 → 0), PR 2 two (8 → 0). -->
+**Last Updated**: 2026-12-07 <!-- Group G2: Before P1b's first push — the push gate (🔵 🟤, Dec 7–11, run Dec 6–7). MERGED 2026-12-07 via public PR #3 (merge 6cb8182) after three review rounds (8 → 1 → 0). -->
+<!-- Previous: Group G1: v2 P1b, the similarity module (🔵 🏆, planned for Dec 7–11, run Dec 4–6). MERGED 2026-12-06 via public PR #2 (merge fa24bad), PR 1 merged bbb91f4; PR 1 had three review rounds (12 → 2 → 0), PR 2 two (8 → 0). -->
 <!-- Previous: The public repository without history (raised in chat, no WEEKLY group): done 2026-12-03 without a PR; the public root commit is 5b677c93. -->
 <!-- Previous: Group G2: The rating-data tail (🟤 🏆, Cleanup Week #6, Nov 23–27, run Nov 19–22). MERGED 2026-11-22 via PR #104 (merge c1fe162) after five review rounds (13 → 13 → 8 → 5 → 0) and an owner-ruled change after the close-out; a history rewrite ran in the middle. -->
 <!-- Previous: Group G3: Weekly Reviews (2026-11-17 run, ⚪ Overhead, Nov 16–20, run Nov 17). MERGED 2026-11-17 via PR #103 (merge 6a1685a) after two review rounds (7 → 0 findings) in the run's own session after a /compact. Codex trial dropped (free tier); two trials for Cleanup Week #6; three hand-offs. -->
@@ -47,6 +48,30 @@ Completed tasks with implementation details and learnings.
 <!-- Organize by month, newest first. -->
 
 ## 2026-12 (December)
+
+### 2026-12-07 — Group G2: Before P1b's first push — the push gate 🔵 🟤 (Dec 7–11, run Dec 6–7) — **MERGED `6cb8182`** (public PR #3)
+
+**Plan**: [archive/plans/2026-12-06_g2-push-gate.md](../archive/plans/2026-12-06_g2-push-gate.md) (§ 4 the log and measurements, § 8 the review rounds, § 9 the closeout). **Spec**: [G2 push gate design](../superpowers/specs/2026-12-06-g2-push-gate-design.md) (approved 2026-12-06). Native execution, Opus 5.5.
+**Branch**: `g2-push-gate` (deleted after the merge).
+
+✅ **Status: MERGED 2026-12-07 via public PR #3** (merge `6cb8182`, with `--merge`), on the user's word, after three review rounds at `xhigh` in a separate session: 8 findings (7 fixed, 1 pushed back with a measurement), then 1 (fixed), then none.
+
+**Key changes**:
+- **E2E windows off the user's screens.** `main/window-mode.js`: a test-only `MV_E2E_HIDE_WINDOW=1` gives the window `show: false`, `backgroundThrottling: false`, `--disable-frame-rate-limit`, no system-wide Alt+F4, and Electron's error box recorded instead of shown (`closeApp` then fails the test, as the shown box's hang did). `launchApp()` sets it unless a test passes `{ showWindow: true }` or the shell sets `MV_E2E_SHOW_WINDOWS` (`false`, `no`, `off`, `0` and empty mean off, by the user's ruling). Guard test `tests/e2e/window-hidden.test.js`; main's wiring is pinned at the source.
+- **A second line ceiling.** `scripts/check-line-ratchet.js` also counts `media-viewer.js` plus every `.js` under `core/` (any depth, case folded) against `scripts/renderer-core-line-ceiling.txt`, starting at 11,543 (the user's ruling over G-7's 11,945), on the same merge, read with `merge-tree -z` so a quoted path still counts as a conflict.
+
+**Numbers**:
+- E2E on one commit (five file groups each): hidden 297 passed / 1 failed / 8 skipped in 765 s and 776 s; visible 296 / 2 / 8 in 794 s. No test fails only when hidden, so none needs a real window. The pushes then ran the whole hidden suite in one go: 298 passed, 0 failed, 12.1–12.6 min.
+- A planted failure (the two-frame test's expectation flipped) still fails hidden, on its assertion.
+- Units 3,765 → 3,837 passed, 1 skipped (+72). Ratchet rows +37, mutants K1–K5 killed. The window-mode mutants were killed by the guard test or the unit rows, except two (throttling on, `paintWhenInitiallyHidden: false`) that cannot fire under Playwright's launch (plan § 4).
+- **The user's acceptance**: during the first push's 12-minute hidden run, nothing appeared on either screen and nothing interrupted them.
+
+**Found on the way**:
+- A never-shown Electron 39 window drops to one frame a second after its first mouse input, and mouse moves wait for frames: five tests timed out in the first hidden run until the frame rate limit was lifted.
+- Under Playwright's launch the page stays "visible" whatever main sets (its Electron loader appends Chromium's own switches), so the guard's page-side checks are a canary for a launch change, not a test of main.
+- Another program on the user's machine holds Alt+F4 as a global hotkey, so the app's own Alt+F4 handler never registers there (BACKLOG 🟤 [2026-12-07]).
+
+**Closed**: TODO 🟠 "Run the E2E suite without windows popping up…"; BACKLOG 🟤 [2026-10-30] "Extend the line ceiling…"; BACKLOG 🔵 [2026-11-18] "Stop the E2E windows flashing…", for its "stop showing" half. Filed: four 🟤 [2026-12-07] entries (the real app's Alt+F4, root-level files escaping the ceilings, the flaky member 7, `closeApp`'s untimed read).
 
 ### 2026-12-06 — Group G1: v2 P1b, the `similarity` module 🔵 🏆 (planned for Dec 7–11, run Dec 4–6) — **MERGED `fa24bad`** (public PR #2; PR 1 `bbb91f4`, public PR #1)
 
