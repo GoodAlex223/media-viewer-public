@@ -166,7 +166,7 @@ naming.'"
   "on the same input"). The 13 of 44 above is why the trial is worth running, not what it is measured against.
 - **Question**: every candidate of both reviews is checked first-hand. Did the review with `REVIEW.md` post fewer
   refuted candidates than the one without, while confirming about as many findings? **Bar, set before any run** (revised
-  after the PR #4 review, below). **How a candidate counts**: once, a merged duplicate included; **confirmed** when
+  after the PR #4 review, below). **How a candidate counts**: once, and two candidates merged into one count as one; **confirmed** when
   the defect it claims holds at its location, even with an overstated severity or a wrong detail; **refuted**
   otherwise: a claim false at its location, a true fact that is not the claimed defect ("not upheld"), or a claim a
   first-hand check cannot settle. After the first vehicle: **`keep`** when the review with `REVIEW.md` refutes at
