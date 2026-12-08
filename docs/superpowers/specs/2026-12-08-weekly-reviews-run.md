@@ -147,20 +147,33 @@ naming.'"
   which Cleanup Week #7's audit is about. The repo has no `REVIEW.md` (`git ls-files`). `main` on the public repository
   is not protected (`gh api …/branches/main`: `protected` false; 0 rulesets); the doc's protection rules are for the
   managed Code Review, and the local page names none.
-- **Vehicle**: Cleanup Week #7's first code PR other than the `CLAUDE.md` audit group, which carries the bloat trial.
-  `REVIEW.md` lands on `main` in its own small PR before that review, since the review reads it from `origin`'s default
-  branch, after Claude Code is updated to 2.1.333 or later on the host that runs the review.
+- **Vehicle**: Cleanup Week #7's first code PR other than the `CLAUDE.md` audit group, which carries the bloat trial,
+  reviewed twice on **one commit** (revised after the checkpoint, below). First, with Claude Code at 2.1.333 or later
+  on the host that runs both reviews, `/code-review` at a level below `max` on that commit while `origin`'s default
+  branch has no `REVIEW.md` at the last fetch. Then `REVIEW.md` merges to `main` in its own small PR, a `git fetch`
+  picks it up, and `/code-review` runs again on the same commit at the same level. The order matters because the
+  review reads `REVIEW.md` from `origin`'s default branch "as of your last fetch".
 - **Constraint** (a side agent's note at the checkpoint, checked against the changelog): 2.1.337 makes `claude -p` and
   SDK runs "end with `is_error: true` and exit 1 when auto mode could not check an action", and 2.1.339 makes auto mode
   "ask you in more cases, instead of refusing, when its safety check can't run". The update this trial needs is for
   this machine's interactive host. Any unattended runs with a pinned version (rating_bot's night runs) keep that pin
   until one trial night on the new version.
-- **Incumbent**: `/code-review` at the same level without `REVIEW.md`, at 13 of 44 candidates refuted (about 30%).
-- **Question**: with `REVIEW.md`, at the same level, what share of the review's candidates does a first-hand check
-  refute? **`keep`** at about half the incumbent's rate or less (15% or under), or when a `REVIEW.md` rule produced a
-  confirmed finding; **`drop`** at the incumbent's rate or above (30% or more); in between, **`inconclusive`**, with one
-  more vehicle. _The bar's numbers are my call; the user approved the question._ A review at `max`, which verifies its
-  own candidates, does not count.
+- **Incumbent**: the first of the two reviews, the same commit at the same level without `REVIEW.md` (the §5 Policy's
+  "on the same input"). The 13 of 44 above is why the trial is worth running, not what it is measured against.
+- **Question**: every candidate of both reviews is checked first-hand. Did the review with `REVIEW.md` post fewer
+  refuted candidates than the one without, or a confirmed finding the one without missed? **Bar, set before any run**:
+  **`keep`** when the review with `REVIEW.md` confirms a finding the other missed that one of its rules asked for, or
+  refutes at least 2 fewer candidates while keeping every finding the other confirmed; **`drop`** when it refutes as
+  many candidates or more and confirms nothing the other missed, or loses a confirmed finding and gains none; in
+  between, **`inconclusive`**, with one more vehicle of the same design. Two runs on one commit still differ by chance,
+  which is why one vehicle can only read `inconclusive` short of those margins. _The bar's numbers are my call; the
+  user chose the same-commit design._ A review at `max`, which verifies its own candidates, does not count.
+- **Cost**: one extra review run per vehicle. PR #104's full-PR `xhigh` reviews cost about 333–349k tokens each; a
+  `high` run or a smaller PR costs less.
+- **Revised after the checkpoint** (a side agent's note, then a user ruling the same day): the checkpoint approved a
+  comparison with the 13 of 44 rate on past PRs. That breaks the § 5 Policy's "on the same input", and with 5–10
+  candidates it can read `keep` by chance (with 8 candidates and nothing changed, 1 or fewer refuted happens about 25%
+  of the time at a 30% rate). The user chose the same-commit design (deviation 4).
 - Outstanding trials 2 → 1 (D3) → **2**, under the cap of 3.
 - **Parked in §2 Next-up**: `/doctor`'s Extensions and `CLAUDE.md` checks, and `/doctor prompt-audit`. The skills doc:
   "**Extensions**: unused skills, MCP servers, and plugins compared with their context cost, and slow hooks". That
@@ -278,7 +291,7 @@ sources and the sibling's files came through `gh`.
 | 5 | `/skill-doctor` (trial of 2026-11-17) | **keep**, closed | 8 s headless; flagged three never-used synced skills with where to turn them off, which the incumbent's table left out. |
 | 1a | `skill-creator` (official, Anthropic) | pass | A newer copy of the same skill already syncs from claude.ai; one of the three never-used flags. |
 | 1b | `affaan-m/ECC` | pass | 328 skills, 72 agents, 28 hook entries (four on every tool call); a moving third-party ref; `npx` fallbacks in its hooks. |
-| 2 | `REVIEW.md` for the local `/code-review` | **adopt**, a trial | Review-only rules, read from `main`, 2.1.333 or later; incumbent 13 of 44 candidates refuted. |
+| 2 | `REVIEW.md` for the local `/code-review` | **adopt**, a trial | Review-only rules, read from `main`, 2.1.333 or later; one commit reviewed without and then with it. |
 | 3 | Codex's fail-closed hooks (0.173.0) | pass | Already practised here since 2026-10-19. |
 | 4 out | 4 merges, 27 memory notes | 3 propagate by hand-off, 1 private | Same 50 Markdown files on both sides; each absent with a control. |
 | 4 in | Sibling lines naming media_viewer: TODO 65 → 77, BACKLOG 39 → 45 | 1 `filed at origin`, 2 `applied` | All three 2026-11-17 hand-offs reached the sibling; two shipped in its PR #106. |
@@ -311,6 +324,10 @@ sources and the sibling's files came through `gh`.
    "not read", and D3's question of whether `/skill-doctor`'s plugin list matches the tab stays open.
 3. **The checkpoint said ECC puts "two hooks on every tool call"; the count is four**: two `PreToolUse` and two
    `PostToolUse` entries on `.*`. D4 and the §1b row use the correct figure.
+4. **The `REVIEW.md` trial's incumbent changed after the checkpoint.** The approved design compared one future review
+   with the 13 of 44 rate on five past PRs. After the push to PR #4, a side agent's note pointed out that this breaks
+   the § 5 Policy's "on the same input" and can read `keep` by chance; the user chose a same-commit comparison. D5,
+   the § 5 Trial-log row and the BACKLOG entry were revised in a second commit, before the review.
 
 ### Key discoveries
 
