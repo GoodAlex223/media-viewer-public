@@ -52,7 +52,7 @@
 - [x] **Claude best-practices (1 SP)** — a fresh check against the parked list.
 - [x] **Non-Claude AI best-practices (1 SP)** — the same, for AI models and tools other than Claude.
 - [x] **Cross-project propagation (1 SP)** — outbound: what shipped since 2026-11-17 (the rating-data tail, merge `c1fe162`; the public-repo move; this week's merged groups) and the memory files changed since then, at the high bar. **Two hand-off candidates found at this planning pass**, both for `claude-code-universal-config`: (1) its weekly-planning prompt tells the run to "announce the classification first" and calls a weekly plan "bounded", but the installed brainstorming skill (superpowers 7.0.0) has no classification step: it opens with a skip offer and one open question, then picks a size (a side agent's note, 2026-12-03); (2) `~/.claude/WORKFLOW.md` § 1.0's lineup block (verified 2026-10-08) names Fable 5.1, while the 2026-12-03 planning session ran on Fable 5.2 by its harness, which is that block's own revisit trigger. Inbound: new sibling rows naming this repo; and the status of the four open TODO § Spawned Tasks rows (the three hand-offs of 2026-11-17, the Telegram review for `media_parser`).
-- [x] **Run early, Tue 2026-12-08**, on branch `g3-weekly-reviews` ([run-card](../superpowers/specs/2026-12-08-weekly-reviews-run.md)); one checkpoint, ten rulings, all as recommended. § 5: no disposition changes (≈ 1,025 always-on); `/skill-doctor` reads out `keep`; the bloat pass re-vehicled to Cleanup Week #7's audit. §1a `skill-creator` and §1b `affaan-m/ECC` pass; §2 `REVIEW.md` for the local `/code-review` → `adopt`, a trial in Cleanup Week #7 (needs Claude Code 2.1.333+); §3 pass. § 4: the three 2026-11-17 hand-offs closed (one filed at the sibling, two applied by its PR #106); the plan's two hand-off candidates: the classification wording is handed over, the Fable 5.2 lineup is already open at the sibling; two more lessons handed over, and one rule passed privately. PR pending; the Summary-Table Status waits for the closeout.
+- [x] **Run early, Tue 2026-12-08**, on branch `g3-weekly-reviews` ([run-card](../superpowers/specs/2026-12-08-weekly-reviews-run.md)); one checkpoint, ten rulings, all as recommended. § 5: no disposition changes (≈ 1,025 always-on); `/skill-doctor` reads out `keep`; the bloat pass re-vehicled to Cleanup Week #7's audit. §1a `skill-creator` and §1b `affaan-m/ECC` pass; §2 `REVIEW.md` for the local `/code-review` → `adopt`, a trial in Cleanup Week #7 (needs Claude Code 2.1.333+); §3 pass. § 4: the three 2026-11-17 hand-offs closed (one filed at the sibling, two applied by its PR #106); the plan's two hand-off candidates: the classification wording is handed over, the Fable 5.2 lineup is already open at the sibling; two more lessons handed over, and one rule passed privately. Merged `c0dcf5b` (public PR #4) after three review rounds in a separate session (5 findings, then 2, then none, and one held-back wording fix): the `REVIEW.md` trial's bar was rebuilt in review (a margin of 4 refuted candidates, read over two vehicles), and whether the trial is worth its cost is your call at Cleanup Week #7 planning.
 
 ---
 
@@ -92,7 +92,7 @@
 
 ### Friday, December 11 — Weekly Reviews; P1b lands
 
-- **[G3](#g3-weekly-reviews-batch--overhead--research--process--5-sp)** ⚪ — § 5's read-out and the `/skill-doctor` trial, then §§1–4; the PR.
+- **[G3](#g3-weekly-reviews-batch--overhead--research--process--5-sp)** ⚪ — § 5's read-out and the `/skill-doctor` trial, then §§1–4; the PR. ✅ `c0dcf5b` (public PR #4, 2026-12-08; run early, on Tuesday)
 - **[G1](#g1-v2-p1b-the-similarity-module-solo----v2-pilot--10-sp)** 🔵 🏆 — review rounds; merge; your 24k smoke after it. ✅ merged `fa24bad`; the smoke: Task 13's 31,913-file run counts (your ruling, 2026-12-06).
 - Buffer for review rounds. Closeout per group, **after its merge**: Summary-Table Status → `✅ <merge-SHA>`, the group's Daily-Schedule rows, and every BACKLOG/TODO entry it closed — in the closeout commit.
 
@@ -106,7 +106,7 @@
 | --- | --------------------------------------------- | ------------------ | ----------------------- | ----- | -------- | ------------------------ | ---------- |
 | G1  | v2 P1b, the `similarity` module `[solo]` 🏆   | v2 pilot           | 🔵 User                 | 1     | 10       | Mon–Thu (review Thu–Fri) | ✅ fa24bad |
 | G2  | Before P1b's first push `[batch]`             | Push gate          | 🔵 User 3 · 🟤 Auto 2   | 2     | 5        | Mon                      | ✅ 6cb8182 |
-| G3  | Weekly Reviews `[batch]`                      | Research / process | ⚪ Overhead             | 5     | 5        | Fri                      | ☐ Planned  |
+| G3  | Weekly Reviews `[batch]`                      | Research / process | ⚪ Overhead             | 5     | 5        | Fri                      | ✅ c0dcf5b |
 |     | **Total (quota-counted)**                     |                    |                         | **3** | **15**   |                          |            |
 |     | **Total (incl. ⚪ overhead)**                 |                    |                         | **8** | **20**   |                          |            |
 

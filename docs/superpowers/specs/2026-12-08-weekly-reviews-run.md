@@ -342,6 +342,11 @@ sources and the sibling's files came through `gh`.
   count in `MEMORY.md` 42 → 43; and a paragraph in `feedback_trial_question_names_incumbent.md` (an incumbent runs on
   the same input, never against a past rate; deviation 4), with its `MEMORY.md` line. No `~/.claude` config edit, no
   sibling edit, no install.
+- **After the run** (PR #4's review and the closeout): two more paragraphs in
+  `feedback_trial_question_names_incumbent.md` (compute a bar's chance figures before filing it; ask before pushing a
+  change that raises a trial's cost), with its `MEMORY.md` line; and a trim of `MEMORY.md` from 18,934 to 18,030
+  bytes, 33 index lines shortened with all 110 links kept (a link check, with a planted deletion as its control). The
+  reviewer session wrote its own memory notes.
 - **Run, read-only**: `claude --version`, `claude plugin list --json`, `claude plugin details` for ten plugins,
   `claude -p '/skill-doctor'` twice (two short headless sessions in this repo's folder), `analyze-sessions.mjs`, and
   `gh api` reads of public repositories and the user's own.
@@ -375,7 +380,18 @@ sources and the sibling's files came through `gh`.
 
 ## Improvements (extracted at closeout)
 
-Filled at closeout.
+Closeout 2026-12-08, after the merge (`c0dcf5b`, public PR #4, three review rounds: 5 findings, then 2, then none,
+and one held-back wording fix). One item, extracted to BACKLOG 🟤 `[2026-12-08] From: G3 closeout`:
+
+1. **The § 5 Policy says nothing about a bar's chance figures.** Two versions of this run's `REVIEW.md` bar read `keep`
+   by chance at 25% and then 20%, and each was caught only by a side agent or the review. A Policy line could require a
+   trial's bar to state its chance of a false `keep` and a false `drop` at the expected candidate count, set before any
+   run. It is a rule change, so it goes to the next run.
+
+Otherwise nothing to extract. The run routed its open items in-run: the parked
+candidates to §2 and § 4 Next-up, the tab-reading question to the § 5 Policy line that keeps the user's reading in
+the method, and the `REVIEW.md` trial, with the user's decision on its cost at Cleanup Week #7 planning, to its
+BACKLOG entry.
 
 ---
 

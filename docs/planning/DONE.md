@@ -2,7 +2,8 @@
 
 Completed tasks with implementation details and learnings.
 
-**Last Updated**: 2026-12-07 <!-- Group G2: Before P1b's first push — the push gate (🔵 🟤, Dec 7–11, run Dec 6–7). MERGED 2026-12-07 via public PR #3 (merge 6cb8182) after three review rounds (8 → 1 → 0). -->
+**Last Updated**: 2026-12-08 <!-- Group G3: Weekly Reviews (2026-12-08 run, ⚪ Overhead, Dec 7–11, run Dec 8). MERGED 2026-12-08 via public PR #4 (merge c0dcf5b) after three review rounds (5 → 2 → 0, and one held-back wording fix), all but two findings on the REVIEW.md trial's text. /skill-doctor keep; REVIEW.md adopted as a trial; three hand-offs. -->
+<!-- Previous: Group G2: Before P1b's first push — the push gate (🔵 🟤, Dec 7–11, run Dec 6–7). MERGED 2026-12-07 via public PR #3 (merge 6cb8182) after three review rounds (8 → 1 → 0). -->
 <!-- Previous: Group G1: v2 P1b, the similarity module (🔵 🏆, planned for Dec 7–11, run Dec 4–6). MERGED 2026-12-06 via public PR #2 (merge fa24bad), PR 1 merged bbb91f4; PR 1 had three review rounds (12 → 2 → 0), PR 2 two (8 → 0). -->
 <!-- Previous: The public repository without history (raised in chat, no WEEKLY group): done 2026-12-03 without a PR; the public root commit is 5b677c93. -->
 <!-- Previous: Group G2: The rating-data tail (🟤 🏆, Cleanup Week #6, Nov 23–27, run Nov 19–22). MERGED 2026-11-22 via PR #104 (merge c1fe162) after five review rounds (13 → 13 → 8 → 5 → 0) and an owner-ruled change after the close-out; a history rewrite ran in the middle. -->
@@ -48,6 +49,42 @@ Completed tasks with implementation details and learnings.
 <!-- Organize by month, newest first. -->
 
 ## 2026-12 (December)
+
+### 2026-12-08 — Group G3: Weekly Reviews ⚪ (2026-12-08 run, Dec 7–11, run Dec 8) — **4/4, MERGED `c0dcf5b`** (public PR #4)
+
+**Run-card**: [2026-12-08-weekly-reviews-run.md](../superpowers/specs/2026-12-08-weekly-reviews-run.md) (codified-repeat ⚪ overhead, so no plan file and nothing to archive). The user started it from the brainstorm's opening question, so the measurements came first and one checkpoint carried ten rulings, all approved as recommended.
+**Branch**: `g3-weekly-reviews`, cut from `main` at `d5df343`. It was deleted on the remote and locally after the merge.
+
+✅ **Status: 4/4 categories, plus the § 5 read-out and the `/skill-doctor` trial. MERGED 2026-12-08 via public PR #4** (merge `c0dcf5b`, with `--merge`). It ran on Tuesday, three days ahead of its Friday slot. The PR is docs-only, so the run had no `/code-review` fan-out (methodology rule #3). The review ran in a separate session: `/code-review high` in round 1, with every candidate checked first-hand, then two rounds of the reviewer's own checks. The user approved the push and the merge.
+- **Before the review** (`52bc123`): a side agent noted that the approved `REVIEW.md` trial compared one review with a past-PR rate, against the § 5 Policy's "on the same input". The user chose one commit reviewed without and then with the file (run-card deviation 4).
+- **Round 1** (head `52bc123`): 5 findings, all fixed in `bdba9df`. The trial's bar read `keep` by chance about 20% of the time (a one-vehicle margin of 2); no step took the file off `main`; one `keep` clause could not fire; "twelve" parked items were eight; the out-of-repo log left out four memory files. Two candidates held back (one refuted, one not upheld), both agreed.
+- **Cost ruling**: a side agent noted that the round-1 fix made a second vehicle the likely path without asking. The user ruled to decide at Cleanup Week #7 planning whether the trial is worth its cost.
+- **Round 2** (head `bdba9df`): 2 findings, fixed in `e93aa50`. `keep` tolerated 3 fewer confirmed findings in one vehicle (now at most 1), and nothing said how a candidate neither refuted nor confirmed counts (now set before any run). Two held-back points were fixed too: the whole-trial chance figure, and "once the bar is read".
+- **Round 3** (head `e93aa50`): no issues. One held-back wording point ("two candidates merged into one count as one") was fixed in `3c268cf` by the user's choice, and the PR merged without another round.
+
+**Summary**: The 11th Weekly Reviews run, after a 21-day gap (Cleanup Week #6's run was missed). **§ 5 first**: the plugin context-cost read-out changes nothing (≈ 1,025 always-on; `cc-plugin-privacy` new, `cc-plugin-diff` gone). `/skill-doctor` reads out **`keep`**, closed, as the read-out's fifth source: one 8-second headless command prices every skill, and it flagged three never-used synced skills the incumbent's table left out. The bloat-pass trial is re-vehicled to Cleanup Week #7's `CLAUDE.md` audit.
+- §1a `skill-creator` passed: a newer copy already syncs from claude.ai.
+- §1b `affaan-m/ECC` passed: 328 skills, 72 agents, four hook entries on every tool call, and a moving third-party ref.
+- §2 `REVIEW.md` for the local `/code-review` (Claude Code 2.1.333+) was **adopted as a trial** in Cleanup Week #7: one commit reviewed without and then with the file, with the bar set before any run.
+- §3 Codex's fail-closed hooks passed: practised here since 2026-10-19.
+
+Outstanding trials go 2 → 1 → 2. In § 4, the three 2026-11-17 hand-offs close (one `filed at origin`, two `applied` by the sibling's PR #106). Three lessons go to `claude-code-universal-config` by hand-off and one rule privately; three one-incident notes are parked.
+
+**Key changes**:
+- **REVIEW-QUEUE**: the 2026-12-08 baselines (`916f9de`, 316; `24479d5`, 2,280), four verdict rows, § 4 outbound, outcome and inbound rows, and in § 5 a Policy line, a stocktake update, three Trial-log rows and the read-out table.
+- **BACKLOG**: 🟤 `[2026-12-08]` Weekly Reviews, with the `REVIEW.md` trial entry; the `/skill-doctor` trial entry checked off; notes on the bloat-pass and connectors entries.
+- **TODO § Spawned Tasks**: three rows closed, four added.
+- **Out of repo**: this repo's per-project memory only (the run-card's log lists the files), plus read-only `gh`, CLI and web reads.
+
+**Tests**: the pre-commit hook passed on every commit (88 test files, 3,837 passed and 1 skipped, on the review commits). The pre-push gate skipped E2E for each docs-only range, and the ratchet held at both ceilings (9,911 and 11,543). Table column counts had 0 mismatches, with a planted control each time.
+
+**Learnings** (memory):
+- Git Bash rewrites a leading-slash argument into a path, so run `claude -p '/skill-doctor'` from PowerShell.
+- A trial's incumbent runs on the same input, never against a past rate.
+- Compute a new bar's chance figures before filing it.
+- Ask before pushing a change that raises a trial's cost.
+
+**Follow-ups**: 🟤 [2026-12-08] "Trial: `REVIEW.md` for the local `/code-review`, in Cleanup Week #7". At that week's planning the user decides whether it is worth its cost. It needs Claude Code 2.1.333+ on the review host, without raising rating_bot's pinned version untested. The bloat-pass trial rides on the audit group, and the two trials must not share a session. Extracted at closeout: 🟤 [2026-12-08] "§ 5 Policy: a trial's bar states its chance figures, set before any run", for the next Weekly Reviews run.
 
 ### 2026-12-07 — Group G2: Before P1b's first push — the push gate 🔵 🟤 (Dec 7–11, run Dec 6–7) — **MERGED `6cb8182`** (public PR #3)
 
