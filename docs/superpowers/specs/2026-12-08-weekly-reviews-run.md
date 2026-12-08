@@ -148,11 +148,14 @@ naming.'"
   is not protected (`gh api …/branches/main`: `protected` false; 0 rulesets); the doc's protection rules are for the
   managed Code Review, and the local page names none.
 - **Vehicle**: Cleanup Week #7's first code PR other than the `CLAUDE.md` audit group, which carries the bloat trial,
-  reviewed twice on **one commit** (revised after the checkpoint, below). First, with Claude Code at 2.1.333 or later
+  reviewed twice on **one commit** (revised after the checkpoint, below); a second vehicle, when the bar calls for
+  one, is the next code PR after it. First, with Claude Code at 2.1.333 or later
   on the host that runs both reviews, `/code-review` at a level below `max` on that commit while `origin`'s default
   branch has no `REVIEW.md` at the last fetch. Then `REVIEW.md` merges to `main` in its own small PR, a `git fetch`
   picks it up, and `/code-review` runs again on the same commit at the same level. The order matters because the
-  review reads `REVIEW.md` from `origin`'s default branch "as of your last fetch".
+  review reads `REVIEW.md` from `origin`'s default branch "as of your last fetch". Unless the bar then reads `keep`,
+  the file comes off `main` again in its own small PR (a revert) and a `git fetch` follows, so no review outside the
+  trial runs with an unproven file and the next vehicle starts without it (revised after the PR #4 review, below).
 - **Constraint** (a side agent's note at the checkpoint, checked against the changelog): 2.1.337 makes `claude -p` and
   SDK runs "end with `is_error: true` and exit 1 when auto mode could not check an action", and 2.1.339 makes auto mode
   "ask you in more cases, instead of refusing, when its safety check can't run". The update this trial needs is for
@@ -161,19 +164,32 @@ naming.'"
 - **Incumbent**: the first of the two reviews, the same commit at the same level without `REVIEW.md` (the §5 Policy's
   "on the same input"). The 13 of 44 above is why the trial is worth running, not what it is measured against.
 - **Question**: every candidate of both reviews is checked first-hand. Did the review with `REVIEW.md` post fewer
-  refuted candidates than the one without, or a confirmed finding the one without missed? **Bar, set before any run**:
-  **`keep`** when the review with `REVIEW.md` confirms a finding the other missed that one of its rules asked for, or
-  refutes at least 2 fewer candidates while keeping every finding the other confirmed; **`drop`** when it refutes as
-  many candidates or more and confirms nothing the other missed, or loses a confirmed finding and gains none; in
-  between, **`inconclusive`**, with one more vehicle of the same design. Two runs on one commit still differ by chance,
-  which is why one vehicle can only read `inconclusive` short of those margins. _The bar's numbers are my call; the
-  user chose the same-commit design._ A review at `max`, which verifies its own candidates, does not count.
-- **Cost**: one extra review run per vehicle. PR #104's full-PR `xhigh` reviews cost about 333–349k tokens each; a
-  `high` run or a smaller PR costs less.
+  refuted candidates than the one without, while confirming about as many findings? **Bar, set before any run** (revised
+  after the PR #4 review, below). Count each review's refuted candidates and confirmed findings. After the first
+  vehicle: **`keep`** when the review with `REVIEW.md` refutes at least 4 fewer candidates and does not confirm 4 or
+  more fewer findings; otherwise a second vehicle, with no verdict yet. After the second, on the two vehicles' totals:
+  **`keep`** on the same margins; **`drop`** when the reviews with `REVIEW.md` refute as many candidates or more (no
+  gain), or confirm 4 or more fewer findings (its rules screened out real ones); otherwise **`inconclusive`**, the
+  user's call between a third vehicle and `drop`. When the reviews average more than 10 candidates, both margins are
+  5. By chance alone (each review's count an independent binomial: 8 candidates, 30% refuted, nothing changed), a
+  margin of 4 is met about 3% of the time in one vehicle and 9% over two, against 20% for the one-vehicle margin of 2
+  it replaces; at 15 candidates, a margin of 5 over two vehicles, 10%. The same figures hold for confirmed findings.
+  So the trial can show only a large effect: if `REVIEW.md` halved refutations, two vehicles would meet `keep`'s
+  margin about a third of the time. _The bar's numbers are my call; the user chose the same-commit design._ A review
+  at `max`, which verifies its own candidates, does not count.
+- **Cost**: one extra review run per vehicle, and a second vehicle unless the first reads `keep`; per vehicle, a small
+  PR that puts `REVIEW.md` on `main` and, unless `keep`, one that takes it off. PR #104's full-PR `xhigh` reviews cost
+  about 333–349k tokens each; a `high` run or a smaller PR costs less.
 - **Revised after the checkpoint** (a side agent's note, then a user ruling the same day): the checkpoint approved a
   comparison with the 13 of 44 rate on past PRs. That breaks the § 5 Policy's "on the same input", and with 5–10
   candidates it can read `keep` by chance (with 8 candidates and nothing changed, 1 or fewer refuted happens about 25%
   of the time at a 30% rate). The user chose the same-commit design (deviation 4).
+- **Revised after the PR #4 review** (before any run; three of its findings). The bar above replaces one that read
+  `keep` on a one-vehicle margin of 2, met by chance about 20% of the time at 8 candidates, close to the 25% that
+  retired the past-PR design, and read `drop` on one lost finding even when refutations fell. Its first `keep` clause,
+  a confirmed finding "that one of its rules asked for", is dropped: both planned rules screen out weak claims, and
+  neither asks for a kind of finding. And nothing took the file off `main` after a `drop`, or before a second
+  vehicle's first review; the Vehicle bullet now does.
 - Outstanding trials 2 → 1 (D3) → **2**, under the cap of 3.
 - **Parked in §2 Next-up**: `/doctor`'s Extensions and `CLAUDE.md` checks, and `/doctor prompt-audit`. The skills doc:
   "**Extensions**: unused skills, MCP servers, and plugins compared with their context cost, and slow hooks". That
@@ -245,8 +261,8 @@ Routed as Appendix A items 1–3 and four TODO § Spawned Tasks rows; REVIEW-QUE
 `unapplied — handed over 2026-12-08`. **Not sent**: the Fable 5.1 → 5.2 lineup, which is already open at the sibling
 (🔵 _"Re-verify WORKFLOW § 1.0 for Fable 5.2 — its revisit trigger fired on 2026-11-09"_, BACKLOG `3979d05:997`); and
 three one-incident notes, parked: ask before each later review round's forked review (PR #104), a background poller
-killed when memory runs low (PR #94), and `Measure-Object -Line` skipping blank lines (2026-12-06). The twelve parked
-outbound items stay parked, not re-measured (_my call_). Shipped work adds nothing: P1b, the push gate and the
+killed when memory runs low (PR #94), and `Measure-Object -Line` skipping blank lines (2026-12-06). The eight outbound
+items already parked in § 4 Next-up (one of them the user's call) stay parked, not re-measured (_my call_). Shipped work adds nothing: P1b, the push gate and the
 rating-data tail are project code, and the public move's naming rule is already parked as the user's call.
 
 **D9 — Ride-alongs: none.** The open 🟤 _"Extend the context-cost audit to claude.ai connectors and synced skills"_
@@ -308,7 +324,11 @@ sources and the sibling's files came through `gh`.
 ### Out-of-repo change log
 
 - **Written outside the repo**: scratch files in this session's scratchpad (catalog, plugin and sibling fetches, the
-  changelog, the doc scrapes, the analyzer's JSON). No `~/.claude` config edit, no sibling edit, no install.
+  changelog, the doc scrapes, the analyzer's JSON). This repo's per-project memory, four files: a new note,
+  `reference_msys_rewrites_slash_args.md` (deviation 1), with its line in `index_tooling_quirks.md` and the tooling
+  count in `MEMORY.md` 42 → 43; and a paragraph in `feedback_trial_question_names_incumbent.md` (an incumbent runs on
+  the same input, never against a past rate; deviation 4), with its `MEMORY.md` line. No `~/.claude` config edit, no
+  sibling edit, no install.
 - **Run, read-only**: `claude --version`, `claude plugin list --json`, `claude plugin details` for ten plugins,
   `claude -p '/skill-doctor'` twice (two short headless sessions in this repo's folder), `analyze-sessions.mjs`, and
   `gh api` reads of public repositories and the user's own.
