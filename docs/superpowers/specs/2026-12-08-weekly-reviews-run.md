@@ -155,7 +155,8 @@ naming.'"
   picks it up, and `/code-review` runs again on the same commit at the same level. The order matters because the
   review reads `REVIEW.md` from `origin`'s default branch "as of your last fetch". Unless the bar then reads `keep`,
   the file comes off `main` again in its own small PR (a revert) and a `git fetch` follows, so no review outside the
-  trial runs with an unproven file and the next vehicle starts without it (revised after the PR #4 review, below).
+  trial runs with an unproven file once the bar is read, and the next vehicle starts without it (revised after the
+  PR #4 review, below).
 - **Constraint** (a side agent's note at the checkpoint, checked against the changelog): 2.1.337 makes `claude -p` and
   SDK runs "end with `is_error: true` and exit 1 when auto mode could not check an action", and 2.1.339 makes auto mode
   "ask you in more cases, instead of refusing, when its safety check can't run". The update this trial needs is for
@@ -165,31 +166,43 @@ naming.'"
   "on the same input"). The 13 of 44 above is why the trial is worth running, not what it is measured against.
 - **Question**: every candidate of both reviews is checked first-hand. Did the review with `REVIEW.md` post fewer
   refuted candidates than the one without, while confirming about as many findings? **Bar, set before any run** (revised
-  after the PR #4 review, below). Count each review's refuted candidates and confirmed findings. After the first
-  vehicle: **`keep`** when the review with `REVIEW.md` refutes at least 4 fewer candidates and does not confirm 4 or
-  more fewer findings; otherwise a second vehicle, with no verdict yet. After the second, on the two vehicles' totals:
-  **`keep`** on the same margins; **`drop`** when the reviews with `REVIEW.md` refute as many candidates or more (no
-  gain), or confirm 4 or more fewer findings (its rules screened out real ones); otherwise **`inconclusive`**, the
-  user's call between a third vehicle and `drop`. When the reviews average more than 10 candidates, both margins are
-  5. By chance alone (each review's count an independent binomial: 8 candidates, 30% refuted, nothing changed), a
-  margin of 4 is met about 3% of the time in one vehicle and 9% over two, against 20% for the one-vehicle margin of 2
-  it replaces; at 15 candidates, a margin of 5 over two vehicles, 10%. The same figures hold for confirmed findings.
-  So the trial can show only a large effect: if `REVIEW.md` halved refutations, two vehicles would meet `keep`'s
-  margin about a third of the time. _The bar's numbers are my call; the user chose the same-commit design._ A review
-  at `max`, which verifies its own candidates, does not count.
+  after the PR #4 review, below). **How a candidate counts**: once, a merged duplicate included; **confirmed** when
+  the defect it claims holds at its location, even with an overstated severity or a wrong detail; **refuted**
+  otherwise: a claim false at its location, a true fact that is not the claimed defect ("not upheld"), or a claim a
+  first-hand check cannot settle. After the first vehicle: **`keep`** when the review with `REVIEW.md` refutes at
+  least 4 fewer candidates and confirms at most 1 fewer finding; otherwise a second vehicle, with no verdict yet.
+  After the second, on the two vehicles' totals: **`keep`** when the reviews with `REVIEW.md` refute at least 4 fewer
+  and confirm at most 2 fewer; **`drop`** when they refute as many candidates or more (no gain), or confirm 4 or more
+  fewer findings (its rules screened out real ones); otherwise **`inconclusive`**, the user's call between a third
+  vehicle and `drop`. `keep`'s confirmed-findings tolerance is the tighter one because the burden is on the file: a
+  rule that screens out weak claims can screen out real ones too. When the reviews average more than 10 candidates,
+  the refuted margins and `drop`'s confirmed margin are 5. By chance alone (each review's count an independent
+  binomial: 8 candidates, 30% refuted, nothing changed), a refuted margin of 4 is met about 3% of the time in one
+  vehicle and 9% on two vehicles' totals. The bar is read twice, so a false `keep` for the whole trial is about 10%
+  (13% at 10 candidates; 11% at 15, with the margin of 5), against 20% for the one-vehicle margin of 2 it replaces.
+  With equal candidate counts, fewer refuted means more confirmed, so `keep`'s tolerance binds only when the review
+  with `REVIEW.md` posts fewer candidates, which is the harm it guards against; `drop`'s confirmed margin has the
+  refuted margin's chance figures. So the trial can show only a large effect: if `REVIEW.md` halved refutations, it
+  would read `keep` about a third of the time. _The bar's numbers are my call; the user chose the same-commit design._
+  A review at `max`, which verifies its own candidates, does not count.
 - **Cost**: one extra review run per vehicle, and a second vehicle unless the first reads `keep`; per vehicle, a small
   PR that puts `REVIEW.md` on `main` and, unless `keep`, one that takes it off. PR #104's full-PR `xhigh` reviews cost
-  about 333–349k tokens each; a `high` run or a smaller PR costs less.
+  about 333–349k tokens each; a `high` run or a smaller PR costs less. **Whether the trial is worth this cost is the
+  user's call at Cleanup Week #7 planning** (user ruling 2026-12-08, after a side agent's note that the PR #4 review
+  fix raised the cost without asking).
 - **Revised after the checkpoint** (a side agent's note, then a user ruling the same day): the checkpoint approved a
   comparison with the 13 of 44 rate on past PRs. That breaks the § 5 Policy's "on the same input", and with 5–10
   candidates it can read `keep` by chance (with 8 candidates and nothing changed, 1 or fewer refuted happens about 25%
   of the time at a 30% rate). The user chose the same-commit design (deviation 4).
-- **Revised after the PR #4 review** (before any run; three of its findings). The bar above replaces one that read
+- **Revised after the PR #4 review** (before any run; three round-1 findings, then two round-2 findings). The bar above replaces one that read
   `keep` on a one-vehicle margin of 2, met by chance about 20% of the time at 8 candidates, close to the 25% that
   retired the past-PR design, and read `drop` on one lost finding even when refutations fell. Its first `keep` clause,
   a confirmed finding "that one of its rules asked for", is dropped: both planned rules screen out weak claims, and
   neither asks for a kind of finding. And nothing took the file off `main` after a `drop`, or before a second
-  vehicle's first review; the Vehicle bullet now does.
+  vehicle's first review; the Vehicle bullet now does. Round 2: the round-1 fix put a confirmed-findings margin of 4
+  on both sides, so a review with `REVIEW.md` that kept one of four real findings and posted nothing else read `keep`
+  after one vehicle; `keep` now tolerates at most 1 fewer confirmed finding per vehicle. And the bar had no rule for
+  a candidate neither refuted nor confirmed ("not upheld", partly wrong); How a candidate counts now sets one.
 - Outstanding trials 2 → 1 (D3) → **2**, under the cap of 3.
 - **Parked in §2 Next-up**: `/doctor`'s Extensions and `CLAUDE.md` checks, and `/doctor prompt-audit`. The skills doc:
   "**Extensions**: unused skills, MCP servers, and plugins compared with their context cost, and slow hooks". That
