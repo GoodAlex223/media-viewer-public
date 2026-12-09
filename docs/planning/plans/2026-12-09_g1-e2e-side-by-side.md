@@ -1,0 +1,322 @@
+# G1 E2E Side by Side - Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Task Reference**: [WEEKLY.md § G1](../WEEKLY.md#g1-e2e-one-profile-per-launch-then-side-by-side-batch-----push-gate--5-sp) · BACKLOG 🟤 [2026-09-21] "E2E `launchApp()` sets no `userDataDir`…", 🟤 [2026-10-05] "Isolate E2E runs' `userData` explicitly", 🟤 [2026-12-07] "`rating-data-safety.test.js` member 7 fails in some whole-suite runs", 🟤 [2026-11-17] "Two E2E tests flaked under load on a pre-push run", 🟤 [2026-12-07] "`closeApp`'s error-box read has no time limit", 🔵 [2026-10-26] "Cut the pre-push E2E gate's cost…" (option 2)
+**Created**: 2026-12-09
+**Status**: 🔄 In progress — approved by the user 2026-12-09 ("Looks right"); execution Native, after a `/compact`
+**Last Updated**: 2026-12-09
+
+**Goal:** The push's E2E run gets shorter with no loss of protection: every launch on its own temp profile, the load flakes shown and fixed (or recorded as not reproducing), `closeApp` bounded, and the suite side by side with a worker count sized to the memory free at each run.
+
+**Architecture:** `launchApp()`'s per-launch temp folder (today's grants folder) becomes the launch folder and gains a `profile/` that is passed as `MV_USER_DATA_DIR`; `closeApp()` deletes it unless its test failed, and relaunch tests pass a caller-owned `profileDir`. The pure rules (`shouldKeepProfile`, `raceWithTimeout`) join `tests/e2e/helpers/launch-env.js`; the worker count is a pure `pickWorkerCount` in a new `tests/e2e/helpers/worker-count.js`, called by `playwright.config.js`, shipping with a top count of 1 until the measurements set it.
+
+**Tech Stack:** Playwright 1.58.2 (`_electron.launch`, `test.info()`), Electron (`app.setPath('userData')`, `app.getPath('logs')`), Node `os.freemem()`, Vitest, PowerShell (memory sampling) and Node `worker_threads` (CPU load).
+
+**Spec:** [G1 E2E side-by-side design](../../superpowers/specs/2026-12-09-g1-e2e-side-by-side-design.md), approved by the user 2026-12-09. Read it with this plan. Its decisions (§ 2) and calls (§ 10) are not repeated here.
+
+## Global Constraints
+
+- Windows only. This machine: 16 logical CPUs, 15.2 GB RAM; 1–1.5 GB free under the user's heavy load (spec § 2, decision 3).
+- One worker always runs; extra workers only above the reserve; never above the top count; `MV_E2E_WORKERS` overrides (spec § 7.1). The reserve starts at **2.5 GiB**.
+- `retries` stays 0 for local runs. No flake is fixed by a retry or by a timeout raised before its cause is shown (spec § 3, § 6).
+- `media-viewer.js` and `core/` are not touched.
+- Plants and mutants live in a worktree or a never-committed file; `git status --porcelain` is empty after each set. A fresh worktree needs `npm ci`; before removing one, scan it for junctions, then `Remove-Item -Force` what `git worktree remove` leaves.
+- A full suite at one worker (~12 min) exceeds the tool's 10-minute foreground limit: run it in a background shell. If Claude Code stops a background shell under low memory, record it with the free memory at the time and rerun; never count it as a pass.
+- During a timed run, run nothing heavy but the defined load (Task 7); edit docs only.
+- The repo is public: no user file names, folder names or profile paths in committed text.
+- `CLAUDE.md` is 74,627 bytes against its 85,000 warning, and G3 audits it this week: edit only the named sentences.
+- Code style: ESM in `tests/` and `playwright.config.js`, CommonJS in `main.js`; Prettier tabWidth 4, singleQuote, printWidth 120, LF; unused names start with `_`.
+- Commit at each task's commit step. Push only when the user says so.
+
+## Review Focus
+
+1. **A push from a shell that has `MV_USER_DATA_DIR` set** (the user's documented way to run on a copy of their profile): no E2E launch may touch that folder. Pinned by Task 2's `filterInheritedEnv` row and its E2E row "an inherited MV_USER_DATA_DIR does not reach the launch".
+2. **A test that times out or is interrupted**: its profile is kept, like a failure; a skipped test or an expected failure (`test.fail()`) is not. Pinned by Task 2's `shouldKeepProfile` rows.
+3. **`MV_E2E_WORKERS` typed as `0`, `-1`, `abc`, `2.5` or ` 3 `**: a bad value is ignored with a printed note and the formula decides; ` 3 ` means 3. Pinned by Task 6's rows.
+4. **`os.freemem()` returning 0, `NaN`, or less than the reserve**: one worker. Pinned by Task 6's rows.
+5. **A caller-owned `profileDir`** is never deleted by `closeApp`, failed test or not, and a relaunch on it sees what the first launch saved. Pinned by Task 2's E2E row "a profileDir survives closeApp and a relaunch sees its localStorage".
+
+---
+
+## 1. Task Overview
+
+**Goal**: as above.
+
+**Context**: the pre-push E2E run takes about 12 minutes (306 tests in 35 files at one worker) and holds up the session that pushes (spec § 1). Every launch shares `%APPDATA%\Electron` today, which leaks state between tests, runs and concurrent suites, and blocks side-by-side runs.
+
+**Success Criteria** (spec § 3, § 5.3, § 7.4):
+- [ ] Every launch's `userData` and logs are inside its own temp folder; a planted leak fails on the old helper and passes on the new one (Task 2).
+- [ ] Member 7 and the CSP log test read their own launch's log, after a probe that fails by the same-second naming and passes with the fix (Task 1).
+- [ ] Flakes #2–#5 each have a shown cause and a fix, or a recorded non-reproduction (Task 5).
+- [ ] `closeApp` cannot hang on the error-box read (Task 4).
+- [ ] The worker formula is unit-tested and printed per run (Task 6).
+- [ ] The one-worker cost of the profile is measured against the old helper: within 5%, or the fallback tried, and over 10% after it taken to the user (Task 7).
+- [ ] Three green full runs in a row at the top count under load, a planted failure that fails, no orphans or leftovers; the overlap and memory-held runs recorded — or the measured reason the top count stays 1 (Task 8).
+
+---
+
+## 2. Analysis
+
+### Calls made in this plan (Claude's, for the user to check)
+
+1. **The launch folder.** Today's per-launch grants folder (`mkdtemp` prefix `mv-e2e-grants-`) becomes the launch folder (prefix `mv-e2e-launch-`) and holds `profile/` beside `folder-grants.json`, the migration marker and the default `modules.json`. One folder per launch, one removal.
+2. **How `closeApp` knows its test failed**: `test.info()`; outside a test (it throws) the profile is deleted. A kept folder's path is printed with `console.warn`.
+3. **The error-box read's limit**: 3 s (`ERROR_BOX_READ_TIMEOUT_MS`), then the existing 5 s close race and kill.
+4. **A bad `MV_E2E_WORKERS` value** is ignored with a printed note, not an error, so a typo cannot block a push.
+5. **The top count ships as 1** (Task 6) and is raised only in Task 8, so no commit before the bar changes how a push runs.
+6. **Member 7's fix reads `global.__mvLogPath`** (`main.js:432`, set for E2E launches), through a `sessionLogPath(electronApp)` helper moved from `modules.test.js` into `electron-app.js`.
+7. **Flake bound**: each flake gets three attempts of `--repeat-each=10` under the CPU load at 4 workers before it is recorded as not reproducing.
+
+### Edge cases
+
+- `launchApp()` throwing after `mkdtemp` (Electron fails to start): the launch folder is removed before rethrowing, so a failed launch leaves nothing in `%TEMP%`.
+- `closeApp` called inside a test body (relaunch tests): `test.info().status` is still `undefined` there, so the profile is deleted unless it is a caller-owned `profileDir`.
+- `hash-parity.test.js` closes in `afterAll`: `test.info()` there describes the hook; a failed test in that file leaves its profile only if the hook sees a failure. Accepted: the kept profile is a debugging aid, not a gate.
+- The old helper's `%APPDATA%\Electron` keeps whatever it holds today; nothing deletes it (it is not this group's to delete).
+
+### Risks
+
+- **The logs path may not follow `userData`.** Task 2 Step 1 measures it before anything depends on it; the fallback is in Task 2 Step 6.
+- **Relaunch tests the audit misses** fail at once on the new helper (they lose their state), so the Task 2 full run finds them.
+- **Measurement time**: about 10 timed full runs plus the bar's 3–6, two worktrees, all in background shells (~2–3 h).
+- **Free memory during the measurements** may be lower than the reserve because of the user's own load; then extra workers never start, and the measurement is postponed, not forced.
+
+---
+
+## 3. Implementation Plan
+
+### Files Affected
+
+| File | Change |
+|---|---|
+| `tests/e2e/helpers/launch-env.js` | `MV_USER_DATA_DIR` joins `LAUNCH_OWNED_ENV`; `shouldKeepProfile`, `raceWithTimeout` |
+| `tests/launch-env.test.js` | rows for the three |
+| `tests/e2e/helpers/electron-app.js` | launch folder + `profile/`; `profileDir` option; `closeApp` keep/delete and the read limit; `sessionLogPath`; the shared-profile clears and comment removed |
+| `tests/e2e/profile-isolation.test.js` | create: the profile's location, the planted leak, removal, `profileDir`, an inherited `MV_USER_DATA_DIR` |
+| `tests/e2e/helpers/worker-count.js` | create: `pickWorkerCount`, `TOP_COUNT`, `PER_COPY_BYTES`, `RESERVE_BYTES`, `WORKERS_ENV` |
+| `tests/worker-count.test.js` | create |
+| `playwright.config.js` | `workers` from `pickWorkerCount`; one printed line |
+| `tests/e2e/rating-data-safety.test.js:403-432` | member 7 reads `sessionLogPath` |
+| `tests/e2e/security-render.test.js:118-132` | same |
+| `tests/e2e/modules.test.js:71-73, 219-223` | `sessionLogPath` imported; the Restart click (flake #4) |
+| `tests/e2e/app-protocol.test.js:231-330`, `tests/e2e/ml-retrain-skip.test.js:233-…`, `tests/e2e/similarity-sort.test.js:414-…` | `profileDir` (after the audit) |
+| the per-file clears (Task 3 list) | removed where they only worked around the shared profile |
+| `tests/e2e/jxl-rendering.test.js`, `tests/check-e2e-needed.test.js`, `tests/e2e/recent-folders.test.js` | only if Task 5 shows a cause |
+| `main.js:106-108` | only if Task 2 Step 1 shows the logs do not follow |
+| `CLAUDE.md` § Build, § Testing (E2E) | `MV_E2E_WORKERS`; the workers line; the helpers bullet |
+| `.claude/skills/new-e2e-test/SKILL.md` | only where the preflight finds a shared-profile claim |
+| `docs/README.md`, `docs/planning/plans/README.md` | this plan's row |
+
+**Live-surface preflight** (plans README step 4), run in Task 9 Step 1 and recorded there: `git grep -n -i -E "workers: ?1|can't parallelize|APPDATA.?\\\\?Electron|userDataDir|shared (E2E )?profile|recentFolders.*closeApp|closeApp.*clear" -- README.md PROJECT.md CLAUDE.md docs/ARCHITECTURE.md docs/PROJECT_CONTEXT.md docs/planning/GOALS.md docs/planning/ROADMAP.md .claude/ .husky/ scripts/ package.json playwright.config.js tests/e2e/helpers/`.
+
+### Model and Effort
+
+Re-estimated after planning: **~5.75 SP** (WEEKLY's 5 plus the formula, which the user's decision 3 added):
+- Task 1: ~0.5; Task 2: ~1.25; Task 3: ~0.5; Task 4: ~0.25; Task 5: ~1;
+- Task 6: ~0.5; Tasks 7–8: ~1.5 of work plus ~2–3 h of background runs; Task 9: ~0.25.
+
+**Execute on Sonnet · `medium`** for Tasks 2–4, 6 and 9, whose names, rows and values this plan pins, and **`high` for Tasks 1, 5, 7 and 8**, where a probe or a measurement is read and judged. These go back to the user rather than being worked around: a flake whose cause needs an app change; a profile cost still over 10% after the fallback; more than one defensible top count (Monday); any bar failure that is not about the count.
+
+**Review at `xhigh` in a separate session**, asked first with the diff's size (WEEKLY: a push-gate change; the `REVIEW.md` trial's first vehicle, so Claude Code 2.1.333 or later first).
+
+**Execution approach: recommended Native.** The tasks are sequential (each consumes the last one's helper), and Tasks 7–8 are long background measurements with the user in the loop.
+
+---
+
+### Task 0: Branch and baseline
+
+- [ ] **Step 1:** `git switch -c g1-e2e-side-by-side` from `main` at `d08f3d7` (the spec, this plan and their `docs/README.md` rows come along uncommitted).
+- [ ] **Step 2:** `npx vitest run`; record files, passed, skipped in § 4.
+- [ ] **Step 3:** `npx playwright test --list | Select-Object -Last 1`; expect `Total: 306 tests in 35 files`; record what it says.
+- [ ] **Step 4:** Commit the spec, this plan and both README rows: `docs(g1): E2E side-by-side spec and plan`.
+
+### Task 1: Member 7 reads its own launch's log (flake #1)
+
+**Files:** Modify `tests/e2e/helpers/electron-app.js`, `tests/e2e/rating-data-safety.test.js:403-432`, `tests/e2e/security-render.test.js:118-132`, `tests/e2e/modules.test.js:71-73`.
+
+**Interfaces:** Produces `export async function sessionLogPath(electronApp): Promise<string>` in `electron-app.js` (returns `global.__mvLogPath`; throws `Error('sessionLogPath: this launch exposes no session log path')` when it is unset).
+
+- [ ] **Step 1: The probe, on today's helper, never committed** (`tests/e2e/zz-probe-same-second.test.js`): launch two apps at once (`Promise.all([launchApp(), launchApp()])`), both logging into the shared `%APPDATA%\Electron\logs`. Keep the pair only if one app's `__mvLogPath` ends in `-2.log`; otherwise close both and retry, up to 10 tries. On the `-2` app, run member 7's rejection probe, then assert both reads:
+  - the old read (`newestSessionLog`, copied verbatim from `rating-data-safety.test.js:404-408`) does **not** contain `g3-rejection-probe` — the mechanism fires;
+  - `readFile(await sessionLogPath(app))` **does** — the fix discriminates.
+- [ ] **Step 2:** Run it: `npx playwright test tests/e2e/zz-probe-same-second.test.js`. Expected: PASS, which means the old read failed and the new one passed. Record the try count, both log names and the result in § 4; then delete the probe file. If ten tries never land in one second, record that and go on: the fix stands on the code (`logger.js:33-36` plus the sort), and the entry gets a dated note rather than a check.
+- [ ] **Step 3:** Move `sessionLogPath` from `modules.test.js:71-73` into `electron-app.js` (export it), import it in `modules.test.js`, and make member 7's two tests and `security-render.test.js`'s CSP test poll `readFile(await sessionLogPath(electronApp), 'utf-8')` instead of the newest-by-name read (remove both local `newestSessionLog`s and their now-unused imports).
+- [ ] **Step 4:** `npx playwright test tests/e2e/rating-data-safety.test.js tests/e2e/security-render.test.js tests/e2e/modules.test.js`. Expected: all pass.
+- [ ] **Step 5:** Commit: `test(g1): member 7 and the CSP test read their own launch's session log`.
+
+### Task 2: One profile per launch
+
+**Files:** Modify `tests/e2e/helpers/launch-env.js`, `tests/launch-env.test.js`, `tests/e2e/helpers/electron-app.js`, the relaunch tests the audit names; create `tests/e2e/profile-isolation.test.js`; maybe `main.js:106-108`.
+
+**Interfaces:**
+- Produces in `launch-env.js`: `export const USER_DATA_ENV = 'MV_USER_DATA_DIR'` (added to `LAUNCH_OWNED_ENV`); `export function shouldKeepProfile(info: { status?: string, expectedStatus?: string } | null): boolean`.
+- Produces in `electron-app.js`: `launchApp({ …, profileDir })` — a folder the caller made and removes; `closeApp(electronApp)` unchanged in signature.
+
+- [ ] **Step 1: Where the logs land (a measurement before any code).** A never-committed probe: launch Electron with `MV_USER_DATA_DIR` set to a fresh temp folder (through today's `launchApp({ env })`) and read `app.getPath('userData')` and `app.getPath('logs')`. Record both in § 4. If `logs` is inside the temp folder, Step 6 is skipped.
+- [ ] **Step 2: Failing unit rows** in `tests/launch-env.test.js`:
+  - `LAUNCH_OWNED_ENV.has('MV_USER_DATA_DIR')` is `true`; `filterInheritedEnv({ mv_user_data_dir: 'X', PATH: 'p' })` equals `{ PATH: 'p' }`.
+  - `shouldKeepProfile`: `{status:'passed',expectedStatus:'passed'}` → `false`; `failed`/`passed` → `true`; `timedOut`/`passed` → `true`; `interrupted`/`passed` → `true`; `skipped`/`skipped` → `false`; `failed`/`failed` (an expected failure) → `false`; `{status: undefined, expectedStatus:'passed'}` (inside the test body) → `false`; `null` → `false`.
+- [ ] **Step 3:** `npx vitest run tests/launch-env.test.js`. Expected: FAIL (missing exports).
+- [ ] **Step 4:** Implement both in `launch-env.js` (it still imports nothing). Re-run Step 3. Expected: PASS.
+- [ ] **Step 5: The helper.** In `launchApp`: the launch folder (`mkdtemp(join(tmpdir(), 'mv-e2e-launch-'))`) replaces `grantsDir`; `profile = profileDir ?? join(launchDir, 'profile')`, created; `[USER_DATA_ENV]: profile` is set after `...env` (with the grants, marker and state variables), so neither the shell nor a test's `env` replaces it; if `electron.launch` throws, the launch folder is removed and the error rethrown. In `closeApp`: after the close race, keep the launch folder when `shouldKeepProfile(currentTestInfo())` is true (`currentTestInfo` returns `test.info()` or `null` when it throws) and print `console.warn(\`closeApp: kept this failed test's profile at ${launchDir}\`)`; otherwise remove it. A caller's `profileDir` is outside the launch folder, so it is never removed.
+- [ ] **Step 6 (only if Step 1 showed the logs outside the profile):** in `main.js:106-108`, after `app.setPath('userData', …)`, call `app.setAppLogsPath(path.join(process.env.MV_USER_DATA_DIR, 'logs'))`, with a comment that a profile-copy run's logs now stay in the copy (spec § 10, call 8). Repeat Step 1's probe; record.
+- [ ] **Step 7: The E2E test**, `tests/e2e/profile-isolation.test.js` (one launch per test, `afterEach` null-guarded per `CLAUDE.md`):
+  - `"a launch's userData and logs are inside its own temp folder"`: `app.getPath('userData')` and `app.getPath('logs')` both start with `os.tmpdir()` and contain `mv-e2e-launch-`.
+  - `"a key written by one launch is not seen by the next"` (two tests in order; the first writes `localStorage.setItem('g1-leak-probe', 'x')` and flushes with `session.defaultSession.flushStorageData()`; the second asserts `getItem('g1-leak-probe')` is `null`).
+  - `"closeApp removes a passing test's profile"`: record `userData`, `closeApp`, assert `existsSync` is `false`.
+  - `"a profileDir survives closeApp and a relaunch sees its localStorage"`: launch on a `mkdtemp` folder, set and flush a key, `closeApp`, assert the folder exists, relaunch on it, assert the key; remove the folder in `finally`.
+  - `"an inherited MV_USER_DATA_DIR does not reach the launch"`: set `process.env.MV_USER_DATA_DIR` to a fresh temp folder before `launchApp()`, restore it in `finally`; assert `userData` is not that folder and the folder is still empty.
+- [ ] **Step 8: RED on the old helper.** In a worktree at `main` (`git worktree add ../mv-g1-old d08f3d7`, `npm ci`), copy `profile-isolation.test.js` in and run it. Expected: the leak, location, removal and inherited-variable rows FAIL. Record in § 4. Keep the worktree for Task 7.
+- [ ] **Step 9:** On the branch: `npx playwright test tests/e2e/profile-isolation.test.js`. Expected: PASS.
+- [ ] **Step 10: The relaunch audit.** For each test that relaunches (found 2026-12-09: `app-protocol.test.js:231` five launches, `ml-retrain-skip.test.js:233` the model cache in `userData`, `similarity-sort.test.js:414` a saved algorithm; checked and believed independent: `app-protocol.test.js:153`, `compare-mode.test.js:229`, `modules.test.js:204` (its state is in `stateDir`) and `:284`), read the test and decide whether a later launch needs the earlier one's profile. Those that do create a `profileDir` with `mkdtemp`, pass it to every launch of the test (and to the `beforeEach` launch where the test relies on it), and remove it in `finally`/`afterEach`. Record each decision in § 4.
+- [ ] **Step 11:** Full suite at one worker in a background shell: `npx playwright test`. Expected: all pass (306 + the new ones). A failure is either a missed relaunch test (back to Step 10) or a flake (Task 5's method), never a retry.
+- [ ] **Step 12:** Commit: `test(g1): every E2E launch runs on its own temp profile`.
+
+### Task 3: Remove what the shared profile needed
+
+**Files:** `tests/e2e/helpers/electron-app.js:41-45, 80-82, 123-129, 149-163`; `tests/e2e/compare-mode.test.js:23-28, 226, 615`; `tests/e2e/keyboard-shortcuts.test.js:20, 32`; `tests/e2e/rating.test.js:116-127`; `tests/e2e/clip-graceful-degradation.test.js:66`; `tests/e2e/rating-data-safety.test.js:333`; `tests/e2e/rating-safety.test.js:142`; `tests/e2e/app-protocol.test.js` (the shared-profile `finally`); `tests/e2e/similarity-sort.test.js:406`; `tests/e2e/p1b-host.test.js:219`; and the comments that describe the shared profile (`ml-retrain-skip.test.js:27-52`, the "developer's own `<userData>`", and any the Task 9 preflight finds).
+
+- [ ] **Step 1:** For each site above, read it and classify: **leak workaround** (clears state an earlier test or run left) or **in-launch reset** (resets state between two steps of one launch). Record the table in § 4. Only leak workarounds go. The default migration marker (`electron-app.js:83-87`) stays; its comment changes to say a fresh profile has no old store and the marker only saves the work.
+- [ ] **Step 2:** Remove the leak workarounds, including `closeApp`'s four-key clear (and its unbounded `win.evaluate`) and `launchApp`'s `recentFolders` clear; replace the `electron-app.js:41-45` comment with one sentence on the per-launch profile.
+- [ ] **Step 3:** Full suite at one worker (background). Expected: all pass. A failure means a removal was an in-launch reset: restore it, reclassify, rerun.
+- [ ] **Step 4:** Commit: `test(g1): drop the clears the shared E2E profile needed`.
+
+### Task 4: `closeApp`'s error-box read gets a time limit
+
+**Interfaces:** Produces in `launch-env.js`: `export function raceWithTimeout(promise: Promise<T>, ms: number, fallback: T): Promise<T>` (resolves with `fallback` after `ms` unless `promise` settles first; a rejection resolves with `fallback` too; the timer is cleared either way).
+
+- [ ] **Step 1: Failing rows** in `tests/launch-env.test.js` (`vi.useFakeTimers()`): a never-settling promise resolves to `fallback` after 3000 ms and not at 2999; a promise resolving at 10 ms wins; a rejecting promise resolves to `fallback`; no timer is left pending after a win (`vi.getTimerCount()` is 0).
+- [ ] **Step 2:** `npx vitest run tests/launch-env.test.js`. Expected: FAIL.
+- [ ] **Step 3:** Implement; in `closeApp`, read the error boxes through `raceWithTimeout(electronApp.evaluate(…), ERROR_BOX_READ_TIMEOUT_MS, [])` with `ERROR_BOX_READ_TIMEOUT_MS = 3_000`. A timeout does not fail the test (spec § 8).
+- [ ] **Step 4:** Step 2's command, then `npx playwright test tests/e2e/window-hidden.test.js tests/e2e/rating-data-safety.test.js`. Expected: PASS.
+- [ ] **Step 5:** Commit: `test(g1): closeApp's error-box read gives up after 3 s`.
+
+### Task 5: Flakes #2–#5 (spec § 6)
+
+**The load**: `cpu-load.mjs` in the scratchpad (4 `worker_threads` spinning until killed), started in the background before each attempt and stopped after. An attempt is `npx playwright test <file> -g "<title>" --repeat-each=10 --workers=4` under that load. Three attempts per flake (call 7). Every attempt, result and cause goes in § 4.
+
+- [ ] **Step 1: #4, the Restart click** (`modules.test.js:221-223`). Forced-order probe (never committed): stub main so that Restart closes the app at once (`app.quit` immediately, before the IPC reply), and run the test 10 times. Expected: the click throws `Target page… closed`. Then change the click to one that does not wait after the press: `click({ noWaitAfter: true })` if Playwright 1.58 honours it for `locator.click`, else dispatch it with `page.locator('#modulesRestartBtn').evaluate((b) => b.click())` without awaiting a page reply. Rerun the probe. Expected: passes 10/10. Remove the stub; run the real test 10 times: passes.
+- [ ] **Step 2: #2, the JXL poll** (`jxl-rendering.test.js:54`). Three attempts under load. If it fails, find what the 3 s spans: log the frame schedule's timestamps (`computeJxlFrameSchedule`) and the canvas changes during a failing run, then fix the cause the log shows. A wider poll window is acceptable only if the log shows frames are late under load and the test's intent (frames change) still holds.
+- [ ] **Step 3: #3, the git `beforeAll`** (`tests/check-e2e-needed.test.js:191`, Vitest). Three attempts of `npx vitest run tests/check-e2e-needed.test.js` under the load plus the E2E suite running at 4 workers (the condition it failed under: a commit during a push). If it passes the 10 s hook limit, time each git call in the setup; the entry's remedy (a `hookTimeout` for the git-repo setups) is applied only with those timings in § 4.
+- [ ] **Step 4: #5, the menu click** (`recent-folders.test.js:325`, click `:337`). Three attempts under load. If it reproduces, read the trace (`--trace on`) for why `#recentFoldersBtn` was not actionable; fix that cause.
+- [ ] **Step 5:** Each flake not reproduced: no change, a line in § 4 for the closeout's dated note. Each fixed one: its test passes 10/10 under the load.
+- [ ] **Step 6:** Commit the fixes, one commit per flake: `test(g1): <flake> — <cause>`.
+
+### Task 6: The worker formula
+
+**Files:** create `tests/e2e/helpers/worker-count.js`, `tests/worker-count.test.js`; modify `playwright.config.js`.
+
+**Interfaces:** Produces:
+- `export const WORKERS_ENV = 'MV_E2E_WORKERS'`; `export const TOP_COUNT = 1`; `export const RESERVE_BYTES = 2.5 * 2 ** 30`; `export const PER_COPY_BYTES = 512 * 2 ** 20` (a placeholder until Task 7 measures it; with `TOP_COUNT = 1` it changes nothing).
+- `export function pickWorkerCount({ freeBytes, override, topCount = TOP_COUNT, reserveBytes = RESERVE_BYTES, perCopyBytes = PER_COPY_BYTES }): { workers: number, reason: string }` — `override` is the raw string from the environment or `undefined`.
+
+- [ ] **Step 1: Failing rows** in `tests/worker-count.test.js` (GiB = `2 ** 30`, per-copy 0.5 GiB, reserve 2.5 GiB, top 4 unless stated):
+  - free 1.5 GiB → 1; free 2.5 GiB → 1; free 3 GiB → 2; free 3.4 GiB → 2; free 4 GiB → 4; free 6 GiB → 4 (capped); free 6 GiB with top 1 → 1.
+  - free `0`, `NaN`, `undefined`, `-1` → 1.
+  - override `'3'` → 3 (free 1 GiB, top 1: the override is not capped); `' 3 '` → 3; `'1'` → 1.
+  - override `'0'`, `'-1'`, `'abc'`, `'2.5'`, `''` → the formula's count, and `reason` contains `ignored MV_E2E_WORKERS`.
+  - `reason` for a formula result names the free memory in GiB with one decimal and the count, e.g. `free 6.0 GiB → 4 workers (top 4)`.
+- [ ] **Step 2:** `npx vitest run tests/worker-count.test.js`. Expected: FAIL (no module).
+- [ ] **Step 3:** Implement `worker-count.js` (imports nothing): workers = `1 + floor((free − reserve) / perCopy)`, clamped to `[1, topCount]`; a valid override (a whole number ≥ 1 after trimming) wins.
+- [ ] **Step 4:** Step 2's command. Expected: PASS.
+- [ ] **Step 5:** `playwright.config.js`: `const pick = pickWorkerCount({ freeBytes: os.freemem(), override: process.env[WORKERS_ENV] })`; `workers: pick.workers`; print `E2E workers: ${pick.reason}` once, only in the runner process (`process.env.TEST_WORKER_INDEX === undefined`). `fullyParallel` stays `false`.
+- [ ] **Step 6:** `npx playwright test tests/e2e/app-launch.test.js` prints `E2E workers: free … → 1 workers (top 1)` once and passes; `$env:MV_E2E_WORKERS='2'; npx playwright test tests/e2e/app-launch.test.js tests/e2e/zoom.test.js; $env:MV_E2E_WORKERS=$null` reports `using 2 workers` and passes.
+- [ ] **Step 7:** Commit: `test(g1): size the E2E worker count to free memory (top count 1 until measured)`.
+
+### Task 7: Measurements and the top count (spec § 5.4, § 7.3)
+
+**Tools (scratchpad, not committed):** `cpu-load.mjs` (Task 5); `mem-sample.ps1`, sampling every 2 s into a CSV: the summed `WorkingSet64` of processes named `electron` whose path is under the run's worktree or checkout, and `FreePhysicalMemory` from `Win32_OperatingSystem`. Check that the user's real app is not running first (it is also `electron`).
+
+- [ ] **Step 1: What else two launches could share** (spec § 7.2). `git grep -n -E "writeFile|mkdir|cp\(|copyFile|rename" -- tests/e2e/` and read each hit's target: a `mkdtemp` folder is per test; a fixed path (`captureScreenshot`'s evidence folder, anything under the repo or `tests/e2e/fixtures/`) is checked for two workers writing the same name. Also: ports (Playwright's port 0), Alt+F4 (skipped in hidden launches), the logs folder (Task 2 Step 1). Record each place and its verdict in § 4; a real collision is fixed before Step 3.
+- [ ] **Step 2:** Ask the user before starting: about 10 full runs over ~1.5–2 h in background shells, with the CPU load on; the machine will be busy. Confirm free memory is above the reserve; if it is not, postpone.
+- [ ] **Step 3: Interleaved timing**, two rounds, each run a full suite with the load and the sampler on, `MV_E2E_WORKERS` forcing the count:
+  - round 1: old helper ×1 (the `../mv-g1-old` worktree), new ×1, new ×2, new ×3, new ×4;
+  - round 2: new ×4, new ×3, new ×2, new ×1, old ×1;
+  - ×6 is added to both rounds only if the lowest free memory at ×4 stayed above the reserve plus two per-copy.
+  Record each run's wall time, pass count, peak summed app memory and lowest free memory in § 4.
+- [ ] **Step 4: The profile's cost** (spec § 5.4): mean new ×1 against mean old ×1. Over 5% slower: try a pre-warmed code cache (copy a `Code Cache` folder built by one launch into each new `profile/` before launch), measure ×1 twice more, interleaved with old ×1, and record. Still over 10%: ask the user. It ships either way.
+- [ ] **Step 5: Per-copy memory** = the peak summed app memory of the ×1 runs, rounded up to the next 64 MiB; set `PER_COPY_BYTES`.
+- [ ] **Step 6: The top count** = the smallest count whose mean time is within 15% of the best mean. Note the longest file's own time at that count (the `list` reporter's per-file times); if it is more than half the run's wall time, add one `fullyParallel: true` pair of runs and record. More than one defensible count: ask the user (WEEKLY's Monday choice).
+- [ ] **Step 7:** Record the decision in § 4; do not commit `TOP_COUNT` yet (Task 8 Step 6).
+
+### Task 8: The bar (spec § 7.4)
+
+- [ ] **Step 1:** Three full runs in a row at the top count (`MV_E2E_WORKERS=<top>`), load on. A red run: find its cause (Task 5's method for a flake), fix, and restart the count at zero.
+- [ ] **Step 2: Planted failure**, in a worktree on a throwaway branch from this branch's head (never pushed): commit `tests/e2e/zz-planted.test.js` holding one test with `expect(1).toBe(2)`. Run the hook as git would, with the top count forced, in Git Bash: `printf 'refs/heads/zz %s refs/heads/zz %s\n' "$(git rev-parse HEAD)" "$(git rev-parse origin/main)" | MV_E2E_WORKERS=<top> SKIP=ratchet sh .husky/pre-push origin x`. Expected: the gate decides RUN, the suite reports `1 failed`, and the hook exits non-zero. Delete the branch and the worktree.
+- [ ] **Step 3:** After the runs: `Get-Process electron` shows no process from the runs; `Get-ChildItem $env:TEMP -Filter 'mv-e2e-*'` lists only kept failed profiles (expect none); and `%APPDATA%\Electron` has no file newer than the start of Task 8 (`Get-ChildItem -Recurse … | Where-Object LastWriteTime -gt <start>` is empty).
+- [ ] **Step 4: Overlap run** (informs): the full suite from the checkout and from a second worktree started together, each left to the formula. Record both results, both printed counts and the lowest free memory.
+- [ ] **Step 5: Memory-held run** (informs): hold memory with a scratchpad script until free memory is about 1.5 GiB, run the full suite with no override. Expected: it prints `→ 1 workers` and passes.
+- [ ] **Step 6:** Bar passed: set `TOP_COUNT` to the top count and `PER_COPY_BYTES` to Task 7's figure; update the Task 6 rows that assume top 1 only if they read the constant (they pass `topCount` explicitly, so none should); `npx vitest run tests/worker-count.test.js`; commit `test(g1): run E2E side by side, up to <N> workers by free memory`. Bar failed on a count-related reason: one more bar at the next smaller count (call 14 of the spec); failed again or for another reason: `TOP_COUNT` stays 1, and the measured reason goes in § 4 for the closeout's note on 🔵 [2026-10-26].
+
+### Task 9: Docs
+
+- [ ] **Step 1:** Run the live-surface preflight (§ 3) and record its hits in § 4; each hit is corrected or named as historical.
+- [ ] **Step 2:** `CLAUDE.md`: § Build — `MV_E2E_WORKERS=<n>` sets the E2E worker count for one run (one worker always; more only above 2.5 GiB free, up to the adopted top count); § Testing (E2E) — the `workers:1, fullyParallel:false (Electron can't parallelize)` line states the adopted state; the helpers bullet: each launch on its own temp profile (`MV_USER_DATA_DIR`), `launchApp({ profileDir })` for a test that relaunches on one profile, a failed test's profile kept in `%TEMP%` (`mv-e2e-launch-*`), `sessionLogPath(electronApp)`; remove "`closeApp` also clears `recentFolders`, and `launchApp` clears it at start". Measure the file's bytes after; record.
+- [ ] **Step 3:** The other preflight hits (expected: `.claude/skills/new-e2e-test/SKILL.md` if it mentions the clears or the shared profile).
+- [ ] **Step 4:** `node scripts/check-docs-index.js`; commit `docs(g1): E2E profile, worker count and override`.
+
+### Task 10: Verification and the push
+
+- [ ] **Step 1:** `npx vitest run`, `npm run lint`, `npm run format:check`. Expected: all clean; record the counts.
+- [ ] **Step 2:** Ask the user before pushing; push; after the push, `git log origin/g1-e2e-side-by-side --oneline main..` lists only this branch's commits (memory: sessions sharing a checkout commit onto your branch). The push's own E2E run is the first one under the adopted formula: record its printed count and wall time.
+- [ ] **Step 3:** Open the PR. Before its review: Claude Code updated to 2.1.333 or later, and the review level asked with the diff's size (WEEKLY: the `REVIEW.md` trial's first vehicle).
+
+---
+
+## 4. Implementation Log
+
+### 2026-12-09 — PHASE: Planning
+
+- Spec written and approved in chat (brainstorming, five playback rounds, a builder check of seven questions, the free-memory question back to the user → decision 3).
+- Plan written from the approved spec; approved by the user ("Looks right"), execution **Native**, to start after a `/compact`.
+- After approval, a side agent's note (checked against the spec, accurate): on the user's busy machine (1–1.5 GB free) the formula gives one worker, so a push there gains nothing from side by side and pays the profile's whole cost. Spec call 11 tightened as Claude's call: over 5% triggers the fallback, still over 10% after it goes to the user (Task 7 Step 4). The 2.5 GiB reserve is kept (spec § 5.4); told to the user in chat.
+- Nothing committed yet: the spec, this plan and the two README rows are uncommitted on `main`'s working tree; Task 0 cuts the branch and commits them.
+
+### 2026-12-09 — PHASE: Execution (Native, after the `/compact`)
+
+- **Task 0.** Branch `g1-e2e-side-by-side` cut from `main` at `d08f3d7`. Baseline: Vitest 88 files, 3837 passed, 1 skipped; `npx playwright test --list` → `Total: 306 tests in 35 files` (as expected).
+
+---
+
+## 5. Key Discoveries
+
+- (2026-12-09, brainstorming) A session log started in the same second as the one before it is named `…-2.log`, which sorts before `….log`; "newest by name" then returns the earlier launch's log (`logger.js:33-36`, `rating-data-safety.test.js:404-408`).
+- (2026-12-09) A shell with `MV_USER_DATA_DIR` set passes it to every E2E launch today (`launch-env.js:13` does not own it).
+- (2026-12-09) Only `hash-parity.test.js` shares an app across tests (`beforeAll`); every other file launches per test.
+
+---
+
+## 6. Future Improvements
+
+### Enhancement Ideas
+
+None found yet.
+
+### Spawned Tasks
+
+None yet.
+
+---
+
+## 7. Testing
+
+### Test Plan
+
+Unit: `tests/launch-env.test.js` (new rows), `tests/worker-count.test.js` (new). E2E: `tests/e2e/profile-isolation.test.js` (new), member 7 and the CSP test on their own log, flake fixes each 10/10 under load, three full runs in a row at the top count, a planted failure.
+
+### Test Results
+
+(filled during execution)
+
+---
+
+## 8. Review
+
+(filled during review)
+
+---
+
+## 9. Closeout Artifacts
+
+(filled at closeout: BACKLOG check-offs and dated notes for the six entries in the Task Reference; WEEKLY G1 Status `✅ <merge-SHA>`; DONE.md; archive.)
