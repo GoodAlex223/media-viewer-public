@@ -14,6 +14,7 @@ import {
     createTempFixtureDir,
     grantFolder,
     waitForMedia,
+    sessionLogPath,
     MODULE_FIXTURES_DIR,
 } from './helpers/electron-app.js';
 
@@ -64,12 +65,6 @@ async function openModules(page) {
 async function closeModules(page) {
     await page.keyboard.press('Escape');
     await expect(page.locator('#helpOverlay')).not.toHaveClass(/\bshow\b/);
-}
-
-// This launch's own session log. The logs folder is shared with every other E2E launch, so the newest file in it may
-// be another app's (PR #100 review #15).
-async function sessionLogPath(electronApp) {
-    return electronApp.evaluate(() => global.__mvLogPath);
 }
 
 // The app still works with these modules: a folder loads and a like moves a file.

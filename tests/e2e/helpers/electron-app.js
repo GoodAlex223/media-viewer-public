@@ -132,6 +132,19 @@ export async function launchApp({
 }
 
 /**
+ * This launch's own session log (global.__mvLogPath, set by main for E2E launches). Read it, never the newest file in
+ * the logs folder: a launch that starts in the same second as the one before it is named "…-2.log", which sorts before
+ * "….log" (logger.js), so the newest name can be another launch's log (G1, flake #1).
+ */
+export async function sessionLogPath(electronApp) {
+    const logPath = await electronApp.evaluate(() => global.__mvLogPath);
+    if (!logPath) {
+        throw new Error('sessionLogPath: this launch exposes no session log path');
+    }
+    return logPath;
+}
+
+/**
  * Close the Electron app with a timeout fallback.
  * electronApp.close() can hang on Windows; kill the process if it takes too long.
  *

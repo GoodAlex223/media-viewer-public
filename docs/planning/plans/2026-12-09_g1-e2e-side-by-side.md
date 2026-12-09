@@ -276,6 +276,8 @@ Re-estimated after planning: **~5.75 SP** (WEEKLY's 5 plus the formula, which th
 ### 2026-12-09 — PHASE: Execution (Native, after the `/compact`)
 
 - **Task 0.** Branch `g1-e2e-side-by-side` cut from `main` at `d08f3d7`. Baseline: Vitest 88 files, 3837 passed, 1 skipped; `npx playwright test --list` → `Total: 306 tests in 35 files` (as expected).
+- **Task 1, the probe** (never committed, deleted after): two `launchApp()`s at once on today's helper landed in one second on the first try — logs `…_07-56-12-2.log` and `…_07-56-12.log`. On the `-2` app, after member 7's rejection probe: the newest-by-name read returned `…_07-56-12.log` (the other app's) and did **not** contain `g3-rejection-probe`; `readFile(sessionLogPath(app))` did. Probe PASS (1 try, 17 s): the mechanism fires and the own-path read discriminates.
+- **Task 1, the fix.** `sessionLogPath(electronApp)` moved from `modules.test.js` into `electron-app.js` (exported; throws when `global.__mvLogPath` is unset). Member 7's two tests and `security-render.test.js`'s CSP test poll their own log. `rating-data-safety.test.js` + `security-render.test.js` + `modules.test.js`: 37 passed (1.4 min).
 
 ---
 
