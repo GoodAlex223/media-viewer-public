@@ -6,13 +6,15 @@
 
 // Typed in the shell to force the count for one run: a whole number ≥ 1, never capped.
 export const WORKERS_ENV = 'MV_E2E_WORKERS';
-// The most workers a run starts. Raised only to a count that passed the adoption bar (spec § 7.4).
-export const TOP_COUNT = 1;
-// Free memory kept for the rest of the machine: just above the 2.4 GB at which Claude Code stopped a background run.
-export const RESERVE_BYTES = 2.5 * 2 ** 30;
-// One E2E app's peak memory: the summed working set of its Electron processes, sampled every 2 s through full one-worker
-// runs (G1 plan Task 7, 2026-12-09: 781 MiB at the most), rounded up to the next 64 MiB.
-export const PER_COPY_BYTES = 832 * 2 ** 20;
+// The most workers a run starts: a count that passed the adoption bar (spec § 7.4; 2 on 2026-12-09, three green full
+// runs in a row under load on the user's busy machine, and a planted failure still stopping the push).
+export const TOP_COUNT = 2;
+// Free memory left for the rest of the machine after the extra workers (the user's choice, 2026-12-09): a busy push takes
+// its second worker from about 1.75 GB free, and a push under heavier load keeps one.
+export const RESERVE_BYTES = 0.5 * 2 ** 30;
+// One E2E worker's peak memory: its Electron app plus its Playwright process, sampled every 2 s through full two-worker
+// runs (G1 plan Task 8, 2026-12-09: 1,135 MiB a worker at the most), rounded up to the next 64 MiB.
+export const PER_COPY_BYTES = 1152 * 2 ** 20;
 
 const GiB = 2 ** 30;
 

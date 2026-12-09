@@ -26,7 +26,7 @@ npm run format         # Prettier (format:check to verify only)
 
 `MV_USER_DATA_DIR=<dir>` runs the app on another profile folder. Use it on a copy of the real profile (`%APPDATA%\media_viewer`) for a pre-merge manual test of anything that migrates stored state.
 
-`MV_E2E_WORKERS=<n>` sets the E2E worker count for one run (`MV_E2E_WORKERS=1 git push`); without it each run picks its own from the memory free at its start: one worker always, more only above 2.5 GiB free, never above the top count in `tests/e2e/helpers/worker-count.js`, and the count is printed.
+`MV_E2E_WORKERS=<n>` sets the E2E worker count for one run (`MV_E2E_WORKERS=1 git push`); without it each run picks its own from the memory free at its start: one worker always, a second from about 1.75 GB free (`tests/e2e/helpers/worker-count.js`: top count 2, reserve 0.5 GiB, about 1.1 GiB a worker), and the count is printed.
 
 `MV_HASH_PARITY=1` makes every similarity sort of that launch a parity check while it is set (both hash routes, no cache, report in `media-viewer-perf.log`); unset it before a normal run.
 

@@ -355,7 +355,22 @@ Re-estimated after planning: **~5.75 SP** (WEEKLY's 5 plus the formula, which th
   - Reserve **about 1 GiB** (from 2.5), set with that per-copy figure; a push then runs two workers from about reserve + per-copy free.
   - The bar (Task 8) runs at `MV_E2E_WORKERS=2` on the machine as it is, under the CPU load, foreground (each ~8 min).
   - The memory-held run checks that a starved machine (~1.5 GB free or less, by the new figures) prints one worker.
-  - Docs that name 2.5 GiB change (`CLAUDE.md` § Build, `worker-count.js`). for free memory above the reserve (the user's answer above).
+  - Docs that name 2.5 GiB change (`CLAUDE.md` § Build, `worker-count.js`).
+- **Task 8 — the bar at two workers** (11:22–11:52; `ALLFILES=1`: the real suite, 313 tests; `MV_E2E_WORKERS=2`; `cpu-load.mjs` on; the sampler now also sums the run's Playwright `node.exe` processes).
+
+  | Run | Time | Result | Peak MiB: Electron / Playwright / total | Free at start → lowest |
+  |---|---|---|---|---|
+  | bar 1 | 449 s | 305 passed, 8 skipped | 1,405 / 907 / 1,912 | 1,396 → 500 MiB |
+  | bar 2 | 424 s | 305 passed, 8 skipped | 1,310 / 904 / 1,892 | 2,783 → 975 MiB |
+  | bar 3 | 411 s | 305 passed, 8 skipped | 1,479 / 905 / 2,269 | 3,268 → 1,867 MiB |
+
+  **Three green in a row.** Mean 428 s for the whole suite (the ×1 baseline, 770 s, ran 298 of these tests). Playwright's own processes peak near 900 MiB (the runner and two workers; the hash-parity tests build their image fixtures and a 256 MB buffer in the worker), which the Electron-only per-copy figure had missed (the side agent's point). **Per-copy = 2,269 / 2 = 1,135 → 1,152 MiB.**
+  - **Planted failure** (`../mv-g1-old` switched to a throwaway branch `zz-planted` from `2356f48`, one commit adding `tests/e2e/zz-planted.test.js` with `expect(1).toBe(2)`; never pushed): `printf 'refs/heads/zz <HEAD> refs/heads/zz <origin/main>' | MV_E2E_WORKERS=2 SKIP=ratchet sh .husky/pre-push origin x` → the gate ran the suite (`E2E workers: MV_E2E_WORKERS=2 → 2 workers`), **1 failed** (the planted test), 305 passed, **hook exit 1**. Branch deleted; the worktree parked detached on the G1 head.
+  - **Orphans and leftovers** (since the bar's start, 11:22:38): no `electron` process; no `mv-e2e-*` folder created in `%TEMP%`; nothing written under `%APPDATA%\Electron` (newest file 10:28, the old-helper runs).
+  - **Overlap run: skipped** (the user): two suites starting together each see the same free memory and both take two workers (spec § 7.1's known limit); on this machine that is four apps on 2–3 GB free. Recorded for the 🔵 note.
+  - **The reserve** (the user's choice of three, 2026-12-09): **0.5 GiB**. Shipped: `TOP_COUNT = 2`, `RESERVE_BYTES = 0.5 GiB`, `PER_COPY_BYTES = 1,152 MiB` → a second worker from 1.625 GiB (≈ 1.75 GB) free. Five new rows pin the shipped figures (free 1.0, 1.5, 1.7 GB → 1; 1.8, 3, 8 GB → 2): the two-worker rows failed with the old constants, then passed (27/27).
+  - **Memory-held check** (Claude's call: on the machine's own load, not a holding script): at 1.64 GB free, `npx playwright test --list` printed `E2E workers: free 1.5 GiB → 1 workers (top 2)`; one-worker runs pass (Task 3, Task 7).
+  - `CLAUDE.md` § Build now says a second worker from about 1.75 GB free (75,304 bytes). for free memory above the reserve (the user's answer above).
 - **Task 9 (docs), done before Tasks 7–8** (Claude's call: no sentence names the top count, so none changes with the measurements). Preflight hits and what each became:
   - `CLAUDE.md:114` "workers:1, fullyParallel:false (Electron can't parallelize)" → workers from free memory, files side by side, each file's tests in order.
   - `CLAUDE.md:45` logger line "E2E (app name "Electron") → %APPDATA%\Electron\logs" → "E2E → each launch's temp profile".

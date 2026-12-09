@@ -29,6 +29,20 @@ describe('pickWorkerCount: the formula', () => {
     });
 });
 
+// The shipped figures (G1 decision 7, the user's reserve): a second worker from about 1.75 GB free, never a third.
+describe('pickWorkerCount: the shipped figures', () => {
+    it.each([
+        [1.0, 1],
+        [1.5, 1],
+        [1.7, 1],
+        [1.8, 2],
+        [3.0, 2],
+        [8.0, 2],
+    ])('free %s GB → %s', (gb, workers) => {
+        expect(pickWorkerCount({ freeBytes: gb * 1e9 }).workers).toBe(workers);
+    });
+});
+
 describe('pickWorkerCount: MV_E2E_WORKERS', () => {
     it('names the variable', () => {
         expect(WORKERS_ENV).toBe('MV_E2E_WORKERS');
