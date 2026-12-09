@@ -337,7 +337,18 @@ Re-estimated after planning: **~5.75 SP** (WEEKLY's 5 plus the formula, which th
   The one failure, on the **old** helper: `app-protocol.test.js` "F12 opens DevTools" — DevTools opened, crashpad logged `not connected`, and the next `electronApp.evaluate` met a closed target ("Target page, context or browser has been closed"). Not in G1's flake list, and the test is the same on the branch → § 6 Future Improvements.
 - **Task 7, Step 5 — per-copy memory:** the new helper's ×1 peak, 781 MiB, rounded up to **832 MiB**; set in `PER_COPY_BYTES` now (it changes nothing while `TOP_COUNT` is 1). The old helper peaked higher (913 MiB), likely the shared profile's larger stores; the formula serves the new helper, so its own peak is used (Claude's call).
 - **Two side-agent notes (2026-12-09, after the cost check), both checked and accurate:** (1) the build ran on Opus 5.5, not the Sonnet this plan names under Model and Effort; not flagged at execution start (Claude's miss); recommended to the user: `/model` to Sonnet · high for what is left (Task 7's multi-worker runs, Task 8, Task 10). (2) Low memory stops long background runs: the multi-worker timing and bar runs finish under the 10-min foreground limit and run in the foreground; the exposure is **the push's own hook run** (one worker on a busy machine, ~13 min, one piece) → Task 10: recommended that the user runs `git push` from their own terminal. Disabling the low-memory stop is not recommended.
-- **Task 7, Steps 3 (×2–×4), 6–7 and Task 8: waiting** for free memory above the reserve (the user's answer above).
+- **Task 7, Step 3 — side by side, partly measured** (the user: "try now", ~11:00; 2.24 GB free). Same harness as the ×1 runs, as whole runs (`--shard=1/1`; each under 10 min), new helper only. Claude's call: each higher count only after checking free memory, since a count that drives the machine into paging measures paging, not the count.
+
+  | Run | Total | Result | Peak app MiB (summed) | Free at start → lowest |
+  |---|---|---|---|---|
+  | round 1, ×2 | **445 s** | 298 passed | 1,320 | 2.24 GB → 2,043 MiB |
+  | round 1, ×3 | **347 s** | 298 passed | 1,909 | 3.55 GB → 969 MiB |
+  | round 1, ×4 | not run: 3.24 GB free; a fourth app (~0.65 GB, plus its Playwright worker) would have left about nothing | | | |
+  | round 2, ×2 | **481 s** | 298 passed | 1,277 | ~3.2 GB → 562 MiB (the user's load rose during it) |
+  | round 2, ×3 and ×4 | not run: 2.56 GB free after round 2's ×2 | | | |
+
+  So far: ×1 770 s (mean of two), ×2 463 s (mean of two, −40%), ×3 347 s (one run, −55%). Every run green. Per app, the summed Electron peak was ~640–660 MiB at ×2 and ×3, under the 832 MiB per-copy figure, which leaves room for each worker's own Playwright process.
+- **Task 7, the rest (×3's second run, ×4's two, Steps 6–7) and Task 8: waiting** for about 4.5 GB free (×3 needs ~4 GB at its start to stay above ~1 GB; ×4 ~4.8 GB). for free memory above the reserve (the user's answer above).
 - **Task 9 (docs), done before Tasks 7–8** (Claude's call: no sentence names the top count, so none changes with the measurements). Preflight hits and what each became:
   - `CLAUDE.md:114` "workers:1, fullyParallel:false (Electron can't parallelize)" → workers from free memory, files side by side, each file's tests in order.
   - `CLAUDE.md:45` logger line "E2E (app name "Electron") → %APPDATA%\Electron\logs" → "E2E → each launch's temp profile".
