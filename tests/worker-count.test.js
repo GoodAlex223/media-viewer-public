@@ -43,6 +43,24 @@ describe('pickWorkerCount: the shipped figures', () => {
     });
 });
 
+// Two suites starting close together would each see the same free memory and both take extra workers (spec § 7.1's
+// known limit); a run that starts while another is live takes one (G1, the user's choice).
+describe('pickWorkerCount: another E2E run is live', () => {
+    it('takes one worker however much memory is free, and says why', () => {
+        const pick = pickWorkerCount({ ...base, freeBytes: 8 * GiB, otherRuns: 1 });
+        expect(pick.workers).toBe(1);
+        expect(pick.reason).toBe('another E2E run is live → 1 workers (free 8.0 GiB)');
+    });
+
+    it('no other run leaves the formula alone', () => {
+        expect(pickWorkerCount({ ...base, freeBytes: 8 * GiB, otherRuns: 0 }).workers).toBe(4);
+    });
+
+    it('MV_E2E_WORKERS still wins', () => {
+        expect(pickWorkerCount({ ...base, freeBytes: 8 * GiB, otherRuns: 2, override: '2' }).workers).toBe(2);
+    });
+});
+
 describe('pickWorkerCount: MV_E2E_WORKERS', () => {
     it('names the variable', () => {
         expect(WORKERS_ENV).toBe('MV_E2E_WORKERS');

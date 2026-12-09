@@ -1,12 +1,20 @@
 import { defineConfig } from '@playwright/test';
 import { freemem } from 'os';
+import { countOtherLiveRuns, writeRunMarker } from './tests/e2e/helpers/run-marker.js';
 import { WORKERS_ENV, pickWorkerCount } from './tests/e2e/helpers/worker-count.js';
 
 // The worker count is sized to the memory free at the start of each run (G1, tests/e2e/helpers/worker-count.js):
-// one always, more only above the reserve, never above the top count; MV_E2E_WORKERS=<n> forces it for one run.
-const pick = pickWorkerCount({ freeBytes: freemem(), override: process.env[WORKERS_ENV] });
-// Printed once, by the runner (each worker loads this file too), so a slow run can be explained afterwards.
-if (process.env.TEST_WORKER_INDEX === undefined) {
+// one always, more only above the reserve, never above the top count, and one while another E2E run is live (its
+// marker in the temp folder, run-marker.js); MV_E2E_WORKERS=<n> forces it for one run. Each worker loads this file
+// too; only the runner (no TEST_WORKER_INDEX) looks for other runs, leaves its own marker and prints the count.
+const isRunner = process.env.TEST_WORKER_INDEX === undefined;
+const pick = pickWorkerCount({
+    freeBytes: freemem(),
+    override: process.env[WORKERS_ENV],
+    otherRuns: isRunner ? countOtherLiveRuns() : 0,
+});
+if (isRunner) {
+    process.on('exit', writeRunMarker());
     console.log(`E2E workers: ${pick.reason}`);
 }
 

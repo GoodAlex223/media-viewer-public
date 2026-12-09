@@ -29,11 +29,13 @@ function parseOverride(override) {
 }
 
 // One worker always; one more per per-copy of memory free above the reserve; never above the top count. A bad or
-// missing free figure gives one worker. A valid override wins; a bad one is ignored with a note, so a typo cannot
-// block a push. Returns the count and a line saying why.
+// missing free figure gives one worker, and so does another E2E run that is live (`otherRuns`, run-marker.js): it saw
+// the same free memory and may hold extra workers of its own. A valid override wins; a bad one is ignored with a note,
+// so a typo cannot block a push. Returns the count and a line saying why.
 export function pickWorkerCount({
     freeBytes,
     override,
+    otherRuns = 0,
     topCount = TOP_COUNT,
     reserveBytes = RESERVE_BYTES,
     perCopyBytes = PER_COPY_BYTES,
@@ -43,9 +45,16 @@ export function pickWorkerCount({
         return { workers: forced.count, reason: `${WORKERS_ENV}=${forced.count} → ${forced.count} workers` };
     }
     const free = Number.isFinite(freeBytes) && freeBytes > 0 ? freeBytes : 0;
-    const extra = Math.floor((free - reserveBytes) / perCopyBytes);
-    const workers = Math.max(1, Math.min(topCount, 1 + extra));
-    let reason = `free ${(free / GiB).toFixed(1)} GiB → ${workers} workers (top ${topCount})`;
+    const freeText = `free ${(free / GiB).toFixed(1)} GiB`;
+    let workers;
+    let reason;
+    if (otherRuns > 0) {
+        workers = 1;
+        reason = `another E2E run is live → 1 workers (${freeText})`;
+    } else {
+        workers = Math.max(1, Math.min(topCount, 1 + Math.floor((free - reserveBytes) / perCopyBytes)));
+        reason = `${freeText} → ${workers} workers (top ${topCount})`;
+    }
     if (forced.given) {
         reason += `; ignored ${WORKERS_ENV}=${JSON.stringify(override)} (not a whole number ≥ 1)`;
     }
