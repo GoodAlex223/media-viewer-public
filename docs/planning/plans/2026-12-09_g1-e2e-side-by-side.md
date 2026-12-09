@@ -4,7 +4,7 @@
 
 **Task Reference**: [WEEKLY.md § G1](../WEEKLY.md#g1-e2e-one-profile-per-launch-then-side-by-side-batch-----push-gate--5-sp) · BACKLOG 🟤 [2026-09-21] "E2E `launchApp()` sets no `userDataDir`…", 🟤 [2026-10-05] "Isolate E2E runs' `userData` explicitly", 🟤 [2026-12-07] "`rating-data-safety.test.js` member 7 fails in some whole-suite runs", 🟤 [2026-11-17] "Two E2E tests flaked under load on a pre-push run", 🟤 [2026-12-07] "`closeApp`'s error-box read has no time limit", 🔵 [2026-10-26] "Cut the pre-push E2E gate's cost…" (option 2)
 **Created**: 2026-12-09
-**Status**: 🔄 In progress — approved by the user 2026-12-09 ("Looks right"); execution Native, after a `/compact`
+**Status**: 🔄 In progress — implemented and verified on the branch; push and review next (approved 2026-12-09, "Looks right"; executed Native)
 **Last Updated**: 2026-12-09
 
 **Goal:** The push's E2E run gets shorter with no loss of protection: every launch on its own temp profile, the load flakes shown and fixed (or recorded as not reproducing), `closeApp` bounded, and the suite side by side with a worker count sized to the memory free at each run.
@@ -370,7 +370,9 @@ Re-estimated after planning: **~5.75 SP** (WEEKLY's 5 plus the formula, which th
   - **Overlap run: skipped** (the user): two suites starting together each see the same free memory and both take two workers (spec § 7.1's known limit); on this machine that is four apps on 2–3 GB free. Recorded for the 🔵 note.
   - **The reserve** (the user's choice of three, 2026-12-09): **0.5 GiB**. Shipped: `TOP_COUNT = 2`, `RESERVE_BYTES = 0.5 GiB`, `PER_COPY_BYTES = 1,152 MiB` → a second worker from 1.625 GiB (≈ 1.75 GB) free. Five new rows pin the shipped figures (free 1.0, 1.5, 1.7 GB → 1; 1.8, 3, 8 GB → 2): the two-worker rows failed with the old constants, then passed (27/27).
   - **Memory-held check** (Claude's call: on the machine's own load, not a holding script): at 1.64 GB free, `npx playwright test --list` printed `E2E workers: free 1.5 GiB → 1 workers (top 2)`; one-worker runs pass (Task 3, Task 7).
-  - `CLAUDE.md` § Build now says a second worker from about 1.75 GB free (75,304 bytes). for free memory above the reserve (the user's answer above).
+  - `CLAUDE.md` § Build now says a second worker from about 1.75 GB free (75,304 bytes).
+- **Cleanup:** the `../mv-g1-old` worktree removed (junction scan: none; `git worktree remove` hit "Permission denied" as on earlier tasks, so the folder and `.git/worktrees/mv-g1-old` were removed with `Remove-Item -Force`, then `git worktree prune`). The memory-check timer cancelled.
+- **Task 10, Step 1:** `npx vitest run` → 89 files, **3,876 passed**, 1 skipped (baseline 88 / 3,837 / 1); `npm run lint` → 0 errors, 2 warnings, both in files this branch does not touch (`tests/media-viewer-utils.test.js`, `tests/ml-model.test.js`); `npm run format:check` → 10 files, all in the git-ignored local `CLAUDE-SECURITY-*` scan folders; `check-docs-index` clean. for free memory above the reserve (the user's answer above).
 - **Task 9 (docs), done before Tasks 7–8** (Claude's call: no sentence names the top count, so none changes with the measurements). Preflight hits and what each became:
   - `CLAUDE.md:114` "workers:1, fullyParallel:false (Electron can't parallelize)" → workers from free memory, files side by side, each file's tests in order.
   - `CLAUDE.md:45` logger line "E2E (app name "Electron") → %APPDATA%\Electron\logs" → "E2E → each launch's temp profile".
