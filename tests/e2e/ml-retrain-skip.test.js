@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { mkdtemp, rm } from 'fs/promises';
+import { mkdtemp } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import {
@@ -10,6 +10,7 @@ import {
     waitForNotification,
     seedLocalStorage,
     createTempFixtureDir,
+    removeProfileDir,
 } from './helpers/electron-app.js';
 
 // The properties that matter, stated as behaviour rather than as internals:
@@ -112,7 +113,7 @@ test.describe('ML retrain skip', () => {
             if (dir) await dir.cleanup().catch(() => {});
         }
         if (profileDir) {
-            await rm(profileDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+            await removeProfileDir(profileDir);
         }
     });
 

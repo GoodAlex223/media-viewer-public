@@ -13,6 +13,7 @@ import {
     waitForMedia,
     seedLocalStorage,
     createTempFixtureDir,
+    removeProfileDir,
 } from './helpers/electron-app.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -34,6 +35,10 @@ async function killApp(app) {
 let electronApp;
 let page;
 let tmpFixtures;
+// Folders a test made for its launches: removed once its app is closed (an app holds files in them), and kept when the
+// test failed (removeProfileDir, G1). Here, not in the test's own `finally`: Playwright records a failure only after the
+// body has thrown, so a close or removal inside the body would not keep a failed test's profile and log.
+const testDirs = [];
 
 test.afterEach(async () => {
     if (electronApp) {
@@ -43,6 +48,9 @@ test.afterEach(async () => {
     if (tmpFixtures) {
         await tmpFixtures.cleanup();
         tmpFixtures = undefined;
+    }
+    for (const dir of testDirs.splice(0)) {
+        await removeProfileDir(dir);
     }
 });
 
@@ -150,21 +158,14 @@ test('a large video plays and seeks through the handler, and its file is release
 // Review Focus 1.
 test('media in a folder whose name needs encoding displays', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'mv e2e #% [é中] '));
-    try {
-        await cp(join(FIXTURES, 'normal-320x240.png'), join(dir, 'a #1 %20.png'));
-        ({ electronApp, page } = await launchApp());
-        await loadFolder(page, dir);
-        await waitForMedia(page);
-        await expect
-            .poll(() => page.evaluate(() => document.querySelector('img.media-display')?.naturalWidth ?? 0))
-            .toBe(320);
-    } finally {
-        if (electronApp) {
-            await closeApp(electronApp);
-            electronApp = undefined;
-        }
-        await rm(dir, { recursive: true, force: true });
-    }
+    testDirs.push(dir);
+    await cp(join(FIXTURES, 'normal-320x240.png'), join(dir, 'a #1 %20.png'));
+    ({ electronApp, page } = await launchApp());
+    await loadFolder(page, dir);
+    await waitForMedia(page);
+    await expect
+        .poll(() => page.evaluate(() => document.querySelector('img.media-display')?.naturalWidth ?? 0))
+        .toBe(320);
 });
 
 // A link in a granted folder to media elsewhere is read through, as main's own reads always did
@@ -227,10 +228,11 @@ test('the app page reloads and keeps its IPC', async () => {
 // text): the migration copies keys without regard to their names.
 test('settings under the old page origin are carried over once, never overwrite, and a retry restores nothing', async () => {
     test.setTimeout(120_000);
-    const markerDir = await mkdtemp(join(tmpdir(), 'mv-e2e-migration-'));
-    const marker = join(markerDir, 'storage-migration.json');
-    // One profile across the five launches (G1: each launch otherwise gets its own); removed with markerDir.
-    const profileDir = join(markerDir, 'profile');
+    const migrationDir = await mkdtemp(join(tmpdir(), 'mv-e2e-migration-'));
+    testDirs.push(migrationDir);
+    const marker = join(migrationDir, 'storage-migration.json');
+    // One profile across the five launches (G1: each launch otherwise gets its own); removed with migrationDir.
+    const profileDir = join(migrationDir, 'profile');
     const migratePage = join(PROJECT_ROOT, 'migrate.html');
     const seeded = {
         'mv-e2e-migration-path': 'C:\\Users\\someone\\Pictures\\liked',
@@ -255,61 +257,49 @@ test('settings under the old page origin are carried over once, never overwrite,
             },
             { file: migratePage, script: code }
         );
-    try {
-        // Launch 1, migration skipped: seed the old origin, and pre-set one key on the app origin.
-        ({ electronApp, page } = await launchApp({ profileDir }));
-        await inOldOrigin(electronApp, setScript(Object.entries(seeded)));
-        await page.evaluate(() => localStorage.setItem('mv-e2e-migration-preset', 'new'));
-        await electronApp.evaluate(({ session }) => session.defaultSession.flushStorageData());
-        await closeApp(electronApp);
+    // Launch 1, migration skipped: seed the old origin, and pre-set one key on the app origin.
+    ({ electronApp, page } = await launchApp({ profileDir }));
+    await inOldOrigin(electronApp, setScript(Object.entries(seeded)));
+    await page.evaluate(() => localStorage.setItem('mv-e2e-migration-preset', 'new'));
+    await electronApp.evaluate(({ session }) => session.defaultSession.flushStorageData());
+    await closeApp(electronApp);
 
-        // Launch 2, fresh marker path: the migration runs. It ends in a hard kill, as a crash would:
-        // the marker must not be on disk unless the settings it records are too.
-        const readSeeded = () =>
-            page.evaluate(
-                (keys) => Object.fromEntries(keys.map((k) => [k, localStorage.getItem(k)])),
-                Object.keys(seeded)
-            );
-        ({ electronApp, page } = await launchApp({ migrationMarker: marker, profileDir }));
-        expect(await readSeeded()).toEqual({ ...seeded, 'mv-e2e-migration-preset': 'new' });
-        const written = JSON.parse(await readFile(marker, 'utf-8'));
-        expect(written.version).toBe(1);
-        expect(written.keys).toBeGreaterThanOrEqual(Object.keys(seeded).length);
-        await killApp(electronApp);
+    // Launch 2, fresh marker path: the migration runs. It ends in a hard kill, as a crash would:
+    // the marker must not be on disk unless the settings it records are too.
+    const readSeeded = () =>
+        page.evaluate((keys) => Object.fromEntries(keys.map((k) => [k, localStorage.getItem(k)])), Object.keys(seeded));
+    ({ electronApp, page } = await launchApp({ migrationMarker: marker, profileDir }));
+    expect(await readSeeded()).toEqual({ ...seeded, 'mv-e2e-migration-preset': 'new' });
+    const written = JSON.parse(await readFile(marker, 'utf-8'));
+    expect(written.version).toBe(1);
+    expect(written.keys).toBeGreaterThanOrEqual(Object.keys(seeded).length);
+    await killApp(electronApp);
 
-        // Launch 3, same marker: the copied settings survived the kill. A key the old origin gains
-        // after the migration…
-        ({ electronApp, page } = await launchApp({ migrationMarker: marker, profileDir }));
-        expect(await readSeeded()).toEqual({ ...seeded, 'mv-e2e-migration-preset': 'new' });
-        await inOldOrigin(electronApp, setScript([['mv-e2e-migration-late', 'x']]));
-        await closeApp(electronApp);
+    // Launch 3, same marker: the copied settings survived the kill. A key the old origin gains
+    // after the migration…
+    ({ electronApp, page } = await launchApp({ migrationMarker: marker, profileDir }));
+    expect(await readSeeded()).toEqual({ ...seeded, 'mv-e2e-migration-preset': 'new' });
+    await inOldOrigin(electronApp, setScript([['mv-e2e-migration-late', 'x']]));
+    await closeApp(electronApp);
 
-        // Launch 4, same marker: …is never copied, because nothing runs again.
-        ({ electronApp, page } = await launchApp({ migrationMarker: marker, profileDir }));
-        expect(await page.evaluate(() => localStorage.getItem('mv-e2e-migration-late'))).toBeNull();
-        expect(JSON.parse(await readFile(marker, 'utf-8'))).toEqual(written);
+    // Launch 4, same marker: …is never copied, because nothing runs again.
+    ({ electronApp, page } = await launchApp({ migrationMarker: marker, profileDir }));
+    expect(await page.evaluate(() => localStorage.getItem('mv-e2e-migration-late'))).toBeNull();
+    expect(JSON.parse(await readFile(marker, 'utf-8'))).toEqual(written);
 
-        // Launch 5: as if the marker write had failed after the settings were written, and the user
-        // then removed a carried setting (the like folder's clear button does this). The retry must
-        // not bring it back.
-        await rm(marker);
-        await page.evaluate(() => localStorage.removeItem('mv-e2e-migration-path'));
-        await electronApp.evaluate(({ session }) => session.defaultSession.flushStorageData());
-        await closeApp(electronApp);
-        ({ electronApp, page } = await launchApp({ migrationMarker: marker, profileDir }));
-        const { 'mv-e2e-migration-path': _removed, ...kept } = seeded;
-        expect(await readSeeded()).toEqual({
-            ...kept,
-            'mv-e2e-migration-path': null,
-            'mv-e2e-migration-preset': 'new',
-        });
-        expect(JSON.parse(await readFile(marker, 'utf-8')).written).toBe(0);
-    } finally {
-        // Closed before markerDir goes: the app holds files in the profile inside it.
-        if (electronApp) {
-            await closeApp(electronApp);
-            electronApp = undefined;
-        }
-        await rm(markerDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-    }
+    // Launch 5: as if the marker write had failed after the settings were written, and the user
+    // then removed a carried setting (the like folder's clear button does this). The retry must
+    // not bring it back.
+    await rm(marker);
+    await page.evaluate(() => localStorage.removeItem('mv-e2e-migration-path'));
+    await electronApp.evaluate(({ session }) => session.defaultSession.flushStorageData());
+    await closeApp(electronApp);
+    ({ electronApp, page } = await launchApp({ migrationMarker: marker, profileDir }));
+    const { 'mv-e2e-migration-path': _removed, ...kept } = seeded;
+    expect(await readSeeded()).toEqual({
+        ...kept,
+        'mv-e2e-migration-path': null,
+        'mv-e2e-migration-preset': 'new',
+    });
+    expect(JSON.parse(await readFile(marker, 'utf-8')).written).toBe(0);
 });

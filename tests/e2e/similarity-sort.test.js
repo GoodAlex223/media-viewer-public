@@ -1,9 +1,16 @@
 import { test, expect } from '@playwright/test';
 import { existsSync } from 'fs';
-import { mkdtemp, readFile, rm } from 'fs/promises';
+import { mkdtemp, readFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { launchApp, closeApp, loadFolder, seedLocalStorage, createTempFixtureDir } from './helpers/electron-app.js';
+import {
+    launchApp,
+    closeApp,
+    loadFolder,
+    seedLocalStorage,
+    createTempFixtureDir,
+    removeProfileDir,
+} from './helpers/electron-app.js';
 
 // G2 PR 1: the similarity sort's end. A run the user acted during ends with a sticky "Show" instead of moving
 // them; Cancel keeps the finished hashes and leaves the list alone; a folder switch makes a running sort stale.
@@ -399,7 +406,7 @@ test.describe('the similarity module: settings, CLIP off, and the app without it
                 await tmpFixtures.cleanup().catch(() => {});
             }
             if (profileDir) {
-                await rm(profileDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+                await removeProfileDir(profileDir);
             }
             electronApp = page = tmpFixtures = profileDir = undefined;
         }

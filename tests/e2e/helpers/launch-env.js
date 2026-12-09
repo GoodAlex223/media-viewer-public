@@ -43,9 +43,11 @@ export function shouldHideWindow({ showWindow = false, env = {} } = {}) {
 
 // Whether closeApp keeps a launch's profile (G1): only when its test ended in a way it was not expected to (failed,
 // timed out, interrupted), so the session log in it can be read. `info` is Playwright's test.info(), or null outside a
-// test. Inside a test body the status is not set yet, so a relaunch test's earlier launches are removed.
+// test. Playwright's status starts at 'passed' and changes only once the body or a hook has thrown (PR #5 review), so a
+// close in the test body, its `finally` included, removes the profile even when the body is failing: a test keeps a
+// failed launch's profile by closing it in afterEach. A relaunch test's earlier launches are removed as they close.
 export function shouldKeepProfile(info) {
-    if (!info || info.status === undefined) {
+    if (!info) {
         return false;
     }
     return info.status !== info.expectedStatus && info.status !== 'skipped';

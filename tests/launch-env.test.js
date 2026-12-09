@@ -79,8 +79,8 @@ describe('shouldKeepProfile', () => {
         [{ status: 'skipped', expectedStatus: 'skipped' }, false],
         // test.fail(): an expected failure is a pass
         [{ status: 'failed', expectedStatus: 'failed' }, false],
-        // inside the test body, before it has a result
-        [{ status: undefined, expectedStatus: 'passed' }, false],
+        // inside a test.fail() body, before it fails: Playwright's status starts at 'passed'
+        [{ status: 'passed', expectedStatus: 'failed' }, true],
         // outside any test
         [null, false],
     ])('%j → %s', (info, keep) => {
