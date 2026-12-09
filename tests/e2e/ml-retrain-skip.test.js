@@ -1,4 +1,7 @@
 import { test, expect } from '@playwright/test';
+import { mkdtemp, rm } from 'fs/promises';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import {
     launchApp,
     closeApp,
@@ -93,14 +96,17 @@ async function sortAndConfirmCompleted(page, expectedLength) {
 }
 
 test.describe('ML retrain skip', () => {
-    let electronApp, page, srcA, srcB, likes, dislikes;
+    let electronApp, page, srcA, srcB, likes, dislikes, profileDir;
 
+    // Each test's own profile, kept across its launches (G1): the restart test reads back the model cache its first
+    // launch wrote to userData.
     test.beforeEach(async () => {
         srcA = await createTempFixtureDir();
         srcB = await createTempFixtureDir();
         likes = await createTempFixtureDir();
         dislikes = await createTempFixtureDir();
-        ({ electronApp, page } = await launchApp());
+        profileDir = await mkdtemp(join(tmpdir(), 'mv-e2e-ml-profile-'));
+        ({ electronApp, page } = await launchApp({ profileDir }));
         await seedTrainingState(page, likes.dir, dislikes.dir);
     });
 
@@ -110,6 +116,9 @@ test.describe('ML retrain skip', () => {
         }
         for (const dir of [srcA, srcB, likes, dislikes]) {
             if (dir) await dir.cleanup().catch(() => {});
+        }
+        if (profileDir) {
+            await rm(profileDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
         }
     });
 
@@ -246,7 +255,7 @@ test.describe('ML retrain skip', () => {
         // above wrote via write-ml-model-cache — the real fs.readFile/JSON.parse and
         // fs.writeFile/fs.rename path, not a mock.
         await closeApp(electronApp);
-        ({ electronApp, page } = await launchApp());
+        ({ electronApp, page } = await launchApp({ profileDir }));
         await seedTrainingState(page, likes.dir, dislikes.dir);
         await loadFolder(page, srcA.dir);
         await waitForMedia(page);

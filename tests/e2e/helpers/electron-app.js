@@ -3,12 +3,18 @@
  * and seeding state.
  */
 
-import { _electron as electron } from '@playwright/test';
+import { _electron as electron, test } from '@playwright/test';
 import { cp, mkdir, mkdtemp, rm, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { dirname, join, resolve } from 'path';
 import { fileURLToPath } from 'url';
-import { HIDE_WINDOW_ENV, filterInheritedEnv, shouldHideWindow } from './launch-env.js';
+import {
+    HIDE_WINDOW_ENV,
+    USER_DATA_ENV,
+    filterInheritedEnv,
+    shouldHideWindow,
+    shouldKeepProfile,
+} from './launch-env.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = resolve(__dirname, '..', '..', '..');
@@ -20,8 +26,9 @@ export const MODULE_FIXTURES_DIR = join(FIXTURES_DIR, 'modules');
 // page → electronApp, so page-only helpers (loadFolder, seedLocalStorage) can reach the main
 // process to grant a folder without every call site changing signature (G1).
 const appByPage = new WeakMap();
-// electronApp → its per-launch grant-store directory, removed by closeApp.
-const grantsDirByApp = new WeakMap();
+// electronApp → its launch folder (G1: the profile, grant store, migration marker and default modules.json), removed by
+// closeApp unless its test failed.
+const launchDirByApp = new WeakMap();
 
 /**
  * Get the path to the Electron wrapper script.
@@ -38,11 +45,8 @@ function getElectronWrapperPath() {
     return process.execPath; // node binary
 }
 
-// Launching main.js directly (not the project directory) means Electron reads no package.json, so
-// the app runs as "Electron": its userData — and its session logs — live under %APPDATA%\Electron\,
-// apart from the real app's %APPDATA%\media_viewer\. That separation is what stops an E2E run (one
-// launch per test) from pruning a debugging session's log away (logger.js keeps the newest 10).
-// Keep it if this launch path ever changes.
+// Every launch runs on its own temp profile (G1: MV_USER_DATA_DIR, set by launchApp), so its userData and session logs
+// never touch the real app's %APPDATA%\media_viewer\ or another launch's.
 function getLaunchArgs() {
     if (process.platform === 'win32') {
         return [join(PROJECT_ROOT, 'main.js')];
@@ -55,8 +59,11 @@ function getLaunchArgs() {
  * Launch the Electron app and wait for it to be ready.
  * `env` adds environment variables for this launch. An inherited MV_HASH_PARITY is always dropped, so a shell
  * that left it set cannot turn the launch into a parity run; pass it in `env` to ask for one.
+ * Profile (G1): every launch runs on its own temp profile (MV_USER_DATA_DIR), inside its launch folder, which closeApp
+ * removes unless the test failed. `profileDir` runs it on a folder the caller made instead, for a test whose later
+ * launch must see what an earlier one saved; the caller removes it.
  * Modules (v2 P1a): every launch keeps its modules.json in its own state folder (MV_E2E_STATE_DIR): `stateDir`
- * when given (the caller owns and removes it, and can launch again on it), else this launch's grants folder.
+ * when given (the caller owns and removes it, and can launch again on it), else this launch's folder.
  * `moduleRoot` adds that module root (MV_E2E_MODULE_ROOT; MODULE_FIXTURES_DIR for the test modules), and
  * `modulesEnabled` ({ id: true }) is written as the state folder's modules.json before launch.
  * The window is hidden (G2: MV_E2E_HIDE_WINDOW=1, main/window-mode.js), so a run puts nothing on the user's screens.
@@ -71,18 +78,20 @@ export async function launchApp({
     moduleRoot,
     modulesEnabled,
     showWindow = false,
+    profileDir,
 } = {}) {
-    // A fresh grant store per launch (G1): main reads MV_E2E_GRANTS_FILE instead of
-    // <userData>/folder-grants.json, so a grant left by an earlier test can never make a
-    // refusal test pass for the wrong reason. The same env var exposes global.__mvGrants in the
+    // One folder per launch (G1): the profile, unless the caller brought one, and the grant store. Main reads
+    // MV_E2E_GRANTS_FILE instead of <userData>/folder-grants.json, and the same env var exposes global.__mvGrants in the
     // main process, reachable only through electronApp.evaluate — never from the renderer.
-    const grantsDir = await mkdtemp(join(tmpdir(), 'mv-e2e-grants-'));
+    const launchDir = await mkdtemp(join(tmpdir(), 'mv-e2e-launch-'));
+    const profile = profileDir ?? join(launchDir, 'profile');
+    await mkdir(profile, { recursive: true });
     // The one-time localStorage migration (G1 I1) runs only when a test asks for it: a marker already
     // present means "done". Otherwise the shared E2E profile's old file:// store, full of leftovers
     // from earlier runs, would be copied into every launch.
     let marker = migrationMarker;
     if (!marker) {
-        marker = join(grantsDir, 'storage-migration.json');
+        marker = join(launchDir, 'storage-migration.json');
         await writeFile(marker, JSON.stringify({ version: 1, migratedAt: 'e2e-skip', keys: 0, written: 0 }));
     }
     // A shell that left MV_HASH_PARITY set must not turn every E2E launch into a parity run (G2 PR 2, Review Focus
@@ -91,28 +100,36 @@ export async function launchApp({
     // variables and the hide variable are dropped too, and set below from this launch's own options
     // (LAUNCH_OWNED_ENV, launch-env.js).
     const launchEnv = filterInheritedEnv(process.env);
-    const state = stateDir ?? grantsDir;
+    const state = stateDir ?? launchDir;
     if (modulesEnabled) {
         await writeFile(join(state, 'modules.json'), JSON.stringify({ version: 1, enabled: modulesEnabled }));
     }
-    const electronApp = await electron.launch({
-        executablePath: getElectronWrapperPath(),
-        args: getLaunchArgs(),
-        cwd: PROJECT_ROOT,
-        env: {
-            ...launchEnv,
-            ...env,
-            MV_E2E_GRANTS_FILE: join(grantsDir, 'folder-grants.json'),
-            MV_E2E_MIGRATION_MARKER: marker,
-            MV_E2E_STATE_DIR: state,
-            ...(moduleRoot ? { MV_E2E_MODULE_ROOT: moduleRoot } : {}),
-            // Hidden unless this test or the user's shell asks to see it. Last, so nothing above can clear it; when the
-            // window is shown, an inherited value is already dropped (LAUNCH_OWNED_ENV), but a test's own `env` could
-            // still set it (none does).
-            ...(shouldHideWindow({ showWindow, env: process.env }) ? { [HIDE_WINDOW_ENV]: '1' } : {}),
-        },
-    });
-    grantsDirByApp.set(electronApp, grantsDir);
+    let electronApp;
+    try {
+        electronApp = await electron.launch({
+            executablePath: getElectronWrapperPath(),
+            args: getLaunchArgs(),
+            cwd: PROJECT_ROOT,
+            env: {
+                ...launchEnv,
+                ...env,
+                // After `env`, so neither the shell nor a test can put this launch on another profile.
+                [USER_DATA_ENV]: profile,
+                MV_E2E_GRANTS_FILE: join(launchDir, 'folder-grants.json'),
+                MV_E2E_MIGRATION_MARKER: marker,
+                MV_E2E_STATE_DIR: state,
+                ...(moduleRoot ? { MV_E2E_MODULE_ROOT: moduleRoot } : {}),
+                // Hidden unless this test or the user's shell asks to see it. Last, so nothing above can clear it; when
+                // the window is shown, an inherited value is already dropped (LAUNCH_OWNED_ENV), but a test's own `env`
+                // could still set it (none does).
+                ...(shouldHideWindow({ showWindow, env: process.env }) ? { [HIDE_WINDOW_ENV]: '1' } : {}),
+            },
+        });
+    } catch (err) {
+        await removeLaunchDir(launchDir);
+        throw err;
+    }
+    launchDirByApp.set(electronApp, launchDir);
 
     const page = await electronApp.firstWindow();
     appByPage.set(page, electronApp);
@@ -129,6 +146,23 @@ export async function launchApp({
     });
 
     return { electronApp, page };
+}
+
+// The running test's info, or null outside a test (test.info() throws there).
+function currentTestInfo() {
+    try {
+        return test.info();
+    } catch {
+        return null;
+    }
+}
+
+// Windows can hold a just-closed Chromium child's files in the profile for a moment, hence the retries. A folder that
+// still cannot be removed is reported, not thrown: the test's own result stands.
+async function removeLaunchDir(launchDir) {
+    await rm(launchDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }).catch((err) =>
+        console.warn(`closeApp: could not remove ${launchDir}: ${err.message}`)
+    );
 }
 
 /**
@@ -201,14 +235,19 @@ export async function closeApp(electronApp) {
             // Process already exited
         }
     }
-    const grantsDir = grantsDirByApp.get(electronApp);
-    if (grantsDir) {
-        await rm(grantsDir, { recursive: true, force: true }).catch(() => {});
+    const launchDir = launchDirByApp.get(electronApp);
+    if (launchDir) {
+        // An error box fails the test below, so its profile is kept too: the session log in it has the details.
+        if (errorBoxes.length > 0 || shouldKeepProfile(currentTestInfo())) {
+            console.warn(`closeApp: kept this failed test's profile at ${launchDir}`);
+        } else {
+            await removeLaunchDir(launchDir);
+        }
     }
     if (errorBoxes.length > 0) {
         throw new Error(
             `main hit an uncaught error during this test; Electron's error box was not shown (hidden window): ` +
-                `${errorBoxes.join(' | ')}. The session log has the details.`
+                `${errorBoxes.join(' | ')}. The session log in ${launchDir ?? "this launch's profile"} has the details.`
         );
     }
 }

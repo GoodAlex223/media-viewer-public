@@ -7,8 +7,10 @@ import {
     HIDE_WINDOW_ENV,
     SHOW_WINDOWS_ENV,
     LAUNCH_OWNED_ENV,
+    USER_DATA_ENV,
     filterInheritedEnv,
     shouldHideWindow,
+    shouldKeepProfile,
 } from './e2e/helpers/launch-env.js';
 const require = createRequire(import.meta.url);
 
@@ -56,6 +58,32 @@ describe('filterInheritedEnv', () => {
 
     it('owns the hide variable, so a shell that left it set cannot hide a window a test asked to see', () => {
         expect(LAUNCH_OWNED_ENV.has(HIDE_WINDOW_ENV)).toBe(true);
+    });
+
+    // G1: a shell set up to run the real app on a profile copy must not put every E2E launch on that copy.
+    it('owns the profile variable, in any spelling', () => {
+        expect(USER_DATA_ENV).toBe('MV_USER_DATA_DIR');
+        expect(LAUNCH_OWNED_ENV.has('MV_USER_DATA_DIR')).toBe(true);
+        expect(filterInheritedEnv({ mv_user_data_dir: 'X', PATH: 'p' })).toEqual({ PATH: 'p' });
+    });
+});
+
+// G1: closeApp keeps a launch's profile only when its test went wrong, so its session log can be read.
+describe('shouldKeepProfile', () => {
+    it.each([
+        [{ status: 'passed', expectedStatus: 'passed' }, false],
+        [{ status: 'failed', expectedStatus: 'passed' }, true],
+        [{ status: 'timedOut', expectedStatus: 'passed' }, true],
+        [{ status: 'interrupted', expectedStatus: 'passed' }, true],
+        [{ status: 'skipped', expectedStatus: 'skipped' }, false],
+        // test.fail(): an expected failure is a pass
+        [{ status: 'failed', expectedStatus: 'failed' }, false],
+        // inside the test body, before it has a result
+        [{ status: undefined, expectedStatus: 'passed' }, false],
+        // outside any test
+        [null, false],
+    ])('%j → %s', (info, keep) => {
+        expect(shouldKeepProfile(info)).toBe(keep);
     });
 });
 

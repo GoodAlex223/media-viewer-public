@@ -232,6 +232,8 @@ test('settings under the old page origin are carried over once, never overwrite,
     test.setTimeout(120_000);
     const markerDir = await mkdtemp(join(tmpdir(), 'mv-e2e-migration-'));
     const marker = join(markerDir, 'storage-migration.json');
+    // One profile across the five launches (G1: each launch otherwise gets its own); removed with markerDir.
+    const profileDir = join(markerDir, 'profile');
     const migratePage = join(PROJECT_ROOT, 'migrate.html');
     const seeded = {
         'mv-e2e-migration-path': 'C:\\Users\\someone\\Pictures\\liked',
@@ -263,7 +265,7 @@ test('settings under the old page origin are carried over once, never overwrite,
     try {
         // Launch 1, migration skipped: seed the old origin, and pre-set one key on the app origin. A
         // merge mark left in the shared profile by an interrupted earlier run would skip the merge.
-        ({ electronApp, page } = await launchApp());
+        ({ electronApp, page } = await launchApp({ profileDir }));
         await inOldOrigin(electronApp, setScript(Object.entries(seeded)));
         await page.evaluate((mark) => {
             localStorage.removeItem(mark);
@@ -280,7 +282,7 @@ test('settings under the old page origin are carried over once, never overwrite,
                 (keys) => Object.fromEntries(keys.map((k) => [k, localStorage.getItem(k)])),
                 Object.keys(seeded)
             );
-        ({ electronApp, page } = await launchApp({ migrationMarker: marker }));
+        ({ electronApp, page } = await launchApp({ migrationMarker: marker, profileDir }));
         expect(await readSeeded()).toEqual({ ...seeded, 'mv-e2e-migration-preset': 'new' });
         const written = JSON.parse(await readFile(marker, 'utf-8'));
         expect(written.version).toBe(1);
@@ -289,13 +291,13 @@ test('settings under the old page origin are carried over once, never overwrite,
 
         // Launch 3, same marker: the copied settings survived the kill. A key the old origin gains
         // after the migration…
-        ({ electronApp, page } = await launchApp({ migrationMarker: marker }));
+        ({ electronApp, page } = await launchApp({ migrationMarker: marker, profileDir }));
         expect(await readSeeded()).toEqual({ ...seeded, 'mv-e2e-migration-preset': 'new' });
         await inOldOrigin(electronApp, setScript([['mv-e2e-migration-late', 'x']]));
         await closeApp(electronApp);
 
         // Launch 4, same marker: …is never copied, because nothing runs again.
-        ({ electronApp, page } = await launchApp({ migrationMarker: marker }));
+        ({ electronApp, page } = await launchApp({ migrationMarker: marker, profileDir }));
         expect(await page.evaluate(() => localStorage.getItem('mv-e2e-migration-late'))).toBeNull();
         expect(JSON.parse(await readFile(marker, 'utf-8'))).toEqual(written);
 
@@ -306,7 +308,7 @@ test('settings under the old page origin are carried over once, never overwrite,
         await page.evaluate(() => localStorage.removeItem('mv-e2e-migration-path'));
         await electronApp.evaluate(({ session }) => session.defaultSession.flushStorageData());
         await closeApp(electronApp);
-        ({ electronApp, page } = await launchApp({ migrationMarker: marker }));
+        ({ electronApp, page } = await launchApp({ migrationMarker: marker, profileDir }));
         const { 'mv-e2e-migration-path': _removed, ...kept } = seeded;
         expect(await readSeeded()).toEqual({
             ...kept,
@@ -329,6 +331,11 @@ test('settings under the old page origin are carried over once, never overwrite,
                 () => {}
             );
         }
-        await rm(markerDir, { recursive: true, force: true });
+        // Closed before markerDir goes: the app holds files in the profile inside it.
+        if (electronApp) {
+            await closeApp(electronApp);
+            electronApp = undefined;
+        }
+        await rm(markerDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
 });

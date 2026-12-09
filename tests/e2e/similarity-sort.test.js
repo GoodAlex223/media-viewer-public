@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { existsSync } from 'fs';
-import { readFile } from 'fs/promises';
+import { mkdtemp, readFile, rm } from 'fs/promises';
+import { tmpdir } from 'os';
 import { join } from 'path';
 import { launchApp, closeApp, loadFolder, seedLocalStorage, createTempFixtureDir } from './helpers/electron-app.js';
 
@@ -386,7 +387,7 @@ test.describe('Similarity sort: Show, Cancel and folder switch', () => {
 // picker back on vptree when CLIP is switched off, and the app works without it. The E2E profile's localStorage is
 // shared across launches, so each case puts back what it changed.
 test.describe('the similarity module: settings, CLIP off, and the app without it (v2 P1b)', () => {
-    let electronApp, page, tmpFixtures;
+    let electronApp, page, tmpFixtures, profileDir;
 
     test.afterEach(async () => {
         // closeApp's own throw (an uncaught error main recorded, G2) must fail the test, so it is not caught here.
@@ -398,7 +399,10 @@ test.describe('the similarity module: settings, CLIP off, and the app without it
             if (tmpFixtures) {
                 await tmpFixtures.cleanup().catch(() => {});
             }
-            electronApp = page = tmpFixtures = undefined;
+            if (profileDir) {
+                await rm(profileDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+            }
+            electronApp = page = tmpFixtures = profileDir = undefined;
         }
     });
 
@@ -413,12 +417,14 @@ test.describe('the similarity module: settings, CLIP off, and the app without it
 
     test("an existing user's saved algorithm reaches the picker at launch (Review Focus 5)", async () => {
         tmpFixtures = await createTempFixtureDir();
-        ({ electronApp, page } = await launchApp());
+        // One profile across both launches (G1): the second must see what the first saved.
+        profileDir = await mkdtemp(join(tmpdir(), 'mv-e2e-sort-profile-'));
+        ({ electronApp, page } = await launchApp({ profileDir }));
         const original = await page.evaluate(() => localStorage.getItem('sortAlgorithm'));
         try {
             await setStorage(page, 'sortAlgorithm', 'mst'); // as a build before v2 saved it: the raw key
             await closeApp(electronApp);
-            ({ electronApp, page } = await launchApp());
+            ({ electronApp, page } = await launchApp({ profileDir }));
             await page.evaluate(() => window.mediaViewer.moduleHost.ready);
             await loadFolder(page, tmpFixtures.dir);
             await expect(page.locator('#sortAlgorithmSelect')).toHaveValue('mst');
