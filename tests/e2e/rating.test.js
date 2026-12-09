@@ -116,18 +116,6 @@ test.describe('Rating (Settings panel folder configuration)', () => {
     test.beforeEach(async () => {
         tmpFixtures = await createTempFixtureDir(['red-1x1.png', 'green-1x1.png']);
         ({ electronApp, page } = await launchApp());
-        // Clear any persisted folder paths so buttons start disabled
-        await page.evaluate(() => {
-            localStorage.removeItem('customLikeFolder');
-            localStorage.removeItem('customDislikeFolder');
-            localStorage.removeItem('customSpecialFolder');
-            const mv = window.mediaViewer;
-            mv.customLikeFolder = '';
-            mv.customDislikeFolder = '';
-            mv.customSpecialFolder = '';
-            mv.updateRatingButtonsState();
-            mv.updateSpecialButtonsState();
-        });
         await loadFolder(page, tmpFixtures.dir);
         await waitForMedia(page);
     });

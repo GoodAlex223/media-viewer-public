@@ -86,9 +86,8 @@ export async function launchApp({
     const launchDir = await mkdtemp(join(tmpdir(), 'mv-e2e-launch-'));
     const profile = profileDir ?? join(launchDir, 'profile');
     await mkdir(profile, { recursive: true });
-    // The one-time localStorage migration (G1 I1) runs only when a test asks for it: a marker already
-    // present means "done". Otherwise the shared E2E profile's old file:// store, full of leftovers
-    // from earlier runs, would be copied into every launch.
+    // The one-time localStorage migration (G1 I1) runs only when a test asks for it: a marker already present means
+    // "done". A fresh profile has no old file:// store to copy, so the marker only saves each launch the migration's work.
     let marker = migrationMarker;
     if (!marker) {
         marker = join(launchDir, 'storage-migration.json');
@@ -136,14 +135,6 @@ export async function launchApp({
 
     // Wait for the renderer to be fully initialized
     await page.waitForFunction(() => typeof window.mediaViewer !== 'undefined', null, { timeout: 10_000 });
-
-    // A recent-folders list left by a run that crashed before closeApp (G4): clear it and re-render, so every
-    // test starts on the bare drop zone — app-launch.test.js clicks its centre.
-    await page.evaluate(() => {
-        localStorage.removeItem('recentFolders');
-        window.mediaViewer.recentFolders = [];
-        window.mediaViewer.renderRecentFolders?.();
-    });
 
     return { electronApp, page };
 }
@@ -193,21 +184,6 @@ export async function closeApp(electronApp) {
     const errorBoxes = await electronApp
         .evaluate(() => (Array.isArray(global.__mvHiddenErrorBoxes) ? [...global.__mvHiddenErrorBoxes] : []))
         .catch(() => []);
-    // Don't leak saved folders into the next launch: since G1, a saved folder main has not
-    // granted raises a re-confirm notice at startup, and E2E launches share one profile. The
-    // recent-folders list (G4) would otherwise list folders from earlier tests on the drop zone.
-    try {
-        const win = electronApp.windows()[0];
-        if (win) {
-            await win.evaluate(() => {
-                for (const k of ['customLikeFolder', 'customDislikeFolder', 'customSpecialFolder', 'recentFolders']) {
-                    localStorage.removeItem(k);
-                }
-            });
-        }
-    } catch {
-        // Renderer already gone — nothing to clear
-    }
     const CLOSE_TIMEOUT = 5_000;
     let timer;
     try {

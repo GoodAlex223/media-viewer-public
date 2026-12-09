@@ -330,9 +330,6 @@ test.describe('G3 rating data safety', () => {
                 await mv.featureCacheStore.ensureRead();
                 const file = mv.mediaFiles[0];
                 mv.featureCacheStore.putFeature(mv.featureCacheStore.visit, file.path, new Float32Array(64).fill(0.5));
-                for (const k of ['customLikeFolder', 'customDislikeFolder', 'customSpecialFolder', 'recentFolders']) {
-                    localStorage.removeItem(k);
-                }
                 return file.name;
             });
             await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());

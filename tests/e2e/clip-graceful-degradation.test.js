@@ -60,13 +60,6 @@ test.describe('CLIP graceful degradation', () => {
         tmpFixtures = await createTempFixtureDir();
         ({ electronApp, page } = await launchApp());
 
-        // Remove any lingering enableClipFeatures override from previous tests,
-        // then sync the live instance to reflect the absence of the key (default = true).
-        await page.evaluate(() => {
-            localStorage.removeItem('enableClipFeatures');
-            window.mediaViewer.enableClipFeatures = true;
-        });
-
         await loadFolder(page, tmpFixtures.dir);
         await waitForMedia(page);
 

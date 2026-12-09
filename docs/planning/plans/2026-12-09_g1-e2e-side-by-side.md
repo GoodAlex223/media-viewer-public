@@ -290,6 +290,28 @@ Re-estimated after planning: **~5.75 SP** (WEEKLY's 5 plus the formula, which th
   - `similarity-sort.test.js` "an existing user's saved algorithm reaches the picker": needs the first launch's `localStorage` → `profileDir`, removed in `afterEach`.
   - Independent: `compare-mode.test.js:229` (closes the `beforeEach` app and reseeds); `modules.test.js:199` (stubs `app.relaunch`, state in `stateDir`) and `:279` (expects isolation); `app-protocol.test.js:153` and the other single-launch tests; `visual-evidence.test.js:263` (a page reload, not a relaunch; opt-in); `hash-parity.test.js` (`beforeAll` per describe, no relaunch reads). No test reads `%APPDATA%` or `userData` by path.
 - **Task 2, Step 11:** full suite at one worker (background, 08:12–08:26, 1.44 GB free at the start: the user's load): **305 passed, 8 skipped, 13.5 min**, 0 failed; no `mv-e2e-launch-*` folder left in `%TEMP%`. (Not a timing comparison: Task 7 measures the profile's cost interleaved against the old helper.)
+- **Task 3, Step 1 — the classification.** Every site was read; all but one are leak workarounds (state an earlier test or run left behind), so they go. A sweep (`localStorage.removeItem`, "shared", "across runs", "previous test", `resetShortcuts` across `tests/e2e/`) found two the plan did not list: `overlay-controls.test.js` and the `p1b-host.test.js` CLIP restore.
+
+  | Site | Class | Change |
+  |---|---|---|
+  | `electron-app.js` `launchApp`'s `recentFolders` clear | leak (a run that crashed before `closeApp`) | removed |
+  | `electron-app.js` `closeApp`'s four-key clear, with its unbounded `win.evaluate` | leak | removed |
+  | `electron-app.js` migration-marker comment | comment | now: a fresh profile has no old store; the marker saves the work |
+  | `compare-mode.test.js` `beforeEach` `customShortcuts` clear + shortcut reload; end-of-test clear (`:226`); `openInCompare`'s clear (`:615`) | leak | removed |
+  | `keyboard-shortcuts.test.js` `beforeEach` clear + `resetShortcuts`; `afterEach` clear | leak | removed |
+  | `rating.test.js` Settings-panel `beforeEach` folder-key clear and instance sync | leak | removed |
+  | `clip-graceful-degradation.test.js` `enableClipFeatures` clear | leak | removed (the test now reads the real default) |
+  | `rating-data-safety.test.js` member 6's four-key clear before the window closes itself | leak (`closeApp`'s clear could not reach a closed window) | removed |
+  | `rating-safety.test.js` `sortAlgorithm` restore | leak | removed |
+  | `overlay-controls.test.js` `resetShortcuts` in `finally` | leak | removed |
+  | `p1b-host.test.js` CLIP restore in `finally`; `probeLegacyKey` removal | leak | removed |
+  | `p1b-host.test.js` `setClip(true)` before the toggle | **in-launch precondition** | kept; comment now "Start from CLIP on (the default)" |
+  | `app-protocol.test.js` migration: launch 1's merge-mark removal; the "leave the shared profile as it was" `finally` (and its `removeScript`, `appKeys`, `before`, `MERGED_KEY` import) | leak | removed; the close-before-remove stays |
+  | `similarity-sort.test.js` P1b block: the two restores and the describe comment | leak | removed |
+  | `ml-retrain-skip.test.js` shared-state comments | comment | rewritten for the per-test profile; `seedTrainingState`'s settings stay (CLIP off is not the default) |
+- **Task 3, Step 3 — first full run stopped, not counted.** Started 08:28:54 with 2.35 GB free; at ~08:31 Claude Code stopped the background shell for low memory (2.56 GB free just after). 51 passed and none failed before the stop (through `hash-parity.test.js`'s first describe). The Playwright runner outlived the shell, and every later Electron launch failed to start (`0xC0000142`, STATUS_DLL_INIT_FAILED), so its "29 failed, 226 did not run" are the stop's fallout, not results. Per the harness, not restarted without the user's word.
+- **Task 3, Step 3 — rerun as two foreground halves (the user's choice):** `--shard=1/2` 08:50–08:57 (1.98 GB free at start): 159 passed, 1 skipped; `--shard=2/2` 08:57–09:04 (2.2 GB free): 146 passed, 7 skipped. **305 passed, 8 skipped, 0 failed**, ~13.7 min in total. The tree also held Task 4's `closeApp` limit, so this run is Task 4's E2E check too (its two named files are in it).
+- **Task 4, Steps 1–3:** three `raceWithTimeout` rows (fake timers: the fallback at 3000 ms and not at 2999; a 10 ms win; a rejection → the fallback; no timer left) failed on the missing export, then passed (33/33). `closeApp` reads the error boxes through `raceWithTimeout(…, ERROR_BOX_READ_TIMEOUT_MS = 3_000, [])`.
 
 ---
 

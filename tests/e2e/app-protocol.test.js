@@ -2,7 +2,6 @@
 import { test, expect } from '@playwright/test';
 import { access, cp, mkdtemp, readFile, rm, stat, symlink } from 'fs/promises';
 import { execFileSync } from 'child_process';
-import { createRequire } from 'module';
 import ffmpegPath from 'ffmpeg-static';
 import { tmpdir } from 'os';
 import { dirname, join, resolve } from 'path';
@@ -19,7 +18,6 @@ import {
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURES = resolve(HERE, 'fixtures');
 const PROJECT_ROOT = resolve(HERE, '..', '..');
-const { MERGED_KEY } = createRequire(import.meta.url)('../../storage-migration.js');
 
 // Ends the app the way a crash would: no graceful quit, so storage Chromium still holds only in
 // memory never reaches disk. closeApp then only cleans up after it.
@@ -226,8 +224,7 @@ test('the app page reloads and keeps its IPC', async () => {
 });
 
 // Spec § 6. Test-only keys carry the shapes real settings have (a Windows path, JSON, non-ASCII
-// text): the migration copies keys without regard to their names, and real keys would leak into
-// later tests through the shared E2E profile.
+// text): the migration copies keys without regard to their names.
 test('settings under the old page origin are carried over once, never overwrite, and a retry restores nothing', async () => {
     test.setTimeout(120_000);
     const markerDir = await mkdtemp(join(tmpdir(), 'mv-e2e-migration-'));
@@ -243,8 +240,6 @@ test('settings under the old page origin are carried over once, never overwrite,
     };
     const setScript = (pairs) =>
         `(() => { for (const [k, v] of ${JSON.stringify(pairs)}) localStorage.setItem(k, v); return true; })()`;
-    const removeScript = (keys) =>
-        `(() => { for (const k of ${JSON.stringify(keys)}) localStorage.removeItem(k); return true; })()`;
     // Runs a script in a hidden window on the OLD (file://) origin, then flushes storage to disk.
     const inOldOrigin = (app, code) =>
         app.evaluate(
@@ -260,18 +255,11 @@ test('settings under the old page origin are carried over once, never overwrite,
             },
             { file: migratePage, script: code }
         );
-    const appKeys = () => page.evaluate(() => Object.keys(localStorage));
-    let before = [];
     try {
-        // Launch 1, migration skipped: seed the old origin, and pre-set one key on the app origin. A
-        // merge mark left in the shared profile by an interrupted earlier run would skip the merge.
+        // Launch 1, migration skipped: seed the old origin, and pre-set one key on the app origin.
         ({ electronApp, page } = await launchApp({ profileDir }));
         await inOldOrigin(electronApp, setScript(Object.entries(seeded)));
-        await page.evaluate((mark) => {
-            localStorage.removeItem(mark);
-            localStorage.setItem('mv-e2e-migration-preset', 'new');
-        }, MERGED_KEY);
-        before = await appKeys();
+        await page.evaluate(() => localStorage.setItem('mv-e2e-migration-preset', 'new'));
         await electronApp.evaluate(({ session }) => session.defaultSession.flushStorageData());
         await closeApp(electronApp);
 
@@ -317,20 +305,6 @@ test('settings under the old page origin are carried over once, never overwrite,
         });
         expect(JSON.parse(await readFile(marker, 'utf-8')).written).toBe(0);
     } finally {
-        // Leave the shared profile as it was: the seeded keys off both origins, and every key the
-        // migration copied in removed from the app origin.
-        if (electronApp) {
-            const added = (await appKeys().catch(() => [])).filter((k) => !before.includes(k));
-            await page
-                .evaluate(
-                    (keys) => keys.forEach((k) => localStorage.removeItem(k)),
-                    [...added, 'mv-e2e-migration-preset']
-                )
-                .catch(() => {});
-            await inOldOrigin(electronApp, removeScript([...Object.keys(seeded), 'mv-e2e-migration-late'])).catch(
-                () => {}
-            );
-        }
         // Closed before markerDir goes: the app holds files in the profile inside it.
         if (electronApp) {
             await closeApp(electronApp);
