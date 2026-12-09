@@ -214,7 +214,13 @@ test.describe('v2 P1a: the module host', () => {
         });
         const logPath = await sessionLogPath(electronApp);
         const closed = electronApp.waitForEvent('close');
-        await page.locator('#modulesRestartBtn').click();
+        // The click closes the app, and a Playwright click still in flight when that close lands throws "Target page…
+        // closed" (G1 flake #4, shown by a forced-order probe). Dispatched from a timer, the click runs only after this
+        // evaluate has replied, so the close can never overtake it.
+        const restartBtn = page.locator('#modulesRestartBtn');
+        await expect(restartBtn).toBeVisible();
+        await expect(restartBtn).toBeEnabled();
+        await restartBtn.evaluate((b) => setTimeout(() => b.click(), 0));
         await closed;
         const log = await readFile(logPath, 'utf8');
         const asked = log.indexOf('Restart requested');
