@@ -30,5 +30,5 @@ Spec: [v2 modules](../../docs/superpowers/specs/2026-10-22-v2-modules-design.md)
   - The fixture root `tests/e2e/fixtures/modules/` (`MODULE_FIXTURES_DIR`) is read only when `MV_E2E_MODULE_ROOT` is also set.
   - `launchApp({ stateDir, moduleRoot, modulesEnabled })`. An inherited value of either variable is dropped.
   - F1 and Escape open and close the overlay with or without a folder open, so the tests press them.
-  - A launch's own session log is `global.__mvLogPath` (through `electronApp.evaluate`); the logs folder is shared with every other launch.
+  - A launch's own session log is `sessionLogPath(electronApp)` (`global.__mvLogPath`); never the newest file in a logs folder: a launch in the same second as the one before it is named `…-2.log`, which sorts first (G1).
   - `launchApp()` returns before the module host has activated the modules (`moduleHost.start()` is not awaited; `loadFolder` waits for `moduleHost.ready`). A read of `window.mediaViewer.modules.<id>` straight after launch waits for it first: three hash-parity tests read it too early in G2's first hidden run.

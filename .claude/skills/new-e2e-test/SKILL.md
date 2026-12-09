@@ -62,6 +62,7 @@ test.describe('<Feature Name>', () => {
 ### Lifecycle
 - `launchApp()` in beforeEach — returns `{ electronApp, page }`. The window is hidden (G2): nothing appears on the user's screens, and the page still behaves as visible. Pass `launchApp({ showWindow: true })` only for a test shown to need a real window, with a comment naming what needs it and the run that showed it. To watch a run, set `MV_E2E_SHOW_WINDOWS=1` in the shell.
 - `closeApp(electronApp)` in afterEach — handles Windows process tree cleanup. Never `.catch` it: it throws when main hit an uncaught error during the test (a hidden launch records Electron's error box instead of showing it), and that must fail the test. Cleanup that must still run goes in a `finally`.
+- Every launch runs on its own empty temp profile, which `closeApp` removes unless the test failed (then it stays in `%TEMP%\mv-e2e-launch-*` for its session log). A test whose later launch must see what an earlier one saved passes `launchApp({ profileDir })`, a folder it made with `mkdtemp`, to every launch, and removes it after the last `closeApp`. Read a launch's log with `sessionLogPath(electronApp)`.
 - `tmpFixtures.cleanup()` in afterEach — removes temp dirs.
 - **Guard every cleanup** (`if (electronApp)`, `if (tmpFixtures)`, `if (page)`): when `beforeEach` throws, these are undefined, and an unguarded call throws a TypeError that hides the original failure. A test that needs no fixtures sets `tmpFixtures = null` and relies on the same guard.
 
@@ -112,4 +113,4 @@ npx playwright test tests/e2e/file.test.js # single file
 - [ ] Uses `{ force: true }` for button clicks blocked by overlay
 - [ ] No network dependencies (CDN already stubbed)
 - [ ] Test file is in `tests/e2e/` with `.test.js` extension
-- [ ] Works with `workers: 1` (no parallel assumptions)
+- [ ] Runs side by side with other files: its own temp folders, no fixed path it writes, nothing it relies on from another test (every launch starts on an empty profile)
