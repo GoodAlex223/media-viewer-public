@@ -1,0 +1,52 @@
+// G1: the E2E worker count, sized to the memory free at the start of each run (tests/e2e/helpers/worker-count.js).
+// One worker always runs; each extra one only while the free memory left after it stays above the reserve; never
+// above the top count; MV_E2E_WORKERS overrides. Spec 2026-12-09-g1-e2e-side-by-side-design.md § 7.1.
+import { describe, it, expect } from 'vitest';
+import { pickWorkerCount, WORKERS_ENV } from './e2e/helpers/worker-count.js';
+
+const GiB = 2 ** 30;
+const base = { perCopyBytes: 0.5 * GiB, reserveBytes: 2.5 * GiB, topCount: 4 };
+
+describe('pickWorkerCount: the formula', () => {
+    it.each([
+        [1.5, 4, 1],
+        [2.5, 4, 1],
+        [3, 4, 2],
+        [3.4, 4, 2],
+        [4, 4, 4],
+        [6, 4, 4],
+        [6, 1, 1],
+    ])('free %s GiB, top %s → %s', (free, topCount, workers) => {
+        expect(pickWorkerCount({ ...base, topCount, freeBytes: free * GiB }).workers).toBe(workers);
+    });
+
+    it.each([0, NaN, undefined, -1])('a bad or missing free figure (%s) → 1', (freeBytes) => {
+        expect(pickWorkerCount({ ...base, freeBytes }).workers).toBe(1);
+    });
+
+    it('names the free memory, the count and the top count', () => {
+        expect(pickWorkerCount({ ...base, freeBytes: 6 * GiB }).reason).toBe('free 6.0 GiB → 4 workers (top 4)');
+    });
+});
+
+describe('pickWorkerCount: MV_E2E_WORKERS', () => {
+    it('names the variable', () => {
+        expect(WORKERS_ENV).toBe('MV_E2E_WORKERS');
+    });
+
+    it.each([
+        ['3', 3],
+        [' 3 ', 3],
+        ['1', 1],
+    ])('%j → %s, past the top count and the free memory', (override, workers) => {
+        const pick = pickWorkerCount({ ...base, topCount: 1, freeBytes: 1 * GiB, override });
+        expect(pick.workers).toBe(workers);
+        expect(pick.reason).toContain(WORKERS_ENV);
+    });
+
+    it.each(['0', '-1', 'abc', '2.5', ''])('%j is ignored with a note, and the formula decides', (override) => {
+        const pick = pickWorkerCount({ ...base, freeBytes: 4 * GiB, override });
+        expect(pick.workers).toBe(4);
+        expect(pick.reason).toContain('ignored MV_E2E_WORKERS');
+    });
+});

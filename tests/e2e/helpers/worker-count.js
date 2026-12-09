@@ -1,0 +1,50 @@
+/**
+ * The E2E worker count (G1), chosen at the start of each run from the memory free right then. Imports nothing, so
+ * playwright.config.js and a unit test (tests/worker-count.test.js) can both load it.
+ * Spec: docs/superpowers/specs/2026-12-09-g1-e2e-side-by-side-design.md § 7.1
+ */
+
+// Typed in the shell to force the count for one run: a whole number ≥ 1, never capped.
+export const WORKERS_ENV = 'MV_E2E_WORKERS';
+// The most workers a run starts. Raised only to a count that passed the adoption bar (spec § 7.4).
+export const TOP_COUNT = 1;
+// Free memory kept for the rest of the machine: just above the 2.4 GB at which Claude Code stopped a background run.
+export const RESERVE_BYTES = 2.5 * 2 ** 30;
+// One E2E app's peak memory. A placeholder until measured; with TOP_COUNT 1 it changes nothing.
+export const PER_COPY_BYTES = 512 * 2 ** 20;
+
+const GiB = 2 ** 30;
+
+function parseOverride(override) {
+    if (override === undefined) {
+        return { valid: false, given: false };
+    }
+    const text = String(override).trim();
+    return /^\d+$/.test(text) && Number(text) >= 1
+        ? { valid: true, count: Number(text) }
+        : { valid: false, given: true };
+}
+
+// One worker always; one more per per-copy of memory free above the reserve; never above the top count. A bad or
+// missing free figure gives one worker. A valid override wins; a bad one is ignored with a note, so a typo cannot
+// block a push. Returns the count and a line saying why.
+export function pickWorkerCount({
+    freeBytes,
+    override,
+    topCount = TOP_COUNT,
+    reserveBytes = RESERVE_BYTES,
+    perCopyBytes = PER_COPY_BYTES,
+}) {
+    const forced = parseOverride(override);
+    if (forced.valid) {
+        return { workers: forced.count, reason: `${WORKERS_ENV}=${forced.count} → ${forced.count} workers` };
+    }
+    const free = Number.isFinite(freeBytes) && freeBytes > 0 ? freeBytes : 0;
+    const extra = Math.floor((free - reserveBytes) / perCopyBytes);
+    const workers = Math.max(1, Math.min(topCount, 1 + extra));
+    let reason = `free ${(free / GiB).toFixed(1)} GiB → ${workers} workers (top ${topCount})`;
+    if (forced.given) {
+        reason += `; ignored ${WORKERS_ENV}=${JSON.stringify(override)} (not a whole number ≥ 1)`;
+    }
+    return { workers, reason };
+}
