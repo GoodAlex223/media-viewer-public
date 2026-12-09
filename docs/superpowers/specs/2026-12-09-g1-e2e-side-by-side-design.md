@@ -27,6 +27,9 @@ Earlier rulings this design keeps:
 5. **The per-launch profile ships whether or not side by side is adopted** (WEEKLY G1, approved at the 2026-12-09 planning pass).
 6. **Fewer tests, one app shared across tests (option 3) and CI (option 4) are not this group** (WEEKLY G1).
 
+Added during execution, 2026-12-09:
+7. **Aim at two workers on the busy machine** (the user, on Claude's recommendation, after the first timing runs: "I am not sure that waiting on free memory is a real work scenario"). Evidence: one-worker runs alone fell to 683 MB free on the user's load; two workers ran green twice under that load (445 s and 481 s against 770 s, lowest 562 MB free); and the 2.5 GB reserve came from Claude Code stopping a *background* shell, while the push runs from the user's own terminal, where nothing stops it. So the reserve is lowered (to about 1 GB, after the per-worker cost is measured with each worker's test-runner process included), only a starved machine drops to one worker, the top count is 2 for now, and the bar runs at two workers on the machine as it is. Three or more workers are not pursued in G1: they only help a calm machine.
+
 ## 3. Goals, non-goals, anti-goals
 
 **Goals**
@@ -112,7 +115,7 @@ If the cause is shown, fix that cause. If neither way shows it within the bound,
 - **The count is decided at the start of each run, from the memory free right then** (decision 3), in `playwright.config.js`:
   - one worker always runs, as today, so a busy machine is never worse off than now;
   - each extra worker is added only while the free memory left after it stays above a **reserve**: workers = 1 + ⌊(free − reserve) / per-copy⌋, never above the **top count** that passed the bar, never below 1;
-  - "free" is what Node's `os.freemem()` reports (on Windows, the physical memory available to programs); "per-copy" is the measured peak of one E2E app (§ 7.3); the reserve starts at about 2.5 GB, just above the 2.4 GB at which Claude Code stopped a background run in G2, and is tuned from the measurements (§ 10, call 1);
+  - "free" is what Node's `os.freemem()` reports (on Windows, the physical memory available to programs); "per-copy" is the measured peak of one E2E app (§ 7.3); the reserve starts at about 2.5 GB, just above the 2.4 GB at which Claude Code stopped a background run in G2, and is tuned from the measurements (§ 10, call 1); **superseded by decision 7**: about 1 GB, with per-copy including each worker's test-runner process;
   - under the user's heavy load (1–1.5 GB free) this gives one worker; with 5–6 GB free, three or four, if per-copy memory is a few hundred MB.
 - The count and the free memory it was based on are printed at the start of the run, so a slow push can be explained afterwards.
 - A unit test covers the formula with stubbed memory figures: short memory gives 1, plenty gives the top count, and a bad or missing figure gives 1.
@@ -157,7 +160,7 @@ The error-box read (`electron-app.js:146-148`) races a short timer (a few second
 
 ## 10. My calls (for the user to check while reading)
 
-1. **The numbers in the per-run formula**: the reserve of about 2.5 GB to start with (tuned from the measurements), and "within about 15% of the best time" as the rule for the top count. The formula itself is the user's decision 3; one worker always runs.
+1. **The numbers in the per-run formula**: the reserve of about 2.5 GB to start with (tuned from the measurements; lowered to about 1 GB by decision 7), and "within about 15% of the best time" as the rule for the top count. The formula itself is the user's decision 3; one worker always runs.
 2. **A synthetic CPU load (4 busy cores) for every timed and bar run**, on top of the machine's real state, so a pass can be repeated; memory is measured, not simulated.
 3. **`MV_E2E_WORKERS`** as the one-run override of the formula, named like the other `MV_E2E_*` variables.
 4. **A failed test's profile is kept**, so its session log can be read; it is left in `%TEMP%` until deleted by hand.

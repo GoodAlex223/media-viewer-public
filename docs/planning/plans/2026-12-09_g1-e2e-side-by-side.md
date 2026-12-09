@@ -348,7 +348,14 @@ Re-estimated after planning: **~5.75 SP** (WEEKLY's 5 plus the formula, which th
   | round 2, ×3 and ×4 | not run: 2.56 GB free after round 2's ×2 | | | |
 
   So far: ×1 770 s (mean of two), ×2 463 s (mean of two, −40%), ×3 347 s (one run, −55%). Every run green. Per app, the summed Electron peak was ~640–660 MiB at ×2 and ×3, under the 832 MiB per-copy figure, which leaves room for each worker's own Playwright process.
-- **Task 7, the rest (×3's second run, ×4's two, Steps 6–7) and Task 8: waiting** for about 4.5 GB free (×3 needs ~4 GB at its start to stay above ~1 GB; ×4 ~4.8 GB). for free memory above the reserve (the user's answer above).
+- **Task 7, the rest (×3's second run, ×4's two, Steps 6–7) and Task 8: waiting** for about 4.5 GB free (×3 needs ~4 GB at its start to stay above ~1 GB; ×4 ~4.8 GB).
+- **Re-aimed (the user, ~11:40): two workers on the busy machine** — spec § 2 decision 7. The user doubted that waiting for free memory is a real work scenario; Claude agreed (evidence in decision 7) and recommended the change; the user chose it. Also checked, a side agent's note (accurate): the count is chosen once at the start (spec § 7.1's known limit), and `PER_COPY_BYTES` counted only the Electron processes, not each worker's Playwright process. What changes:
+  - ×3/×4 timing dropped; top count **2**.
+  - The sampler also sums the run's Playwright `node.exe` processes; per-copy = the highest (Electron + Playwright) total per worker over the bar's ×2 runs, rounded up to 64 MiB.
+  - Reserve **about 1 GiB** (from 2.5), set with that per-copy figure; a push then runs two workers from about reserve + per-copy free.
+  - The bar (Task 8) runs at `MV_E2E_WORKERS=2` on the machine as it is, under the CPU load, foreground (each ~8 min).
+  - The memory-held run checks that a starved machine (~1.5 GB free or less, by the new figures) prints one worker.
+  - Docs that name 2.5 GiB change (`CLAUDE.md` § Build, `worker-count.js`). for free memory above the reserve (the user's answer above).
 - **Task 9 (docs), done before Tasks 7–8** (Claude's call: no sentence names the top count, so none changes with the measurements). Preflight hits and what each became:
   - `CLAUDE.md:114` "workers:1, fullyParallel:false (Electron can't parallelize)" → workers from free memory, files side by side, each file's tests in order.
   - `CLAUDE.md:45` logger line "E2E (app name "Electron") → %APPDATA%\Electron\logs" → "E2E → each launch's temp profile".
