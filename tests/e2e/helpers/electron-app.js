@@ -14,6 +14,7 @@ import {
     filterInheritedEnv,
     shouldHideWindow,
     shouldKeepProfile,
+    raceWithTimeout,
 } from './launch-env.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -29,6 +30,9 @@ const appByPage = new WeakMap();
 // electronApp → its launch folder (G1: the profile, grant store, migration marker and default modules.json), removed by
 // closeApp unless its test failed.
 const launchDirByApp = new WeakMap();
+// closeApp's read of main's recorded error boxes gives up after this (G1): a main that does not answer is killed by the
+// close race below either way, and a timeout here does not fail the test.
+const ERROR_BOX_READ_TIMEOUT_MS = 3_000;
 
 /**
  * Get the path to the Electron wrapper script.
@@ -181,9 +185,13 @@ export async function sessionLogPath(electronApp) {
  * throws if main recorded one, so an uncaught throw in main fails its test, as the shown box's hang once did.
  */
 export async function closeApp(electronApp) {
-    const errorBoxes = await electronApp
-        .evaluate(() => (Array.isArray(global.__mvHiddenErrorBoxes) ? [...global.__mvHiddenErrorBoxes] : []))
-        .catch(() => []);
+    const errorBoxes = await raceWithTimeout(
+        electronApp.evaluate(() =>
+            Array.isArray(global.__mvHiddenErrorBoxes) ? [...global.__mvHiddenErrorBoxes] : []
+        ),
+        ERROR_BOX_READ_TIMEOUT_MS,
+        []
+    );
     const CLOSE_TIMEOUT = 5_000;
     let timer;
     try {

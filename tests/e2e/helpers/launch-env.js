@@ -50,3 +50,17 @@ export function shouldKeepProfile(info) {
     }
     return info.status !== info.expectedStatus && info.status !== 'skipped';
 }
+
+// `promise`'s value, or `fallback` once `ms` pass first or if it rejects (G1: closeApp's error-box read, so a main that
+// does not answer cannot hang it). The timer is cleared either way.
+export function raceWithTimeout(promise, ms, fallback) {
+    let timer;
+    const timeout = new Promise((resolve) => {
+        timer = setTimeout(() => resolve(fallback), ms);
+    });
+    const settled = Promise.resolve(promise).then(
+        (value) => value,
+        () => fallback
+    );
+    return Promise.race([settled, timeout]).finally(() => clearTimeout(timer));
+}
