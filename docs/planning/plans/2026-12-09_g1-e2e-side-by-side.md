@@ -323,6 +323,20 @@ Re-estimated after planning: **~5.75 SP** (WEEKLY's 5 plus the formula, which th
   - One side effect: the load-only E2E shard, killed once the attempts were done, left two `mv-e2e-launch-*` folders (killed mid-test, so no `closeApp`); removed.
 - **Task 6:** `tests/worker-count.test.js` (21 rows) failed on the missing module, then passed once `tests/e2e/helpers/worker-count.js` existed (written during Task 2's background run; it is a new file nothing imported until this task). `playwright.config.js` sets `workers` from `pickWorkerCount` and prints one line from the runner only. Checked: `app-launch.test.js` → `E2E workers: free 2.0 GiB → 1 workers (top 1)`, 5 passed; `MV_E2E_WORKERS=2` with `zoom.test.js` → `E2E workers: MV_E2E_WORKERS=2 → 2 workers`, "Running 19 tests using 2 workers", 19 passed; `MV_E2E_WORKERS=abc` → `…; ignored MV_E2E_WORKERS="abc" (not a whole number ≥ 1)`.
 - **Task 7, Step 1 — what else two launches could share** (spec § 7.2), every write in `tests/e2e/` read for its target: all go into a per-test `mkdtemp` folder (`createTempFixtureDir`, `mv-e2e-outside-`, `-apply-`, `-saved-`, `-recent-`, `-hashfix-`, …) or a folder the caller made (`hash-fixtures.js`). Two fixed paths, both opt-in and skipped in a normal run: `captureScreenshot`'s `docs/superpowers/specs/assets/` (the `visual-evidence.test.js` blocks need `*_EVIDENCE_STAGE`; one name per test, so never two writers) and the P1b store bench (`MV_P1B_BENCH_OUT`, a `Date.now()` name). `fixtures/generate.js` is run by hand, never by a test. Ports: `--remote-debugging-port=0`. Alt+F4: not registered in a hidden launch (G2). No test sets `showWindow: true`, touches the clipboard or registers a global shortcut. Logs and `userData`: per launch (Task 2). **No collision to fix.**
+- **Task 7, Step 2 — the user's answer (2026-12-09, ~09:30, 1.9 GB free):** run the one-worker cost check now; the 2/3/4-worker timing and the bar wait until free memory is above the 2.5 GiB reserve (e.g. Monday, as WEEKLY planned). One PR after the bar.
+- **Task 7, Steps 3–4 — the profile's cost at one worker** (09:36–10:28). Each run is the full suite minus `profile-isolation.test.js` (so old and new run the same 298 tests), as two foreground halves (`--shard=1/2`, `2/2`; the foreground is not stopped under low memory), `--workers=1`, under `cpu-load.mjs` (4 threads), with `mem-sample.ps1` summing the run's `electron.exe` working sets every 2 s. Old = the `../mv-g1-old` worktree at `d08f3d7`.
+
+  | Run | Halves (s) | Total | Result | Peak app MiB | Lowest free MiB |
+  |---|---|---|---|---|---|
+  | round 1, old ×1 | 427 + 365 | **792 s** | 298 passed | 913 | 683 |
+  | round 1, new ×1 | 417 + 359 | **776 s** | 298 passed | 763 | 1,144 |
+  | round 2, new ×1 | 407 + 357 | **764 s** | 298 passed | 781 | 1,426 |
+  | round 2, old ×1 | 405 + 360 | **765 s** | 297 passed, **1 failed** | 814 | 1,109 |
+
+  Means: old 778.5 s, new 770 s — **the new helper is 1.1% faster, inside the 5% bound, so the pre-warmed code-cache fallback is not tried** (spec § 5.4). The machine carried the user's load throughout (683 MiB free at the lowest, during an old-helper run).
+  The one failure, on the **old** helper: `app-protocol.test.js` "F12 opens DevTools" — DevTools opened, crashpad logged `not connected`, and the next `electronApp.evaluate` met a closed target ("Target page, context or browser has been closed"). Not in G1's flake list, and the test is the same on the branch → § 6 Future Improvements.
+- **Task 7, Step 5 — per-copy memory:** the new helper's ×1 peak, 781 MiB, rounded up to **832 MiB**; set in `PER_COPY_BYTES` now (it changes nothing while `TOP_COUNT` is 1). The old helper peaked higher (913 MiB), likely the shared profile's larger stores; the formula serves the new helper, so its own peak is used (Claude's call).
+- **Task 7, Steps 3 (×2–×4), 6–7 and Task 8: waiting** for free memory above the reserve (the user's answer above).
 - **Task 9 (docs), done before Tasks 7–8** (Claude's call: no sentence names the top count, so none changes with the measurements). Preflight hits and what each became:
   - `CLAUDE.md:114` "workers:1, fullyParallel:false (Electron can't parallelize)" → workers from free memory, files side by side, each file's tests in order.
   - `CLAUDE.md:45` logger line "E2E (app name "Electron") → %APPDATA%\Electron\logs" → "E2E → each launch's temp profile".
@@ -348,7 +362,7 @@ Re-estimated after planning: **~5.75 SP** (WEEKLY's 5 plus the formula, which th
 
 ### Enhancement Ideas
 
-None found yet.
+- 🟤 **`app-protocol.test.js` "F12 opens DevTools" failed once on a one-worker run under load** (2026-12-09, Task 7 round 2, the old helper at `d08f3d7`, 1.1 GB free at the lowest): DevTools opened, crashpad logged `not connected`, and the next `electronApp.evaluate` (closing DevTools) met a closed target. Same test on the branch. Cause not shown: the app may have gone down when DevTools opened under memory pressure. Not G1's to fix (not in its flake list); file at closeout.
 
 ### Spawned Tasks
 

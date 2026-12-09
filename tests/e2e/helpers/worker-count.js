@@ -10,8 +10,9 @@ export const WORKERS_ENV = 'MV_E2E_WORKERS';
 export const TOP_COUNT = 1;
 // Free memory kept for the rest of the machine: just above the 2.4 GB at which Claude Code stopped a background run.
 export const RESERVE_BYTES = 2.5 * 2 ** 30;
-// One E2E app's peak memory. A placeholder until measured; with TOP_COUNT 1 it changes nothing.
-export const PER_COPY_BYTES = 512 * 2 ** 20;
+// One E2E app's peak memory: the summed working set of its Electron processes, sampled every 2 s through full one-worker
+// runs (G1 plan Task 7, 2026-12-09: 781 MiB at the most), rounded up to the next 64 MiB.
+export const PER_COPY_BYTES = 832 * 2 ** 20;
 
 const GiB = 2 ** 30;
 
