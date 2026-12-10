@@ -87,10 +87,10 @@ describe('isCountedCorePath', () => {
     });
 });
 
-describe('selectCoreFiles', () => {
-    // `git ls-tree -r -z --full-tree` records: `<mode> <type> <oid>\t<path>\0`.
-    const entry = (mode, type, oid, p) => `${mode} ${type} ${oid}\t${p}\0`;
+// `git ls-tree -r -z --full-tree` records: `<mode> <type> <oid>\t<path>\0`.
+const entry = (mode, type, oid, p) => `${mode} ${type} ${oid}\t${p}\0`;
 
+describe('selectCoreFiles', () => {
     it('returns the counted regular files with their oids, in listing order', () => {
         const listing =
             entry('100644', 'blob', S1, 'media-viewer.js') +
@@ -113,6 +113,84 @@ describe('selectCoreFiles', () => {
         ['a core that is a link', entry('120000', 'blob', S1, 'core'), 'core is not a folder in the merge'],
     ])('throws for %s', (_name, listing, message) => {
         expect(() => lib().selectCoreFiles(listing)).toThrow(message);
+    });
+});
+
+// G2 (2026-12-10): the combined ceiling also counts every root-level .js file not named in
+// scripts/renderer-line-ceiling-excluded.txt (spec 2026-12-10-g2-gate-and-tooling-fixes-design.md § 3).
+describe('parseExcluded', () => {
+    it.each([
+        ['\uFEFF# c\r\n\r\nmain.js\r\n  preload.js  \n', ['main.js', 'preload.js']],
+        ['# only\n', []],
+        ['Main.JS\n', ['Main.JS']],
+    ])('parses %j', (text, expected) => {
+        expect(lib().parseExcluded(text)).toEqual(expected);
+    });
+
+    it.each(['core/a.js\n', 'a\\b.js\n', 'two words.js\n', 'main.ts\n', 'media-viewer.js\n', 'main.js\nmain.js\n'])(
+        'returns null for %j',
+        (text) => {
+            expect(lib().parseExcluded(text)).toBeNull();
+        }
+    );
+
+    it('names the list file', () => {
+        expect(lib().EXCLUDED_FILE).toBe('scripts/renderer-line-ceiling-excluded.txt');
+    });
+});
+
+describe('isCountedRootPath', () => {
+    it.each(['zoom.js', 'Zoom.JS', 'Media-Viewer.JS'])('counts %s', (p) => {
+        expect(lib().isCountedRootPath(p)).toBe(true);
+    });
+
+    it.each(['media-viewer.js', 'core/a.js', 'scripts/x.js', 'eslint.config.mjs', 'x.cjs', 'index.html'])(
+        'does not count %s',
+        (p) => {
+            expect(lib().isCountedRootPath(p)).toBe(false);
+        }
+    );
+});
+
+describe('selectRootFiles', () => {
+    const stale = (name) =>
+        `scripts/renderer-line-ceiling-excluded.txt names ${name}, which is not a root-level .js file in the merge`;
+
+    it('returns the unlisted root .js files with their oids, in listing order', () => {
+        const listing =
+            entry('100644', 'blob', S1, 'zoom.js') +
+            entry('100644', 'blob', S2, 'main.js') +
+            entry('100644', 'blob', T, 'core/a.js') +
+            entry('100644', 'blob', S1, 'scripts/x.js') +
+            entry('100644', 'blob', S2, 'a.mjs');
+        expect(lib().selectRootFiles(listing, ['main.js'])).toEqual([{ path: 'zoom.js', oid: S1 }]);
+    });
+
+    it('returns nothing for an empty listing and an empty list', () => {
+        expect(lib().selectRootFiles('', [])).toEqual([]);
+    });
+
+    it('throws for a listed name the merge does not hold', () => {
+        expect(() => lib().selectRootFiles(entry('100644', 'blob', S1, 'zoom.js'), ['gone.js'])).toThrow(
+            stale('gone.js')
+        );
+    });
+
+    it('throws for a listed name in another case than the file', () => {
+        expect(() => lib().selectRootFiles(entry('100644', 'blob', S1, 'main.js'), ['Main.js'])).toThrow(
+            stale('Main.js')
+        );
+    });
+
+    it.each([
+        ['an unlisted symlink', entry('120000', 'blob', S1, 'link.js'), 'link.js is not a regular file in the merge'],
+        ['an unlisted submodule', entry('160000', 'commit', S1, 'sub.js'), 'sub.js is not a regular file in the merge'],
+    ])('throws for %s', (_name, listing, message) => {
+        expect(() => lib().selectRootFiles(listing, [])).toThrow(message);
+    });
+
+    it('skips a listed symlink without a throw', () => {
+        expect(lib().selectRootFiles(entry('120000', 'blob', S1, 'main.js'), ['main.js'])).toEqual([]);
     });
 });
 

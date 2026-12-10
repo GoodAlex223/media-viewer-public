@@ -27,8 +27,9 @@
 // `refs/ratchet/origin-main`, so it never moves the user's own `origin/main` (the implicit lease of a
 // later `--force-with-lease`) or `FETCH_HEAD`.
 //
-// `countLines`, `parseCeiling`, `selectUpdates`, `parseMergeTree`, `decide`, `isCountedCorePath` and
-// `selectCoreFiles` are pure and unit-tested; the CLI section is a thin git wrapper.
+// `countLines`, `parseCeiling`, `selectUpdates`, `parseMergeTree`, `decide`, `isCountedCorePath`, `selectCoreFiles`,
+// `isCountedRootPath`, `parseExcluded` and `selectRootFiles` are pure and unit-tested; the CLI section is a thin
+// git wrapper.
 
 const { spawnSync } = require('child_process');
 const fs = require('fs');
@@ -36,6 +37,7 @@ const fs = require('fs');
 const RENDERER = 'media-viewer.js';
 const CEILING_FILE = 'scripts/renderer-line-ceiling.txt';
 const COMBINED_CEILING_FILE = 'scripts/renderer-core-line-ceiling.txt';
+const EXCLUDED_FILE = 'scripts/renderer-line-ceiling-excluded.txt';
 const MAIN_REF = 'refs/heads/main';
 const FETCHED_MAIN = 'refs/ratchet/origin-main';
 const PREFIX = 'pre-push ratchet: ';
@@ -173,6 +175,79 @@ function selectCoreFiles(lsTreeZ) {
             throw new Error(`${path} is not a regular file in the merge`);
         }
         files.push({ path, oid });
+    }
+    return files;
+}
+
+/**
+ * Whether the combined ceiling counts `path` as a root-level renderer file (when the list does not name it): at
+ * the repo root, ending in `.js` after lower-casing, and not the renderer itself (counted once, on its own). Folding
+ * case can only over-count; `.mjs`/`.cjs` are not counted, since the app scheme serves page code only as `.js`.
+ * @param {string} path
+ * @returns {boolean}
+ */
+function isCountedRootPath(path) {
+    return !path.includes('/') && path.toLowerCase().endsWith('.js') && path !== RENDERER;
+}
+
+/**
+ * The excluded list's names: root-level `.js` files that are not renderer code (G2, spec
+ * docs/superpowers/specs/2026-12-10-g2-gate-and-tooling-fixes-design.md § 3). After a leading BOM, trimmed blank
+ * lines and `#` lines are skipped, as in `parseCeiling`; every other line is one exact file name. `null` when a
+ * name holds `/`, `\` or whitespace, does not end in `.js` (case folded), is the renderer, or repeats: the list
+ * then cannot say which files it exempts.
+ * @param {string} text
+ * @returns {string[]|null}
+ */
+function parseExcluded(text) {
+    const names = text
+        .replace(/^﻿/, '')
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => line && !line.startsWith('#'));
+    const seen = new Set();
+    for (const name of names) {
+        if (/[/\\\s]/.test(name) || !name.toLowerCase().endsWith('.js') || name === RENDERER || seen.has(name)) {
+            return null;
+        }
+        seen.add(name);
+    }
+    return names;
+}
+
+/**
+ * The counted root-level files in `git ls-tree -r -z --full-tree` output, in listing order, as `selectCoreFiles`
+ * returns them: every root path `isCountedRootPath` holds that `excluded` does not name. Throws for an unlisted
+ * counted path that is not a regular blob (a symlink would count as its link text, a submodule as nothing), for a
+ * record with no path, and for a listed name the listing does not hold at the root, exactly (a stale name could
+ * later exempt a new renderer file of the same name). A listed name may be any kind of entry: it is not counted.
+ * @param {string} lsTreeZ
+ * @param {string[]} excluded
+ * @returns {Array<{path:string, oid:string}>}
+ */
+function selectRootFiles(lsTreeZ, excluded) {
+    const listed = new Set(excluded);
+    const seen = new Set();
+    const files = [];
+    for (const record of lsTreeZ.split('\0')) {
+        if (!record) continue;
+        const tab = record.indexOf('\t');
+        if (tab === -1) throw new Error(`cannot read the merge's file list (${JSON.stringify(record)})`);
+        const [mode, type, oid] = record.slice(0, tab).split(' ');
+        const path = record.slice(tab + 1);
+        if (listed.has(path)) {
+            seen.add(path);
+            continue;
+        }
+        if (!isCountedRootPath(path)) continue;
+        if (type !== 'blob' || (mode !== '100644' && mode !== '100755')) {
+            throw new Error(`${path} is not a regular file in the merge`);
+        }
+        files.push({ path, oid });
+    }
+    const missing = excluded.find((name) => !seen.has(name));
+    if (missing !== undefined) {
+        throw new Error(`${EXCLUDED_FILE} names ${missing}, which is not a root-level .js file in the merge`);
     }
     return files;
 }
@@ -397,6 +472,7 @@ module.exports = {
     RENDERER,
     CEILING_FILE,
     COMBINED_CEILING_FILE,
+    EXCLUDED_FILE,
     countLines,
     parseCeiling,
     selectUpdates,
@@ -404,4 +480,7 @@ module.exports = {
     decide,
     isCountedCorePath,
     selectCoreFiles,
+    isCountedRootPath,
+    parseExcluded,
+    selectRootFiles,
 };
