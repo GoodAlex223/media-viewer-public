@@ -83,14 +83,14 @@ const pathOf = (page, name) =>
  */
 async function refuseInMainOnce(app, op, name, code) {
     await app.evaluate(
-        (_electron, { op, name, code }) => {
+        (_electron, stub) => {
             const fsp = process.getBuiltinModule('fs').promises;
-            const original = fsp[op];
+            const original = fsp[stub.op];
             global.__mvRefused = 0;
-            fsp[op] = async (p, ...rest) => {
-                if (global.__mvRefused === 0 && String(p).endsWith(name)) {
+            fsp[stub.op] = async (p, ...rest) => {
+                if (global.__mvRefused === 0 && String(p).endsWith(stub.name)) {
                     global.__mvRefused++;
-                    throw Object.assign(new Error(`${code}: refused (E2E stub)`), { code });
+                    throw Object.assign(new Error(`${stub.code}: refused (E2E stub)`), { code: stub.code });
                 }
                 return original.call(fsp, p, ...rest);
             };
