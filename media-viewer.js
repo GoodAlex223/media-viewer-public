@@ -6783,6 +6783,7 @@ class MediaViewer {
                 );
             }
 
+            let tornDown = false; // a failure after the teardown below draws the screen again (G4)
             try {
                 const primaryFile = primarySide === 'left' ? leftFile : rightFile;
                 const primaryFolderPath = primaryAction === 'like' ? this.customLikeFolder : this.customDislikeFolder;
@@ -6818,6 +6819,7 @@ class MediaViewer {
                 }
 
                 // Cleanup both media in parallel before moving
+                tornDown = true;
                 const cleanupPromises = [];
                 if (this.leftMedia) {
                     cleanupPromises.push(this.cleanupCompareMedia('left'));
@@ -6868,8 +6870,15 @@ class MediaViewer {
                 });
 
                 if (!secondaryMoveResult.success) {
-                    // The first file moved: its undo puts it back once (PR #104 review round 2, #3).
+                    // The first file moved: its undo puts it back once (PR #104 review round 2, #3). The other file
+                    // stays on screen, as after a special move.
+                    const pairIndex = this.currentIndex;
                     this.removeFileFromList(primaryFile.path, { dropLabel: true });
+                    this.currentIndex = CompareQueue.cursorAfterSpecialMove(
+                        this.mediaFiles.findIndex((f) => f.path === secondaryFile.path),
+                        this.mediaFiles.length,
+                        pairIndex
+                    );
                     throw new Error(secondaryMoveResult.error);
                 }
 
@@ -6956,6 +6965,9 @@ class MediaViewer {
             } catch (error) {
                 console.error('Error moving compare files:', error);
                 this.showError(`Failed to move files: ${error.message}`);
+                if (tornDown) {
+                    await this.showMedia();
+                }
             }
         } finally {
             this._fileOpInFlight = false;

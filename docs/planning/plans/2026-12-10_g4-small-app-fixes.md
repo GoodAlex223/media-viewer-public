@@ -288,6 +288,15 @@ Frozen documents (specs, DONE, the archive) are not edited. Nothing in `CLAUDE.m
   - `registry.setEnabled` is synchronous, so toggle replies arrive in order.
   - The run skill's `key` command is a page key press, not OS input.
 
+### 2026-12-10 — PHASE: Implementation (native, Opus 5.5 · medium)
+
+- **Task 1, a failed pair move.** RED before the fix (`npx playwright test tests/e2e/rating-data-tail.test.js -g "move"`: 2 failed, 7 passed):
+  - "a pair whose first move fails is drawn again": `rating-data-tail.test.js:480`, `toEqual` diff `- "drawn": true` / `+ "drawn": false`.
+  - "a pair whose second move fails keeps the other file on screen": `:497`, `expect(screen.drawn).toBe(true)`, received `false`.
+  - "a pair move whose folder cannot be created keeps the pair up" passed on the unfixed code, as planned.
+  - Deviation: a plain file at the dislike path does not fail the create, since main's `check-folder-exists` is `fs.access`, so it reads as an existing folder. The case instead removes the folder and has main's `mkdir` refuse it once (`EPERM`). The stub helper became `refuseInMainOnce(app, op, name, code)`, for both `rename` and `mkdir`.
+  - GREEN after the fix: 9 passed. Unit suite: 3,950 passed, 1 skipped.
+
 ## 5. Key Discoveries
 
 - **The Alt+F4 registration probably never worked on this machine.** It came from a 2025-12-26 fix (archive `2861f1d`) for "Alt+F4 doesn't close the application". At that time the renderer blocked nothing on Alt+F4, and another program has held the key since at least 2026-12-06 (error 1409, measured again on 2026-12-10).
