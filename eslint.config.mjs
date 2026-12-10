@@ -17,7 +17,7 @@
 //   3a. Web Workers                  — ml-worker.js, feature-worker.js, the similarity module's sorting-worker.js
 //                                      (a classic worker in a module folder: 2f's rules, 3a's script parsing, P1b D10)
 //   3a-jxl. Module Web Workers       — jxl-decode-worker.js (an ES module worker)
-//   3b. Shared libs (worker+browser) — feature-extractor.js, ml-model.js, media-formats.js
+//   3b. Shared libs (worker+browser) — feature-extractor.js, ml-model.js, media-formats.js, feature-cache-transport.js
 //   4.  Unit tests (Vitest)          — tests/**/*.js (excl. e2e)
 //   5a. E2E helpers (CJS)            — tests/e2e/**/*.cjs
 //   5b. E2E tests (Playwright)       — tests/e2e/**/*.js, playwright.config.js
@@ -444,7 +444,9 @@ export default [
         },
     },
 
-    // 3b. Shared libraries loaded via importScripts and browser <script> (have conditional CJS export pattern)
+    // 3b. Shared libraries, linted for importScripts and browser <script>. feature-extractor.js, ml-model.js and
+    // media-formats.js have the conditional CJS export pattern; feature-cache-transport.js does not yet (only main.js
+    // requires it), and would need it before a page or a worker could load it.
     {
         files: ['feature-extractor.js', 'ml-model.js', 'media-formats.js', 'feature-cache-transport.js'],
         languageOptions: {

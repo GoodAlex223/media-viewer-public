@@ -289,6 +289,10 @@ Round 1's fixes were pushed with the owner's word: `9cee2de`, 18 commits, with a
   - The committed-list row reads the working tree, not the index. The push is the gate.
 - **From the reviewer's messages:** round 1's tested patch for findings 1 and 3 has the same logic as `b413809`, keyed on the ceiling's file name rather than a flag.
 
+### 2026-12-10 — PHASE: Review round 3 (`9cee2de..9bca6d6`)
+
+Round 2's wording fixes were pushed (`9bca6d6`), with a response on the PR. Round 3 is the reviewing session's own first-hand check; no forked review ran, since the delta is comments and docs only. It found no issues and one held-back note: ESLint block 3b's comments (`eslint.config.mjs:20` and `:447`) describe its files as having the conditional export, and line 20's summary leaves out `feature-cache-transport.js`. Fixed here (comments only) rather than sent to BACKLOG: the excluded list now cites block 3b as its rule, so the block's own description should be accurate. `feature-cache-transport.js` stays counted (the owner's call; listed again, 17,203).
+
 ## 5. Key Discoveries
 
 - `app-protocol.js` serves page code only from the root, `core/` and a module's `ui/`/`workers/`, and the CSP forbids inline script: the root is the only uncounted home for renderer code.
