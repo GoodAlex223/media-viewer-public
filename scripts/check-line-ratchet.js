@@ -18,7 +18,9 @@
 //
 // A main that is itself over a ceiling (two PRs that each fitted the slack, a SKIP, a web-UI commit)
 // does not blame a branch that adds no lines to it: that branch passes with a note naming main's overage.
-// A branch that adds lines, and any push to main itself, still refuse, and say whose overage it is. A main
+// A branch that adds lines, and any push to main itself, still refuse, and say whose overage it is. On the
+// combined ceiling only a main whose list parses gets that comparison: main's ceiling was set for a count
+// without the list, so every root `.js` counted against it would always read as main's overage. A main
 // with no file for a ceiling yet (before this check reaches it) passes that ceiling with a note.
 //
 // Fails closed: a failed fetch or merge, an unreadable or unparsable file, a counted file, ceiling file or list
@@ -207,7 +209,7 @@ function isCountedRootPath(path) {
  */
 function parseExcluded(text) {
     const names = text
-        .replace(/^﻿/, '')
+        .replace(/^\uFEFF/, '')
         .split(/\r?\n/)
         .map((line) => line.trim())
         .filter((line) => line && !line.startsWith('#'));
@@ -309,13 +311,15 @@ if (require.main === module) {
     };
 
     // The two ceilings, checked in this order: what each counts in a tree (given the renderer's lines and the
-    // tree's excluded list), how its messages name the count, and what its over-advice says to shrink.
+    // tree's excluded list), whether that count reads the list, how its messages name the count, and what its
+    // over-advice says to shrink.
     const CEILINGS = [
         { file: CEILING_FILE, what: RENDERER, shrink: RENDERER, count: (_tree, renderer) => renderer },
         {
             file: COMBINED_CEILING_FILE,
             what: `${RENDERER} + core/ + root .js`,
             shrink: `${RENDERER}, core/ or a root .js file`,
+            usesList: true,
             count: (tree, renderer, excluded) => renderer + outsideLines(tree, excluded),
         },
     ];
@@ -361,17 +365,24 @@ if (require.main === module) {
             return mainListValue;
         };
 
-        // origin/main's own count and ceiling for `ceil`, counted with main's own list (none: every root `.js`), read
-        // when the merge alone would mislead; null if unreadable.
+        // origin/main's own count and ceiling for `ceil`, read when the merge alone would mislead; null if unreadable,
+        // and then no ceiling gets the over-main pass. A count that reads the list uses main's own, and is null while
+        // main has none that parses: main's ceiling was set for a count without the list, so counting every root
+        // `.js` against it made main read as over and passed a branch over the ceiling it set (PR #8 review). The
+        // renderer's ceiling never reads the list, so main's list never costs it the pass.
         const mainState = (ceil) => {
             try {
                 const tree = text(mainTree);
+                let excluded = [];
+                if (ceil.usesList) {
+                    const list = mainList();
+                    if (list === null || list.names === null) return null;
+                    excluded = list.names;
+                }
                 const renderer = readBlob(tree, RENDERER);
                 const ceilingBlob = readBlob(tree, ceil.file);
                 const ceiling = ceilingBlob && parseCeiling(ceilingBlob.toString('utf8'));
-                const list = mainList();
-                const excluded = list === null ? [] : list.names;
-                return renderer && ceiling && excluded
+                return renderer && ceiling
                     ? { count: ceil.count(tree, countLines(renderer), excluded), ceiling }
                     : null;
             } catch (_err) {

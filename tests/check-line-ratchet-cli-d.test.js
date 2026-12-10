@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { R, C, K, CORE, body, ceiling, useRatchetRepo } from './ratchet-repo-harness.js';
+import { R, C, K, X, CORE, body, ceiling, excluded, useRatchetRepo } from './ratchet-repo-harness.js';
 
 // The CLI on a real repo with a local origin, part D: the combined ceiling (G2), media-viewer.js plus every .js file
 // under core/ against scripts/renderer-core-line-ceiling.txt, measured on the same merge as the renderer's own ceiling
-// (spec 2026-12-06-g2-push-gate-design.md § 6). See ratchet-repo-harness.js.
+// (spec 2026-12-06-g2-push-gate-design.md § 6). The root-level .js files it also counts since 2026-12-10 are in parts E
+// and F. See ratchet-repo-harness.js.
 describe('CLI on a real repo with a local origin (D): the combined ceiling', { timeout: 120_000 }, () => {
     const repo = useRatchetRepo();
 
@@ -99,8 +100,9 @@ describe('CLI on a real repo with a local origin (D): the combined ceiling', { t
     });
 
     describe('a main over its combined ceiling', () => {
+        // Main holds a list (empty): a main without one gets no over-main pass on this ceiling (part F, root 19).
         const setup = () => {
-            const m = repo.commit(b2(), { [CORE]: body(23) }, 'M');
+            const m = repo.commit(b2(), { [CORE]: body(23), [X]: excluded() }, 'M');
             repo.publishMain(m);
             return { m, tip: repo.commit(m, { 'docs/a.md': 'a\n' }, 'tip') };
         };

@@ -95,4 +95,49 @@ describe('CLI on a real repo with a local origin (F): root-level refusals', { ti
             'link.js is not a regular file in the merge'
         );
     });
+
+    // PR #8 review, finding 1. Main from before the list, at its old combined ceiling of 120 (100 + 20, root files not
+    // counted). Counted with every root .js, that main reads as 190 over 120, so a branch over the new ceiling it sets
+    // would get the over-main pass.
+    it('root 19: gives no over-main pass on the combined ceiling while main has no list', () => {
+        const b = repo.commit(
+            null,
+            {
+                [R]: body(100),
+                [CORE]: body(20),
+                'compare-queue.js': body(30),
+                'main.js': body(40),
+                [C]: ceiling(100),
+                [K]: ceiling(120),
+            },
+            'before the list'
+        );
+        repo.publishMain(b);
+        const tip = repo.commit(
+            b,
+            { [X]: excluded('main.js'), [K]: ceiling(150), 'compare-queue.js': body(31) },
+            'tip adds the list and grows a counted root file'
+        );
+        const r = repo.run([repo.branch(tip)]);
+        repo.expectRefused(r, `${LABEL} 151 lines, ceiling 150 — over by 1`);
+        expect(r.stderr).not.toContain('adds no lines');
+    });
+
+    // PR #8 review, finding 3. The renderer's ceiling never reads the list, so a list on main that does not parse must
+    // not cost it the over-main pass.
+    it('root 20: a list on main that does not parse leaves the renderer ceiling its over-main pass', () => {
+        const m = repo.commit(
+            b3(),
+            { [R]: body(101), [K]: ceiling(151), [X]: 'core/a.js\n' },
+            'main: over, list broken'
+        );
+        repo.publishMain(m);
+        const tip = repo.commit(m, { [X]: excluded('main.js'), 'docs/a.md': 'a\n' }, 'tip repairs the list');
+        repo.expectPassed(
+            repo.run([repo.branch(tip)]),
+            'media-viewer.js 101 lines, ceiling 100 — over by 1, but origin/main is itself over its ceiling ' +
+                '(101 lines, ceiling 100) and this push adds no lines. Fix main.',
+            `${LABEL} 151 lines, ceiling 151 — at the ceiling`
+        );
+    });
 });
