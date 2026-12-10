@@ -17,7 +17,7 @@
 
 ## 2. Decisions (the user's, 2026-12-10)
 
-- **D1 Count by default.** The combined ceiling counts every root-level `.js` file except those on a committed, named list of files that are not renderer code (main process, the preload bridge, main-only shared files, test configs). A new root-level file is counted automatically; only a visible edit to that list excludes one.
+- **D1 Count by default.** The combined ceiling counts every root-level `.js` file except those on a committed, named list of files that are not renderer code (main process, the preload bridge, main-only shared files, test configs). A new root-level file is counted automatically; only a visible edit to that list excludes one. Adding a name takes its lines out of the count, the same as raising the ceiling, so it is asked first like any raise (a side agent's note, relayed by the user on 2026-12-10); the list's 15 names (§ 3) are approved with this design.
 - **D2 The combined ceiling is re-set to the wider count**, asked with the exact number before it is written (any ceiling change is the user's call, since 2026-11-14). Measured today on `2922c0e`: 11,543 + 5,632 (17 files) = **17,175**. The renderer-alone ceiling (9,911) does not change.
 - **D3 G-7 keeps its 11,945 target as the end-of-v2 goal**, and reads "over" until later phases move their files out: about 4,700 of the 5,632 lines are code that v2 moves into modules (tournament, AI sort, features) or deletes (face detection, spec § 5.3), and the spec already planned for `zoom.js` to be counted once it moves into `core/` (§ 11.1, P7).
 
