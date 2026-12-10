@@ -306,6 +306,11 @@ Frozen documents (specs, DONE, the archive) are not edited. Nothing in `CLAUDE.m
   - The real app again: the text's top is 13 px inside the box (the padding), and "💾 Cache:" shows. Both screenshots are kept out of the repo, since they show a local user path: `%APPDATA%\media_viewer\research\2026-12-10-g4-notice-wrap\` (`before-align-fix.png`, `after.png`).
 - **Task 4, the Modules panel.** RED before the fix (`npx vitest run tests/modules-panel.test.js`: 1 failed, 20 passed): "a reply leaves a row that is still saving as it is, and keeps every row's box" fails at `:247`, `expect(boxes()[0]).toBe(boxA)` (`Object.is` equality: a new element). The control, "rebuilds the rows when the modules differ", passed.
   - GREEN after the fix: 21 passed. `tests/e2e/modules.test.js`: 9 passed.
+- **Task 5, Alt+F4.**
+  - The user's "before" press, `npm start` on `2bd3281` with `main.js` unchanged: "the window closed".
+  - The tests changed first. `npx vitest run tests/window-mode.test.js`: 9 failed, 5 passed. The eight `readWindowMode` rows got `registerAltF4` back, and "registers nothing system-wide" failed, since `main.js` still named `globalShortcut`.
+  - The registration, its import and `unregisterAll` were removed, with the comments that named them. Then `tests/window-mode.test.js` passed (14), and `tests/e2e/window-hidden.test.js` passed (1).
+  - The user's "after" press, on the changed working tree: "the window closed". It matches.
 
 ## 5. Key Discoveries
 

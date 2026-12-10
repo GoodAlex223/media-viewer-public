@@ -1,6 +1,6 @@
 // G2: the test window mode (main/window-mode.js). One test-only variable, set by launchApp(), turns the app window
-// hidden, keeps its page unthrottled and leaves the system-wide Alt+F4 alone. The visible branch is proven here, so no
-// E2E test has to flash a window to prove it (spec 2026-12-06-g2-push-gate-design.md § 5.3 item 4).
+// hidden and keeps its page unthrottled. The visible branch is proven here, so no E2E test has to flash a window to
+// prove it (spec 2026-12-06-g2-push-gate-design.md § 5.3 item 4).
 import { describe, it, expect } from 'vitest';
 import { createRequire } from 'module';
 import fs from 'fs';
@@ -11,7 +11,6 @@ const { HIDE_WINDOW_ENV, readWindowMode } = require('../main/window-mode');
 const VISIBLE = {
     show: true,
     backgroundThrottling: true,
-    registerAltF4: true,
     limitFrameRate: true,
     showErrorBox: true,
 };
@@ -25,11 +24,10 @@ describe('readWindowMode', () => {
         expect(readWindowMode({ MV_E2E_HIDE_WINDOW: value })).toEqual(VISIBLE);
     });
 
-    it('hides the window and its error box, keeps the page unthrottled, lifts the frame rate limit and leaves Alt+F4 alone for "1"', () => {
+    it('hides the window and its error box, keeps the page unthrottled and lifts the frame rate limit for "1"', () => {
         expect(readWindowMode({ MV_E2E_HIDE_WINDOW: '1' })).toEqual({
             show: false,
             backgroundThrottling: false,
-            registerAltF4: false,
             limitFrameRate: false,
             showErrorBox: false,
         });
@@ -41,8 +39,7 @@ describe('readWindowMode', () => {
 });
 
 // main.js's wiring, pinned at the source as tests/main-hardening.test.js pins the ffmpeg flag: no E2E check can tell
-// two of these apart on the dev machine. Under Playwright's launch the page stays visible whatever backgroundThrottling
-// says, and another program holds Alt+F4 there, so isRegistered('Alt+F4') reads false whether main tried or not
+// these apart on the dev machine. Under Playwright's launch the page stays visible whatever backgroundThrottling says
 // (G2 plan § 4, 2026-12-06).
 describe('main.js applies the window mode', () => {
     const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf-8');
@@ -78,9 +75,9 @@ describe('main.js applies the window mode', () => {
         expect(stub.index).toBeLessThan(main.indexOf('app.whenReady()'));
     });
 
-    it('registers Alt+F4 only when the mode says so, and nothing else system-wide', () => {
-        const registers = [...main.matchAll(/globalShortcut\.register\(/g)];
-        expect(registers).toHaveLength(1);
-        expect(main).toMatch(/if \(WINDOW_MODE\.registerAltF4\) \{\n\s*globalShortcut\.register\('Alt\+F4',/);
+    // G4: the app registers no system-wide key, Alt+F4 included: Windows closes the window on Alt+F4 itself, and
+    // another program may hold the key (RegisterHotKey error 1409 on the dev machine, 2026-12-06 and 2026-12-10).
+    it('registers nothing system-wide', () => {
+        expect(main).not.toMatch(/globalShortcut/);
     });
 });
