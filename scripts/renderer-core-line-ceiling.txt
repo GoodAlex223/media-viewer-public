@@ -1,8 +1,13 @@
 # The combined line ceiling: media-viewer.js plus every .js file under core/, at any depth, case folded (G2, spec
-# docs/superpowers/specs/2026-12-06-g2-push-gate-design.md § 6). .husky/pre-push refuses a push whose merge into
-# origin/main carries more lines than this, and a push to main while this is above the count, as it does for the
-# renderer alone in scripts/renderer-line-ceiling.txt; moving renderer code into core/ no longer lowers the checked
-# count without shrinking anything. Raising it is an explicit edit here, and the owner is asked first.
+# docs/superpowers/specs/2026-12-06-g2-push-gate-design.md § 6), plus every root-level .js file, case folded, not
+# named in scripts/renderer-line-ceiling-excluded.txt (G2 of 2026-12-10, spec
+# docs/superpowers/specs/2026-12-10-g2-gate-and-tooling-fixes-design.md § 3). .husky/pre-push refuses a push whose
+# merge into origin/main carries more lines than this, and a push to main while this is above the count, as it does
+# for the renderer alone in scripts/renderer-line-ceiling.txt; moving renderer code into core/ or into a root-level
+# file no longer lowers the checked count without shrinking anything. Raising it, or adding a name to the excluded
+# list, is an explicit edit, and the owner is asked first.
 # Started at 11,543 (media-viewer.js 9,911 + core/*.js 1,632, measured 2026-12-06 on bcc7bc9), by the owner's ruling
 # of 2026-12-06 over GOALS G-7's 11,945: a ceiling with 402 lines of headroom is not a ratchet.
-11543
+# Re-set 11,543 -> 17,175 by G2 of 2026-12-10, when the count widened to the root-level renderer files
+# (9,911 + 1,632 + 5,632 in 17 files, measured on 2922c0e), with the owner's approval of the number (spec D2).
+17175
