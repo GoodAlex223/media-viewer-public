@@ -65,7 +65,7 @@ npm run lint          # ESLint (lint:fix to auto-fix)
 npm run format        # Prettier (format:check to verify only)
 # No type checking (plain JavaScript)
 # Husky pre-commit: secret scan -> docs-index guard -> CLAUDE.md size warning (never blocks) -> lint-staged -> unit tests
-# Husky pre-push: line ratchet (refuses a merge over scripts/renderer-line-ceiling.txt, or with core/ over scripts/renderer-core-line-ceiling.txt) -> conditional E2E, hidden windows (skipped when a push changes only paths the app never loads)
+# Husky pre-push: line ratchet (refuses a merge over scripts/renderer-line-ceiling.txt, or with core/ and the root-level renderer files over scripts/renderer-core-line-ceiling.txt) -> conditional E2E, hidden windows (skipped when a push changes only paths the app never loads)
 # Per-check bypass: SKIP=<check> git commit|push — secrets, docs-index, lint-staged, vitest | ratchet, e2e (see CLAUDE.md)
 ```
 

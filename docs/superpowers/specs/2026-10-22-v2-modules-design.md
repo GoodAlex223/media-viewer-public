@@ -1085,6 +1085,10 @@ non-goal.
     features, AI and bulk/like-or-skip ~2,500–3,000; tournament glue ~1,050. That leaves roughly 6,300–6,900.
   - P7's core splits (ZoomManager, CompareManager, and the core services moved to `core/*.js`) close the rest.
   - P7's exit criterion is this target; P6b's is the per-phase rule below.
+  - *Note (2026-12-10, G2):* the ratchet's combined count now also takes every root-level `.js` file not named in
+    `scripts/renderer-line-ceiling-excluded.txt`: 17,175 lines that day (9,911 + 1,632 + 5,632 in 17 root files). This
+    target keeps its 11,945 as the end-of-v2 goal and reads over until P4–P6 move their files out
+    ([G2 spec](2026-12-10-g2-gate-and-tooling-fixes-design.md) D3).
 - **The renderer may not grow, with teeth (C).** Every phase's exit criteria include "net `wc -l
   media-viewer.js` ≤ 0", measured in the phase's PR. The never-blocking warning this week's G5 is weighing
   cannot enforce an anti-goal on its own. A blocking check that ratchets the ceiling down after each phase is the
