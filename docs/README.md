@@ -34,6 +34,7 @@ Central index for all project documentation.
 
 | Document                    | Purpose                               |
 |-----------------------------|---------------------------------------|
+| [G4 Small App Fixes Plan](planning/plans/2026-12-10_g4-small-app-fixes.md) | From the approved [G4 Small App Fixes][] spec: a failed pair move draws again, a skip at the last pair keeps its partner, long notices wrap, the Modules panel updates rows in place, no system-wide Alt+F4 |
 
 
 [G4 Strategic-Doc Refresh Plan]: archive/plans/2026-07-12_g4-strategic-docs-refresh.md
