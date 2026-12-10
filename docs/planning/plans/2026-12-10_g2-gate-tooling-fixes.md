@@ -245,6 +245,32 @@ Ledger in the git-ignored `.superpowers/sdd/2026-12-10_g2-gate-tooling-fixes/pro
 - **Task 7**: § 7.
 - **Final review**: not the in-session reviewer of the executing skill. By the user's standing rule, it is `/code-review` at `xhigh` in a separate session, asked first with the diff's size.
 
+### 2026-12-10 — PHASE: Review round 1 (`/code-review xhigh`, separate session)
+
+Pushed with the user's word (ratchet at both ceilings, E2E `SKIP`); [PR #8](https://github.com/GoodAlex223/media-viewer-public/pull/8), 13 commits, head `a29abef`. The review came as one PR comment: 9 findings and 3 held-back notes. The reviewing session checked every candidate first-hand; each was checked again here at its coordinates before acting.
+
+- **Fixed**, each test run failing first:
+  - **1 and 3** `b413809`. On the combined ceiling, main's count now needs main's own list, and it must parse; with no list, or one that does not parse, there is no over-main pass. The renderer ceiling never reads the list.
+    - Row root 19 failed first: it exited 0 with "origin/main is itself over its ceiling (190 lines, ceiling 120)", the fail-open the reviewer reproduced.
+    - Row root 20 failed first too: it was refused.
+    - Only combined 7a changed: its main now holds an empty list.
+    - Also: the BOM strip is written as an escape (held-back note 2).
+  - **2** `08d05f5`. No `\b` before `hf_` or `sk-ant-`. Three positive rows failed first. The tracked tree has no hits without it.
+  - **6–9** `0162783`:
+    - CLAUDE.md's pre-push sentence names the list among what refuses.
+    - Stale comments fixed: the harness, the unit file's header, and part D's header (same class).
+    - A row for the committed list, planted in a copy to prove it fails: a missing name, a wrong case, an unparsable line and a folder each fail it, and both controls pass.
+- **The owner's calls, asked:**
+  - 4: the no-list fallback is the spec's own choice; the reviewer and the executor recommend keeping it.
+  - 5: `media-formats.js` and `feature-cache-transport.js` stay on the list or are counted (+57, ceiling 17,232).
+- **Held back, as the reviewer held them:**
+  - A list on main that is not a regular file makes `mainList()` throw outside `mainState`, so every push is refused and the message says "in the merge" about main's tree. It fails closed, and only a SKIP or web-UI commit could put such a file on main.
+  - The stale-branch advice after the merge: § 6.
+- **A parallel actor in the checkout.** `b413809` and `08d05f5` were committed at 06:03–06:04, while my full-suite run was going. The committer was an actor carrying this session's own `Claude-Session` trailer, working from my uncommitted edits.
+  - My next commit then took the files already staged, under the findings-1/3 message.
+  - The content matched what was tested, blob for blob.
+  - That HEAD's message was reworded (`061482a` → `0162783`); nothing was pushed.
+
 ## 5. Key Discoveries
 
 - `app-protocol.js` serves page code only from the root, `core/` and a module's `ui/`/`workers/`, and the CSP forbids inline script: the root is the only uncounted home for renderer code.
@@ -254,6 +280,7 @@ Ledger in the git-ignored `.superpowers/sdd/2026-12-10_g2-gate-tooling-fixes/pro
 ## 6. Future Improvements
 
 - **`.superpowers/` is outside Prettier's and ESLint's ignores** (🟤, S). `.superpowers/sdd/` is git-ignored only by its own nested `.gitignore`, like the scan folders, so a `.js` or `.json` an executor leaves in a plan's workspace fails `npm run format:check`, as one did in Task 6. ESLint's flat config reads no `.gitignore`, and its global ignores (`eslint.config.mjs`) do not name the folder, so `npm run lint` would lint such a `.js` too (not seen failing: none was there during the lint run). Candidate: `.superpowers/` in `.prettierignore` and in ESLint's global ignores. Affected: `.prettierignore`, `eslint.config.mjs`.
+- **Closeout note, not a BACKLOG entry: a branch cut before the merge runs its old script.** That script tells it to lower the combined ceiling to about 11,543 (PR #8 review, held-back note 3). At closeout, run `git branch -a --no-merged origin/main`. If a branch is in flight, its owner merges `main` first. When the review checked, none was.
 
 ## 7. Testing
 
@@ -270,3 +297,9 @@ Tasks 1, 2, 4 and 5 each start with rows that fail on today's code; Task 3 measu
 - `check-e2e-needed.js` for the branch: `SKIP`.
 - `check-line-ratchet.js` for the branch: `media-viewer.js 9911 lines, ceiling 9911 — at the ceiling` and `media-viewer.js + core/ + root .js 17175 lines, ceiling 17175 — at the ceiling`, exit 0.
 - Diff against `main` (`2922c0e`): 21 files, +975 / −60; scripts and tests alone, 13 files, +657 / −54.
+
+Review round 1, on `0162783`:
+- `npx vitest run`: 92 files, **3,950 passed, 1 skipped** (+6: rows root 19 and 20, three token rows, the committed-list row).
+- ESLint on the changed files: 0 problems. `npx prettier --check .`: all files pass.
+- `check-line-ratchet.js` for the branch: both counts at their ceilings (9,911 and 17,175), exit 0. `check-e2e-needed.js`: `SKIP`.
+- Diff against `main`: 21 files, +1,094 / −67; `scripts/` and `tests/` alone, 12 files, +748 / −61.
