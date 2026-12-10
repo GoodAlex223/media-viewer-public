@@ -14,6 +14,7 @@ import {
     createTempFixtureDir,
     grantFolder,
     waitForMedia,
+    sessionLogPath,
     MODULE_FIXTURES_DIR,
 } from './helpers/electron-app.js';
 
@@ -64,12 +65,6 @@ async function openModules(page) {
 async function closeModules(page) {
     await page.keyboard.press('Escape');
     await expect(page.locator('#helpOverlay')).not.toHaveClass(/\bshow\b/);
-}
-
-// This launch's own session log. The logs folder is shared with every other E2E launch, so the newest file in it may
-// be another app's (PR #100 review #15).
-async function sessionLogPath(electronApp) {
-    return electronApp.evaluate(() => global.__mvLogPath);
 }
 
 // The app still works with these modules: a folder loads and a like moves a file.
@@ -219,7 +214,13 @@ test.describe('v2 P1a: the module host', () => {
         });
         const logPath = await sessionLogPath(electronApp);
         const closed = electronApp.waitForEvent('close');
-        await page.locator('#modulesRestartBtn').click();
+        // The click closes the app, and a Playwright click still in flight when that close lands throws "Target page…
+        // closed" (G1 flake #4, shown by a forced-order probe). Dispatched from a timer, the click runs only after this
+        // evaluate has replied, so the close can never overtake it.
+        const restartBtn = page.locator('#modulesRestartBtn');
+        await expect(restartBtn).toBeVisible();
+        await expect(restartBtn).toBeEnabled();
+        await restartBtn.evaluate((b) => setTimeout(() => b.click(), 0));
         await closed;
         const log = await readFile(logPath, 'utf8');
         const asked = log.indexOf('Restart requested');

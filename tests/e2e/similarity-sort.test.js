@@ -1,8 +1,16 @@
 import { test, expect } from '@playwright/test';
 import { existsSync } from 'fs';
-import { readFile } from 'fs/promises';
+import { mkdtemp, readFile } from 'fs/promises';
+import { tmpdir } from 'os';
 import { join } from 'path';
-import { launchApp, closeApp, loadFolder, seedLocalStorage, createTempFixtureDir } from './helpers/electron-app.js';
+import {
+    launchApp,
+    closeApp,
+    loadFolder,
+    seedLocalStorage,
+    createTempFixtureDir,
+    removeProfileDir,
+} from './helpers/electron-app.js';
 
 // G2 PR 1: the similarity sort's end. A run the user acted during ends with a sticky "Show" instead of moving
 // them; Cancel keeps the finished hashes and leaves the list alone; a folder switch makes a running sort stale.
@@ -383,10 +391,9 @@ test.describe('Similarity sort: Show, Cancel and folder switch', () => {
 });
 
 // v2 P1b (plan Task 12 Step 2; Review Focus 4–5): the similarity module keeps an existing user's settings, puts its
-// picker back on vptree when CLIP is switched off, and the app works without it. The E2E profile's localStorage is
-// shared across launches, so each case puts back what it changed.
+// picker back on vptree when CLIP is switched off, and the app works without it.
 test.describe('the similarity module: settings, CLIP off, and the app without it (v2 P1b)', () => {
-    let electronApp, page, tmpFixtures;
+    let electronApp, page, tmpFixtures, profileDir;
 
     test.afterEach(async () => {
         // closeApp's own throw (an uncaught error main recorded, G2) must fail the test, so it is not caught here.
@@ -398,7 +405,10 @@ test.describe('the similarity module: settings, CLIP off, and the app without it
             if (tmpFixtures) {
                 await tmpFixtures.cleanup().catch(() => {});
             }
-            electronApp = page = tmpFixtures = undefined;
+            if (profileDir) {
+                await removeProfileDir(profileDir);
+            }
+            electronApp = page = tmpFixtures = profileDir = undefined;
         }
     });
 
@@ -413,41 +423,29 @@ test.describe('the similarity module: settings, CLIP off, and the app without it
 
     test("an existing user's saved algorithm reaches the picker at launch (Review Focus 5)", async () => {
         tmpFixtures = await createTempFixtureDir();
-        ({ electronApp, page } = await launchApp());
-        const original = await page.evaluate(() => localStorage.getItem('sortAlgorithm'));
-        try {
-            await setStorage(page, 'sortAlgorithm', 'mst'); // as a build before v2 saved it: the raw key
-            await closeApp(electronApp);
-            ({ electronApp, page } = await launchApp());
-            await page.evaluate(() => window.mediaViewer.moduleHost.ready);
-            await loadFolder(page, tmpFixtures.dir);
-            await expect(page.locator('#sortAlgorithmSelect')).toHaveValue('mst');
-            expect(await page.evaluate(() => window.mediaViewer.modules.similarity.sortAlgorithm)).toBe('mst');
-        } finally {
-            await setStorage(page, 'sortAlgorithm', original);
-        }
+        // One profile across both launches (G1): the second must see what the first saved.
+        profileDir = await mkdtemp(join(tmpdir(), 'mv-e2e-sort-profile-'));
+        ({ electronApp, page } = await launchApp({ profileDir }));
+        await setStorage(page, 'sortAlgorithm', 'mst'); // as a build before v2 saved it: the raw key
+        await closeApp(electronApp);
+        ({ electronApp, page } = await launchApp({ profileDir }));
+        await page.evaluate(() => window.mediaViewer.moduleHost.ready);
+        await loadFolder(page, tmpFixtures.dir);
+        await expect(page.locator('#sortAlgorithmSelect')).toHaveValue('mst');
+        expect(await page.evaluate(() => window.mediaViewer.modules.similarity.sortAlgorithm)).toBe('mst');
     });
 
     test('switching CLIP off with CLIP selected puts the picker back on vptree (Review Focus 4)', async () => {
         tmpFixtures = await createTempFixtureDir();
         ({ electronApp, page } = await launchApp());
         await loadFolder(page, tmpFixtures.dir);
-        const [algorithm, clipOn] = await page.evaluate(() => [
-            localStorage.getItem('sortAlgorithm'),
-            document.getElementById('clipFeaturesToggle').checked,
-        ]);
-        try {
-            await setClip(page, true);
-            const select = page.locator('#sortAlgorithmSelect');
-            await select.selectOption('clip');
-            await setClip(page, false);
-            await expect(select).toHaveValue('vptree');
-            expect(await page.evaluate(() => localStorage.getItem('sortAlgorithm'))).toBe('vptree');
-            expect(await page.evaluate(() => window.mediaViewer.modules.similarity.sortAlgorithm)).toBe('vptree');
-        } finally {
-            await setClip(page, clipOn);
-            await setStorage(page, 'sortAlgorithm', algorithm);
-        }
+        await setClip(page, true);
+        const select = page.locator('#sortAlgorithmSelect');
+        await select.selectOption('clip');
+        await setClip(page, false);
+        await expect(select).toHaveValue('vptree');
+        expect(await page.evaluate(() => localStorage.getItem('sortAlgorithm'))).toBe('vptree');
+        expect(await page.evaluate(() => window.mediaViewer.modules.similarity.sortAlgorithm)).toBe('vptree');
     });
 
     test("with the module off, the sort slot is empty and the AI sort's Restore Order still works", async () => {

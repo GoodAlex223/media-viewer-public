@@ -1,4 +1,7 @@
 import { test, expect } from '@playwright/test';
+import { mkdtemp } from 'fs/promises';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import {
     launchApp,
     closeApp,
@@ -7,6 +10,7 @@ import {
     waitForNotification,
     seedLocalStorage,
     createTempFixtureDir,
+    removeProfileDir,
 } from './helpers/electron-app.js';
 
 // The properties that matter, stated as behaviour rather than as internals:
@@ -27,12 +31,8 @@ import {
 //      in the suite that drives main.js's read-ml-model-cache / write-ml-model-cache handlers
 //      through their real fs.readFile/JSON.parse/fs.writeFile/fs.rename path.
 //
-// NOTE on shared state: this app has no --user-data-dir test isolation. Every 'trained' sort in
-// this file writes a real entry to the developer's own <userData>/ml-model-cache.json (capped at
-// MlTrainingManager.MODEL_CACHE_LIMIT = 5 entries, oldest evicted) and to the real localStorage.
-// Each fixture directory is `mkdtemp`-randomized per run, so every fingerprint here is novel —
-// there is no collision risk with other test files or with a developer's own real usage, only a
-// bounded, harmless accumulation of stale entries referencing now-deleted temp folders.
+// NOTE on state: every test here runs on its own temp profile (G1), so the model cache a 'trained' sort writes to
+// <userData>/ml-model-cache.json is that test's alone; the restart test relaunches on the same profile to read it.
 //
 // NOTE on the version-handshake race: an earlier version of this file worked around a real
 // pre-existing race (initializeMlWorker/initializeFeaturePool's fire-and-forget version-probe
@@ -49,10 +49,8 @@ import {
  * Force ML prediction on and CLIP off for the CURRENT live instance. seedLocalStorage only
  * writes localStorage and syncs the three folder keys onto the instance (see its own doc
  * comment) — enableClipFeatures/isMlEnabled are read once at construction time and are never
- * re-synced. This app's localStorage and ml-model-cache.json are both real, persistent,
- * unscoped per-test state (no --user-data-dir isolation), so a value left over from a previous
- * run or from ordinary manual use of the app would otherwise leak in here. Mirrors the verified
- * pattern in clip-graceful-degradation.test.js.
+ * re-synced, so the instance is set too. Mirrors the verified pattern in
+ * clip-graceful-degradation.test.js.
  */
 async function seedTrainingState(page, likeDir, dislikeDir) {
     await seedLocalStorage(page, {
@@ -93,14 +91,17 @@ async function sortAndConfirmCompleted(page, expectedLength) {
 }
 
 test.describe('ML retrain skip', () => {
-    let electronApp, page, srcA, srcB, likes, dislikes;
+    let electronApp, page, srcA, srcB, likes, dislikes, profileDir;
 
+    // Each test's own profile, kept across its launches (G1): the restart test reads back the model cache its first
+    // launch wrote to userData.
     test.beforeEach(async () => {
         srcA = await createTempFixtureDir();
         srcB = await createTempFixtureDir();
         likes = await createTempFixtureDir();
         dislikes = await createTempFixtureDir();
-        ({ electronApp, page } = await launchApp());
+        profileDir = await mkdtemp(join(tmpdir(), 'mv-e2e-ml-profile-'));
+        ({ electronApp, page } = await launchApp({ profileDir }));
         await seedTrainingState(page, likes.dir, dislikes.dir);
     });
 
@@ -110,6 +111,9 @@ test.describe('ML retrain skip', () => {
         }
         for (const dir of [srcA, srcB, likes, dislikes]) {
             if (dir) await dir.cleanup().catch(() => {});
+        }
+        if (profileDir) {
+            await removeProfileDir(profileDir);
         }
     });
 
@@ -246,7 +250,7 @@ test.describe('ML retrain skip', () => {
         // above wrote via write-ml-model-cache — the real fs.readFile/JSON.parse and
         // fs.writeFile/fs.rename path, not a mock.
         await closeApp(electronApp);
-        ({ electronApp, page } = await launchApp());
+        ({ electronApp, page } = await launchApp({ profileDir }));
         await seedTrainingState(page, likes.dir, dislikes.dir);
         await loadFolder(page, srcA.dir);
         await waitForMedia(page);

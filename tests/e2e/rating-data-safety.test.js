@@ -12,6 +12,7 @@ import {
     createTempFixtureDir,
     grantFolder,
     waitForMedia,
+    sessionLogPath,
 } from './helpers/electron-app.js';
 
 async function waitForIdle(page) {
@@ -329,9 +330,6 @@ test.describe('G3 rating data safety', () => {
                 await mv.featureCacheStore.ensureRead();
                 const file = mv.mediaFiles[0];
                 mv.featureCacheStore.putFeature(mv.featureCacheStore.visit, file.path, new Float32Array(64).fill(0.5));
-                for (const k of ['customLikeFolder', 'customDislikeFolder', 'customSpecialFolder', 'recentFolders']) {
-                    localStorage.removeItem(k);
-                }
                 return file.name;
             });
             await electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
@@ -401,11 +399,8 @@ test.describe('G3 rating data safety', () => {
     });
 
     test.describe('member 7: main logs what it did not catch', () => {
-        async function newestSessionLog() {
-            const logsDir = await electronApp.evaluate(({ app }) => app.getPath('logs'));
-            const names = (await readdir(logsDir)).filter((n) => /^media-viewer-\d.*\.log$/.test(n)).sort();
-            return names.length > 0 ? readFile(join(logsDir, names[names.length - 1]), 'utf-8') : '';
-        }
+        // This launch's own log: the newest by name can be another launch's (G1, flake #1).
+        const ownSessionLog = async () => readFile(await sessionLogPath(electronApp), 'utf-8');
 
         test("an uncaught throw reaches the session log, and Electron's dialog still shows", async () => {
             await electronApp.evaluate(({ dialog }) => {
@@ -415,7 +410,7 @@ test.describe('G3 rating data safety', () => {
                     throw new Error('g3-uncaught-probe');
                 }, 0);
             });
-            await expect.poll(newestSessionLog, { timeout: 5000 }).toContain('g3-uncaught-probe');
+            await expect.poll(ownSessionLog, { timeout: 5000 }).toContain('g3-uncaught-probe');
             await expect.poll(() => electronApp.evaluate(() => global.__g3Boxes.length), { timeout: 5000 }).toBe(1);
         });
 
@@ -427,7 +422,7 @@ test.describe('G3 rating data safety', () => {
                     Promise.reject(new Error('g3-rejection-probe'));
                 }, 0);
             });
-            await expect.poll(newestSessionLog, { timeout: 5000 }).toContain('g3-rejection-probe');
+            await expect.poll(ownSessionLog, { timeout: 5000 }).toContain('g3-rejection-probe');
         });
     });
 });

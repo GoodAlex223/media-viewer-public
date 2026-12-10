@@ -34,6 +34,9 @@ Central index for all project documentation.
 
 | Document                    | Purpose                               |
 |-----------------------------|---------------------------------------|
+| [G1 E2E Side by Side Plan][] | From the approved [G1 E2E Side by Side][] spec (WEEKLY G1, Cleanup Week #7): per-launch E2E profile, the load flakes, closeApp's time limit, and the worker count sized to free memory; 10 tasks, awaiting the execution choice |
+
+[G1 E2E Side by Side Plan]: planning/plans/2026-12-09_g1-e2e-side-by-side.md
 
 [G4 Strategic-Doc Refresh Plan]: archive/plans/2026-07-12_g4-strategic-docs-refresh.md
 [G1 Bulk-Rate Follow-ups Plan]: archive/plans/2026-08-29_g1-bulk-rate-followups.md
@@ -308,6 +311,7 @@ Central index for all project documentation.
 | [G2 Rating-Data Tail][] | Approved 2026-11-19. Six held-back file- and rating-safety bugs from the PR #95 and PR #102 reviews, each shown failing on `main` first: a bulk label kept unless its file left the folder (the user's ruling), a folder switch mid-render that ends on the new folder's file (and the load-error toast's Remove refused mid-render, folded in by the user), a pair undo that keeps what came back, pairs recognised by a shared tag, a batch undo placed by neighbour, and a pending tournament pick written to its own folder. |
 | [v2 P1b Similarity Module][] | Approved 2026-12-04. The similarity sort becomes the first real module, `modules/similarity/`, with no change the user notices. Two PRs: the host first (the run state, progress card, order commit and Restore Order, the hash JPEG XL queue and the perf line move to `core/`, with the host groups a module needs), then the move. The module keeps its own run; core owns only what the AI sort shares. A corrupt cache is recomputed and overwritten; the settings keep their `localStorage` keys. The shortcut part of P1b moves to P4b. Orders must match and timings stay within 10% (or the measured noise), alternating old and new builds, stepping through files during a cold sort included. |
 | [G2 Push Gate][] | Approved 2026-12-06; implemented and merged 2026-12-07 (`6cb8182`, public PR #3; [plan](archive/plans/2026-12-06_g2-push-gate.md)). Two changes to what a push runs. The E2E test window is created hidden (with background throttling off, so the page still behaves as visible): no window on the user's screens during a run, a per-test opt-in for a test that needs a real one, a show-all switch, and today's visible run as the fallback. The proof is a visible-vs-hidden whole-suite run, a planted failure that must still fail, and a guard test. The line ratchet gains a second ceiling, the renderer plus every `.js` under `core/`, starting at 11,543 (the user's ruling over G-7's 11,945), with today's rules per ceiling and eight planted cases. |
+| [G1 E2E Side by Side][] | Approved 2026-12-09. The push's E2E run gets shorter without losing protection: each launch runs on its own temp profile, five load flakes are reproduced (or recorded as not reproducing) before any fix, `closeApp` gets a time limit, and the suite runs side by side with the worker count sized to the memory free at each push (one worker always, more only above a reserve, never above a top count that passed three green runs under load and a planted failure). |
 | [TASK-018 UI Polish][] | Button press effects + `cleanupFullscreen()` guard design |
 | [Tournament Mode][] | Swiss-style tournament engine + `TournamentManager` + 3-way mode selector (Groups E + F) |
 | [CW-V Test & Tooling Backfill][] | Test-only backfill design: comment-aware `methodSource` brace guard + `src` seam; `extractAddedLines` real-git-diff coverage (Group CW-V) |
@@ -390,6 +394,7 @@ Central index for all project documentation.
 [G2 Rating-Data Tail]: superpowers/specs/2026-11-19-g2-rating-data-tail-design.md
 [v2 P1b Similarity Module]: superpowers/specs/2026-12-04-v2-p1b-similarity-module-design.md
 [G2 Push Gate]: superpowers/specs/2026-12-06-g2-push-gate-design.md
+[G1 E2E Side by Side]: superpowers/specs/2026-12-09-g1-e2e-side-by-side-design.md
 [TASK-018 UI Polish]: superpowers/specs/2026-03-20-task-018-ui-polish-design.md
 [Tournament Mode]: superpowers/specs/2026-05-25-tournament-mode-design.md
 [CW-V Test & Tooling Backfill]: superpowers/specs/2026-07-04-cw-v-test-tooling-backfill-design.md

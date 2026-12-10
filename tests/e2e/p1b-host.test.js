@@ -194,29 +194,24 @@ test.describe('v2 P1b: the host groups, through a fixture module', () => {
         expect(decoded.frames).toBeGreaterThan(0);
         expect(decoded.width).toBeGreaterThan(0);
 
-        // The E2E profile is shared across launches: start from CLIP on, and leave it on.
+        // Start from CLIP on (the default).
         const setClip = (on) =>
             page.evaluate((value) => {
                 const toggle = document.getElementById('clipFeaturesToggle');
                 toggle.checked = value;
                 toggle.dispatchEvent(new Event('change'));
             }, on);
-        try {
-            await setClip(true);
-            const before = await call(page, 'events');
-            expect(await call(page, 'featuresEnabled')).toBe(true);
-            await setClip(false);
-            expect(await call(page, 'featuresEnabled')).toBe(false);
-            expect((await eventsSince(page, before)).toggled).toEqual([false]);
-        } finally {
-            await setClip(true);
-        }
+        await setClip(true);
+        const before = await call(page, 'events');
+        expect(await call(page, 'featuresEnabled')).toBe(true);
+        await setClip(false);
+        expect(await call(page, 'featuresEnabled')).toBe(false);
+        expect((await eventsSince(page, before)).toggled).toEqual([false]);
     });
 
     test('a legacy setting is kept raw, under its own key', async () => {
         expect(await call(page, 'legacy', '42')).toBe('42');
         expect(await page.evaluate(() => localStorage.getItem('probeLegacyKey'))).toBe('42');
-        await page.evaluate(() => localStorage.removeItem('probeLegacyKey'));
     });
 
     // Plan Task 6 Step 2 (Risks row 1): the module store against today's text channel on one synthetic 31,913-entry

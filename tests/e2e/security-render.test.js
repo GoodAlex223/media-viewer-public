@@ -3,11 +3,11 @@
 // this file existed; their failure on the unfixed renderer was checked by reverting the fix.
 // The HTML probe is an inert <b data-probe>; the CSP probe only sets a window flag.
 import { test, expect } from '@playwright/test';
-import { writeFile, rm, mkdtemp, readdir, readFile } from 'fs/promises';
+import { writeFile, rm, mkdtemp, readFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { pathToFileURL } from 'url';
-import { launchApp, closeApp, loadFolder, createTempFixtureDir } from './helpers/electron-app.js';
+import { launchApp, closeApp, loadFolder, createTempFixtureDir, sessionLogPath } from './helpers/electron-app.js';
 
 const PROBE = '<b data-probe="1">7</b>';
 
@@ -116,7 +116,8 @@ test.describe('G1 CSP and navigation lock', () => {
 
     // Breakage must be loud (spec § 6.1): the renderer forwards every violation to the session log.
     test('a CSP violation reaches the session log', async () => {
-        const logsDir = await electronApp.evaluate(({ app }) => app.getPath('logs'));
+        // This launch's own log: the newest by name can be another launch's (G1, flake #1).
+        const logPath = await sessionLogPath(electronApp);
         await page.evaluate(() => {
             const host = document.createElement('div');
             host.innerHTML =
@@ -124,11 +125,7 @@ test.describe('G1 CSP and navigation lock', () => {
                 'onload="window.__inlineRan = true">';
             document.body.append(host);
         });
-        const newestSessionLog = async () => {
-            const names = (await readdir(logsDir)).filter((n) => /^media-viewer-\d.*\.log$/.test(n)).sort();
-            return names.length > 0 ? readFile(join(logsDir, names[names.length - 1]), 'utf-8') : '';
-        };
-        await expect.poll(newestSessionLog, { timeout: 5000 }).toContain('CSP violation: script-src');
+        await expect.poll(() => readFile(logPath, 'utf-8'), { timeout: 5000 }).toContain('CSP violation: script-src');
     });
 
     test('the window cannot be navigated away from the app', async () => {
