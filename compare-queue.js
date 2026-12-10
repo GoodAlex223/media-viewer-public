@@ -80,6 +80,20 @@ export function cursorAfterPairRemoval(cursor, length) {
 }
 
 /**
+ * The cursor after a render skipped a file of the pair at `pairIndex` (missing on disk, or an undecodable JXL). The
+ * other file stays on screen, as after a special move (`cursorAfterSpecialMove`); with both gone, as after a pair
+ * rating (`cursorAfterPairRemoval`).
+ * @param {number} pairIndex the pair's index before the removals
+ * @param {number} partnerIndex the remaining file's index after the removals, or -1 when both files are gone
+ * @param {number} length the list's length after the removals
+ */
+export function cursorAfterSkip(pairIndex, partnerIndex, length) {
+    return partnerIndex >= 0
+        ? cursorAfterSpecialMove(partnerIndex, length, pairIndex)
+        : cursorAfterPairRemoval(pairIndex, length);
+}
+
+/**
  * Where an undone pair rating puts its two files back, in the order to insert them, and the cursor on the pair.
  * While the order is unchanged since the rating, each goes back at its own index, the lower first, which is exact
  * (an index past the end is clamped, so the two stay together). After a re-sort, or with no recorded index, they go

@@ -296,6 +296,10 @@ Frozen documents (specs, DONE, the archive) are not edited. Nothing in `CLAUDE.m
   - "a pair move whose folder cannot be created keeps the pair up" passed on the unfixed code, as planned.
   - Deviation: a plain file at the dislike path does not fail the create, since main's `check-folder-exists` is `fs.access`, so it reads as an existing folder. The case instead removes the folder and has main's `mkdir` refuse it once (`EPERM`). The stub helper became `refuseInMainOnce(app, op, name, code)`, for both `rename` and `mkdir`.
   - GREEN after the fix: 9 passed. Unit suite: 3,950 passed, 1 skipped.
+- **Task 2, a skip at the last pair.** RED before the fix:
+  - `npx vitest run tests/compare-queue.test.js tests/media-viewer-utils.test.js -t "cursorAfterSkip|places the cursor"`: 8 failed, 1 passed. The seven `cursorAfterSkip` rows fail with `TypeError: __vite_ssr_import_1__.cursorAfterSkip is not a function`. "keeps the partner on screen: d|e, not the wrap" fails with `expected 4 to be 3`. The no-skip row (Review Focus 3) passes, as it pins today's behaviour.
+  - `npx playwright test tests/e2e/rating-data-tail.test.js -g "last pair"`: 2 failed, each at its `toEqual(['d.png', 'e.png'])` (`:540`, `:546`) with `["a.png", "b.png"]` received.
+  - GREEN after the fix: the unit rows 9 passed, and the E2E cases 2 passed. Unit suite: 3,959 passed, 1 skipped. `rating-data-tail` and `compare-mode` E2E: 42 passed.
 
 ## 5. Key Discoveries
 

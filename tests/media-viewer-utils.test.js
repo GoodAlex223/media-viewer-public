@@ -5215,6 +5215,33 @@ describe('<2-files fallback exits tournament mode (Fix 3)', () => {
     });
 });
 
+describe('_retryCompareAfterRemoval places the cursor (G4)', () => {
+    const retryCompareAfterRemoval = extractAsyncMethod('_retryCompareAfterRemoval');
+
+    // a b c d e f with the pair [e f] at 4, f already skipped: a b c d e
+    function ctx() {
+        return {
+            mediaFiles: ['a', 'b', 'c', 'd', 'e'].map((n) => ({ path: `/${n}.png`, name: `${n}.png` })),
+            currentIndex: 4,
+            showCompareMedia: vi.fn(async () => {}),
+        };
+    }
+
+    it('keeps the partner on screen: d|e, not the wrap', async () => {
+        const c = ctx();
+        await retryCompareAfterRemoval.call(c, 0, { pairIndex: 4, partner: c.mediaFiles[4] });
+        expect(c.currentIndex).toBe(3);
+        expect(c.showCompareMedia).toHaveBeenCalledWith(1);
+    });
+
+    it('leaves the cursor alone with no skip (an AI order)', async () => {
+        const c = ctx();
+        await retryCompareAfterRemoval.call(c, 0, null);
+        expect(c.currentIndex).toBe(4);
+        expect(c.showCompareMedia).toHaveBeenCalledWith(1);
+    });
+});
+
 describe('CLIP unload timer callback (Fix 5)', () => {
     const handleClipUnloadTimer = extractAsyncMethod('_handleClipUnloadTimer');
     let origWindow;

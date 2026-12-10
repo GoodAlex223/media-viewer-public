@@ -513,6 +513,39 @@ test.describe('G2 rating-data tail', () => {
             expect(left).toContain(pair[1]);
         });
 
+        // G4: a file skipped at the last pair used to send the cursor to the wrap (a|b), so its partner waited a lap.
+        const openLastPair = async (extra) => {
+            await openCompare([], async (s) => {
+                for (const n of ['a', 'b', 'c', 'd', 'e']) {
+                    await s.addFile(`${n}.png`);
+                }
+                await extra(s);
+            });
+            await page.evaluate(async () => {
+                const mv = window.mediaViewer;
+                mv.currentIndex = 4;
+                await mv.showMedia();
+            });
+            await waitForIdle(page);
+        };
+        const pairOnScreen = () =>
+            page.evaluate(() => [window.mediaViewer.compareLeftFile?.name, window.mediaViewer.compareRightFile?.name]);
+
+        test('a missing file at the last pair keeps its partner on screen', async () => {
+            await openLastPair((s) => s.addFile('f.png'));
+            expect(await pairOnScreen()).toEqual(['e.png', 'f.png']);
+            await rm(join(source.dir, 'f.png'));
+            await page.evaluate(() => window.mediaViewer.showMedia());
+            await waitForIdle(page);
+            expect(await pairOnScreen()).toEqual(['d.png', 'e.png']);
+        });
+
+        // Review Focus 4: the JXL skip sites, which the missing-file case does not reach.
+        test('an undecodable JXL at the last pair keeps its partner on screen', async () => {
+            await openLastPair((s) => writeFile(join(s.dir, 'f.jxl'), 'not a jxl'));
+            expect(await pairOnScreen()).toEqual(['d.png', 'e.png']);
+        });
+
         test('member 4: a single-mode undo never pairs a special move with a rating', async () => {
             await openCompare([], async (s) => {
                 for (const n of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']) {

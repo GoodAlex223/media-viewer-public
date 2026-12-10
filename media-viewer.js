@@ -3778,8 +3778,10 @@ class MediaViewer {
     // Shared tail for "a file became unusable mid-render" (missing on disk OR undecodable JXL):
     // fall back to single mode when < 2 files remain, else retry the pair (bounded). The caller
     // must have already removeFileFromList()'d the bad file and reset isLoading /
-    // mediaNavigationInProgress / hidden the spinner before calling this.
-    async _retryCompareAfterRemoval(retryCount) {
+    // mediaNavigationInProgress / hidden the spinner before calling this. `skip` ({ pairIndex,
+    // partner }, partner null when both files went) places the cursor so the partner stays on
+    // screen (G4, CompareQueue.cursorAfterSkip); null under an AI order, whose pair index it is not.
+    async _retryCompareAfterRemoval(retryCount, skip = null) {
         if (this.mediaFiles.length < 2) {
             if (this.isTournamentMode) this.exitTournamentMode();
             this.switchToSingleModeUI();
@@ -3794,6 +3796,10 @@ class MediaViewer {
                 this.showDropZone();
             }
             return;
+        }
+        if (skip) {
+            const partnerIndex = skip.partner ? this.mediaFiles.findIndex((f) => f.path === skip.partner.path) : -1;
+            this.currentIndex = CompareQueue.cursorAfterSkip(skip.pairIndex, partnerIndex, this.mediaFiles.length);
         }
         if (retryCount >= 10) {
             this.showNotification('Too many unusable files, unable to find valid pair', 'error');
@@ -3934,6 +3940,9 @@ class MediaViewer {
             leftFile = this.mediaFiles[this.currentIndex];
             rightFile = this.mediaFiles[this.currentIndex + 1];
         }
+        // A skipped file's partner stays on screen (G4); the AI order keeps its own pair index.
+        const skipFrom = this.isSortedByPrediction && this.predictionScores.size >= 2 ? null : this.currentIndex;
+        const skipWith = (partner) => (skipFrom === null ? null : { pairIndex: skipFrom, partner });
 
         // Store references for use in moveComparePair
         this.compareLeftFile = leftFile;
@@ -3984,7 +3993,10 @@ class MediaViewer {
             this.isLoading = false;
             this.mediaNavigationInProgress = false;
             this.hideLoadingSpinner();
-            return this._retryCompareAfterRemoval(retryCount);
+            return this._retryCompareAfterRemoval(
+                retryCount,
+                skipWith(removedCount === 2 ? null : leftExists ? leftFile : rightFile)
+            );
         }
 
         console.log('Showing compare media:', leftFile.name, 'vs', rightFile.name);
@@ -4024,7 +4036,7 @@ class MediaViewer {
                     this.isLoading = false;
                     this.mediaNavigationInProgress = false;
                     this.hideLoadingSpinner();
-                    return this._retryCompareAfterRemoval(retryCount);
+                    return this._retryCompareAfterRemoval(retryCount, skipWith(rightFile));
                 }
             } else {
                 this.leftMedia.src = leftFileUrl;
@@ -4082,7 +4094,7 @@ class MediaViewer {
                     this.isLoading = false;
                     this.mediaNavigationInProgress = false;
                     this.hideLoadingSpinner();
-                    return this._retryCompareAfterRemoval(retryCount);
+                    return this._retryCompareAfterRemoval(retryCount, skipWith(leftFile));
                 }
             } else {
                 this.rightMedia.src = rightFileUrl;
