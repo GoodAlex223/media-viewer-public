@@ -84,10 +84,10 @@ test.describe('Hidden test window', () => {
         );
         expect(tenFramesMs).toBeLessThan(1000);
 
-        // No system-wide key: on Windows a registered Alt+F4 would take the key from the user's own programs. Where
-        // another program already holds Alt+F4 (measured on the dev machine, 2026-12-06: RegisterHotKey fails with
-        // 1409), no launch can register it and this reads false either way; tests/window-mode.test.js pins main's
-        // wiring at the source for that case.
+        // No system-wide key: main registers none at all since G4 (Windows closes the window on Alt+F4 itself), and a
+        // registered one would take the key from the user's own programs. Kept as a guard. Where another program
+        // already holds Alt+F4 (the dev machine, 2026-12-06: RegisterHotKey fails with 1409) this reads false either
+        // way; tests/window-mode.test.js pins main.js at the source for that case.
         expect(await electronApp.evaluate(({ globalShortcut }) => globalShortcut.isRegistered('Alt+F4'))).toBe(false);
 
         // No error box on screen (PR #3 review #3): an uncaught throw in main shows Electron's box, a window of its own.

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, globalShortcut, Menu, protocol, session } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Menu, protocol, session } = require('electron');
 const path = require('path');
 const fs = require('fs').promises;
 const fsSync = require('fs'); // createReadStream/createWriteStream for streaming the feature cache
@@ -35,8 +35,8 @@ const { createFolderFiles } = require('./main/folder-files');
 const { registerModuleIpc } = require('./main/module-ipc');
 const { readWindowMode } = require('./main/window-mode');
 
-// G2: an E2E launch's window is hidden, unthrottled and leaves Alt+F4 alone (main/window-mode.js); unset, as under
-// `npm start`, it is today's visible window.
+// G2: an E2E launch's window is hidden and unthrottled (main/window-mode.js); unset, as under `npm start`, it is
+// today's visible window.
 const WINDOW_MODE = readWindowMode(process.env);
 // A Chromium switch, so it must be set before the app is ready.
 if (!WINDOW_MODE.limitFrameRate) {
@@ -249,8 +249,8 @@ async function createWindow() {
     });
 
     // Confirm before close when a tournament is in progress. Every close path — the window
-    // "X", app.quit() (via window-all-closed), and the Alt+F4 globalShortcut (which calls
-    // focusedWindow.close()) — fires this 'close' event, so one handler covers them all.
+    // "X", app.quit() (via window-all-closed), and Alt+F4 (Windows' own close) — fires this
+    // 'close' event, so one handler covers them all.
     // preventDefault, ask the renderer (which owns tournament state), and proceed only when
     // it replies via 'app-close-allow'.
     mainWindow.on('close', (e) => {
@@ -472,17 +472,6 @@ app.whenReady().then(async () => {
         },
         { isTrusted: isMainWindowSender }
     );
-
-    // Register Alt+F4 to close the focused window (Windows compatibility). It is system-wide on Windows, so a hidden
-    // test app must not hold it (main/window-mode.js).
-    if (WINDOW_MODE.registerAltF4) {
-        globalShortcut.register('Alt+F4', () => {
-            const focusedWindow = BrowserWindow.getFocusedWindow();
-            if (focusedWindow) {
-                focusedWindow.close();
-            }
-        });
-    }
 
     // Handle folder selection. The ONLY place a folder is granted (G1): the user picked it here.
     guard.handle(
@@ -1554,6 +1543,5 @@ app.on('window-all-closed', () => {
 });
 
 app.on('will-quit', () => {
-    globalShortcut.unregisterAll();
     logger.cleanup();
 });

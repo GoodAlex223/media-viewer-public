@@ -121,6 +121,29 @@ describe('cursorAfterPairRemoval', () => {
     });
 });
 
+// G4: a file skipped at render (missing on disk, or an undecodable JXL) leaves its partner on screen, as a special
+// move does; with both gone, the pair rating's rule.
+describe('cursorAfterSkip', () => {
+    it.each([
+        // a b c d [e f], f missing → a b c d e: nothing follows the partner e, so d|e (not the wrap to a|b)
+        ['the last pair, right file missing', 4, 4, 5, 3],
+        // a b c d [e f], e missing → a b c d f: nothing follows the partner f, so d|f
+        ['the last pair, left file missing', 4, 4, 5, 3],
+        // a b [c d] e f, d missing → a b c e f: the partner c stays left, e joins
+        ['mid-list, right file missing', 2, 2, 5, 2],
+        // a b [c d] e f, c missing → a b d e f: the partner d slides left, e joins (today's cursor, unchanged)
+        ['mid-list, left file missing', 2, 2, 5, 2],
+        // a b c d [e f], both missing → a b c d: the wrap, as after a pair rating
+        ['the last pair, both missing', 4, -1, 4, 0],
+        // a b [c d] e f, both missing → a b e f: the next two files slid into place
+        ['mid-list, both missing', 2, -1, 4, 2],
+        // a b c [d e] (an odd list's last pair), e missing → a b c d: c|d
+        ["an odd list's last pair, right file missing", 3, 3, 4, 2],
+    ])('%s', (_name, pairIndex, partnerIndex, length, expected) => {
+        expect(CompareQueue.cursorAfterSkip(pairIndex, partnerIndex, length)).toBe(expected);
+    });
+});
+
 describe('planPairUndo', () => {
     // A rating's two history entries: the first carries the order generation and the AI pair number.
     const entries = (firstSide, firstIndex, secondIndex, { gen = 7, pair = 3 } = {}) => [

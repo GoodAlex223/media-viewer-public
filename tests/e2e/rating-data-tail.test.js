@@ -76,6 +76,29 @@ async function waitForFailedRender(page) {
 const pathOf = (page, name) =>
     page.evaluate((n) => window.mediaViewer.mediaFiles.find((f) => f.name === n)?.path ?? null, name);
 
+/**
+ * Main's next `fs.promises[op]` call whose first path ends with `name` throws `code`, once (a file another program
+ * holds open, a folder Windows refuses to create); every other call goes through. `global.__mvRefused` counts the
+ * refusals. Patched in main like the `stat` stub below: the same object main's `require('fs').promises` returns.
+ */
+async function refuseInMainOnce(app, op, name, code) {
+    await app.evaluate(
+        (_electron, stub) => {
+            const fsp = process.getBuiltinModule('fs').promises;
+            const original = fsp[stub.op];
+            global.__mvRefused = 0;
+            fsp[stub.op] = async (p, ...rest) => {
+                if (global.__mvRefused === 0 && String(p).endsWith(stub.name)) {
+                    global.__mvRefused++;
+                    throw Object.assign(new Error(`${stub.code}: refused (E2E stub)`), { code: stub.code });
+                }
+                return original.call(fsp, p, ...rest);
+            };
+        },
+        { op, name, code }
+    );
+}
+
 test.describe('G2 rating-data tail', () => {
     let electronApp, page, source, other;
 
@@ -429,6 +452,98 @@ test.describe('G2 rating-data tail', () => {
             await page.evaluate(() => window.mediaViewer.handleCancel());
             await waitForIdle(page);
             expect((await listed()).filter((n) => n === pair[0])).toHaveLength(1);
+        });
+
+        // G4: a pair move that failed after the panes were torn down left both sides blank. A file another program
+        // holds open is the real case: main's rename refuses it (EBUSY) and the file stays where it was.
+        const readPair = () =>
+            page.evaluate(() => {
+                const mv = window.mediaViewer;
+                return [mv.mediaFiles[mv.currentIndex].name, mv.mediaFiles[mv.currentIndex + 1].name];
+            });
+        const onScreen = () =>
+            page.evaluate(() => {
+                const mv = window.mediaViewer;
+                return {
+                    names: [mv.compareLeftFile?.name ?? null, mv.compareRightFile?.name ?? null],
+                    drawn: Boolean(mv.leftMedia?.isConnected && mv.rightMedia?.isConnected),
+                };
+            });
+
+        test('a pair whose first move fails is drawn again', async () => {
+            await openCompare(['red-1x1.png', 'green-1x1.png', 'blue-1x1.png', 'normal-320x240.png']);
+            const pair = await readPair();
+            await refuseInMainOnce(electronApp, 'rename', pair[0], 'EBUSY');
+            await page.evaluate(() => window.mediaViewer.moveComparePair('left', 'like', 'dislike'));
+            await waitForIdle(page);
+            expect(await electronApp.evaluate(() => global.__mvRefused)).toBe(1); // the stub fired
+            expect(await onScreen()).toEqual({ names: pair, drawn: true });
+            expect(await mediaIn(source.likeDir)).toEqual([]);
+            expect(await mediaIn(source.dislikeDir)).toEqual([]);
+            expect(await page.evaluate(() => window.mediaViewer.moveHistory.length)).toBe(0);
+            await expect(page.locator('.notification').filter({ hasText: 'Failed to move files' })).toBeVisible();
+        });
+
+        test('a pair whose second move fails keeps the other file on screen', async () => {
+            await openCompare(['red-1x1.png', 'green-1x1.png', 'blue-1x1.png', 'normal-320x240.png']);
+            const pair = await readPair();
+            await refuseInMainOnce(electronApp, 'rename', pair[1], 'EBUSY');
+            await page.evaluate(() => window.mediaViewer.moveComparePair('left', 'like', 'dislike'));
+            await waitForIdle(page);
+            expect(await electronApp.evaluate(() => global.__mvRefused)).toBe(1);
+            expect(await mediaIn(source.likeDir)).toEqual([pair[0]]);
+            // The special-move rule: the list is pair[1] and the two files after it, so the cursor is 0.
+            const screen = await onScreen();
+            expect(screen.drawn).toBe(true);
+            expect(screen.names[0]).toBe(pair[1]);
+        });
+
+        // Review Focus 2: a refusal before the teardown leaves the panes up; nothing needs drawing again.
+        test('a pair move whose folder cannot be created keeps the pair up', async () => {
+            await openCompare(['red-1x1.png', 'green-1x1.png', 'blue-1x1.png', 'normal-320x240.png']);
+            const pair = await readPair();
+            await rm(source.dislikeDir, { recursive: true }); // checkFolderExists → false, so the move creates it
+            await refuseInMainOnce(electronApp, 'mkdir', 'disliked', 'EPERM');
+            await page.evaluate(() => window.mediaViewer.moveComparePair('left', 'like', 'dislike'));
+            await waitForIdle(page);
+            expect(await electronApp.evaluate(() => global.__mvRefused)).toBe(1);
+            expect(await onScreen()).toEqual({ names: pair, drawn: true });
+            const left = await mediaIn(source.dir);
+            expect(left).toContain(pair[0]);
+            expect(left).toContain(pair[1]);
+        });
+
+        // G4: a file skipped at the last pair used to send the cursor to the wrap (a|b), so its partner waited a lap.
+        const openLastPair = async (extra) => {
+            await openCompare([], async (s) => {
+                for (const n of ['a', 'b', 'c', 'd', 'e']) {
+                    await s.addFile(`${n}.png`);
+                }
+                await extra(s);
+            });
+            await page.evaluate(async () => {
+                const mv = window.mediaViewer;
+                mv.currentIndex = 4;
+                await mv.showMedia();
+            });
+            await waitForIdle(page);
+        };
+        const pairOnScreen = () =>
+            page.evaluate(() => [window.mediaViewer.compareLeftFile?.name, window.mediaViewer.compareRightFile?.name]);
+
+        test('a missing file at the last pair keeps its partner on screen', async () => {
+            await openLastPair((s) => s.addFile('f.png'));
+            expect(await pairOnScreen()).toEqual(['e.png', 'f.png']);
+            await rm(join(source.dir, 'f.png'));
+            await page.evaluate(() => window.mediaViewer.showMedia());
+            await waitForIdle(page);
+            expect(await pairOnScreen()).toEqual(['d.png', 'e.png']);
+        });
+
+        // Review Focus 4: the JXL skip sites, which the missing-file case does not reach.
+        test('an undecodable JXL at the last pair keeps its partner on screen', async () => {
+            await openLastPair((s) => writeFile(join(s.dir, 'f.jxl'), 'not a jxl'));
+            expect(await pairOnScreen()).toEqual(['d.png', 'e.png']);
         });
 
         test('member 4: a single-mode undo never pairs a special move with a rating', async () => {

@@ -72,6 +72,8 @@ export class ModulesPanel {
         this.getList = getList;
         this.outcomeOf = outcomeOf;
         this._list = null; // main's newest list, once a toggle returned one
+        this._rows = new Map(); // id → { label, box, text }: the rows on screen, in order
+        this._saving = new Set(); // ids whose toggle awaits main
         this.root?.querySelector('#modulesRestartBtn')?.addEventListener('click', () => requestRestart());
     }
 
@@ -89,12 +91,26 @@ export class ModulesPanel {
             return;
         }
         if (model.empty) {
+            this._rows.clear();
             const empty = document.createElement('p');
             empty.className = 'modules-empty';
             empty.textContent = 'No modules yet';
             listEl.replaceChildren(empty);
             return;
         }
+        // The same modules: each row is updated in place (G4), so its box keeps focus, and a row whose own save is
+        // still in flight is left as the user set it. Main's module set is fixed for the session.
+        const shown = [...this._rows.keys()];
+        if (model.rows.length === shown.length && model.rows.every((r, i) => r.id === shown[i])) {
+            for (const r of model.rows.filter((row) => !this._saving.has(row.id))) {
+                const { box, text } = this._rows.get(r.id);
+                box.checked = r.checked;
+                box.disabled = r.toggleDisabled;
+                text.replaceChildren(...this._rowText(r));
+            }
+            return;
+        }
+        this._rows.clear();
         listEl.replaceChildren(...model.rows.map((r) => this._row(r)));
     }
 
@@ -108,33 +124,42 @@ export class ModulesPanel {
         box.addEventListener('change', () => this._toggle(r.id, box));
         const text = document.createElement('div');
         text.className = 'module-row-text';
+        text.append(...this._rowText(r));
+        label.append(box, text);
+        this._rows.set(r.id, { label, box, text });
+        return label;
+    }
+
+    /** A row's name, description and status spans. */
+    _rowText(r) {
         const name = document.createElement('span');
         name.className = 'module-row-name';
         name.textContent = r.version ? `${r.name} ${r.version}` : r.name;
-        text.append(name);
+        const parts = [name];
         if (r.description) {
             const description = document.createElement('span');
             description.className = 'module-row-description';
             description.textContent = r.description;
-            text.append(description);
+            parts.push(description);
         }
         const status = document.createElement('span');
         status.className = 'module-row-status';
         status.textContent = r.status;
-        text.append(status);
-        label.append(box, text);
-        return label;
+        parts.push(status);
+        return parts;
     }
 
     async _toggle(id, box) {
         const enabled = box.checked;
         box.disabled = true;
+        this._saving.add(id);
         let reply;
         try {
             reply = await this.api.setModuleEnabled(id, enabled);
         } catch (err) {
             reply = { error: err && err.message ? err.message : String(err) };
         }
+        this._saving.delete(id);
         if (!reply || reply.error || !Array.isArray(reply.modules)) {
             box.checked = !enabled;
             box.disabled = false;

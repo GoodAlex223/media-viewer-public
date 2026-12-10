@@ -47,7 +47,6 @@ System architecture and component relationships for Media Viewer.
 | Window Management | Create/manage BrowserWindow |
 | File Operations | Read directories, move/copy files |
 | Dialog Handling | System folder picker dialogs |
-| Global Shortcuts | Alt+F4 and other system shortcuts |
 
 **IPC Handlers**: every privileged channel is registered through `ipc-guard.js` (`guard.handle` / `guard.on`), never directly on `ipcMain`; a lint rule enforces this. Examples:
 - `open-folder-dialog` — open the system folder picker; **the only place a folder is granted**

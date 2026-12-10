@@ -34,6 +34,7 @@ Central index for all project documentation.
 
 | Document                    | Purpose                               |
 |-----------------------------|---------------------------------------|
+| [G4 Small App Fixes Plan](planning/plans/2026-12-10_g4-small-app-fixes.md) | From the approved [G4 Small App Fixes][] spec: a failed pair move draws again, a skip at the last pair keeps its partner, long notices wrap, the Modules panel updates rows in place, no system-wide Alt+F4 |
 
 
 [G4 Strategic-Doc Refresh Plan]: archive/plans/2026-07-12_g4-strategic-docs-refresh.md
@@ -315,6 +316,7 @@ Central index for all project documentation.
 | [G2 Push Gate][] | Approved 2026-12-06; implemented and merged 2026-12-07 (`6cb8182`, public PR #3; [plan](archive/plans/2026-12-06_g2-push-gate.md)). Two changes to what a push runs. The E2E test window is created hidden (with background throttling off, so the page still behaves as visible): no window on the user's screens during a run, a per-test opt-in for a test that needs a real one, a show-all switch, and today's visible run as the fallback. The proof is a visible-vs-hidden whole-suite run, a planted failure that must still fail, and a guard test. The line ratchet gains a second ceiling, the renderer plus every `.js` under `core/`, starting at 11,543 (the user's ruling over G-7's 11,945), with today's rules per ceiling and eight planted cases. |
 | [G1 E2E Side by Side][] | Approved 2026-12-09; implemented and merged 2026-12-10 (`4861a54`, public PR #5; [plan](archive/plans/2026-12-09_g1-e2e-side-by-side.md)). The push's E2E run gets shorter without losing protection: each launch runs on its own temp profile, five load flakes are reproduced (or recorded as not reproducing) before any fix, `closeApp` gets a time limit, and the suite runs side by side with the worker count sized to the memory free at each push (one worker always, more only above a reserve, never above a top count that passed three green runs under load and a planted failure). |
 | [G2 Gate and Tooling Fixes][] | Approved 2026-12-10; implemented and merged 2026-12-10 (`b80d758`, public PR #8; [plan](archive/plans/2026-12-10_g2-gate-tooling-fixes.md)); amended in review (two shared libraries counted: 13 names, ceiling 17,232). The combined line ceiling counts every root-level `.js` file not on a named list of non-renderer files, so moving renderer code into a root file no longer lowers it (re-set to the wider count, asked with the number); the secret scan learns the Hugging Face and Anthropic token shapes; the formatter test writes its probes in a temp root; `.prettierignore` skips the `CLAUDE-SECURITY-*` scan folders. |
+| [G4 Small App Fixes][] | Approved 2026-12-10. Five small renderer and main fixes from the last four closeouts, each shown failing on `main` first where a test can show it: a failed pair move redraws instead of leaving both panes blank; a missing or undecodable file at the last pair no longer makes its partner wait a lap; a notice with a long unbroken path wraps instead of scrolling sideways; the Modules panel updates rows in place on a toggle's reply; the system-wide Alt+F4 registration is removed (the owner's pick, since another program holds the key on this machine). |
 | [TASK-018 UI Polish][] | Button press effects + `cleanupFullscreen()` guard design |
 | [Tournament Mode][] | Swiss-style tournament engine + `TournamentManager` + 3-way mode selector (Groups E + F) |
 | [CW-V Test & Tooling Backfill][] | Test-only backfill design: comment-aware `methodSource` brace guard + `src` seam; `extractAddedLines` real-git-diff coverage (Group CW-V) |
@@ -399,6 +401,7 @@ Central index for all project documentation.
 [G2 Push Gate]: superpowers/specs/2026-12-06-g2-push-gate-design.md
 [G1 E2E Side by Side]: superpowers/specs/2026-12-09-g1-e2e-side-by-side-design.md
 [G2 Gate and Tooling Fixes]: superpowers/specs/2026-12-10-g2-gate-and-tooling-fixes-design.md
+[G4 Small App Fixes]: superpowers/specs/2026-12-10-g4-small-app-fixes-design.md
 [TASK-018 UI Polish]: superpowers/specs/2026-03-20-task-018-ui-polish-design.md
 [Tournament Mode]: superpowers/specs/2026-05-25-tournament-mode-design.md
 [CW-V Test & Tooling Backfill]: superpowers/specs/2026-07-04-cw-v-test-tooling-backfill-design.md
