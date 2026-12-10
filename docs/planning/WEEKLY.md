@@ -44,10 +44,10 @@
 > **Tuesday, after G1 merges** (both change what a push runs). It is not a `REVIEW.md` trial vehicle: the trial ended `drop` on 2026-12-10. **Root-level renderer files**: GOALS G-7's two counts drop, with nothing shrunk, when renderer code moves into a new root-level file (`zoom.js`, `tournament.js` and the like), as the ZoomManager extraction showed; the entry offers counting them by name or requiring new renderer code in `core/` or `modules/`, and your ruling, asked before the plan, picks one. The ratchet is a safety gate: the change ships with tests that show each refusal firing, and any ceiling change is asked first. The secret scan's new shapes get tests that build their tokens at runtime, as the existing ones do.
 > **Model:** start Opus · `medium` (the 3–4 SP row; Opus for the ratchet's design decision, on a safety gate) → execute Sonnet · `medium`, `high` for the ratchet's refusal tests (verification matters); review standard (`high`), bumped one level for the pre-push and pre-commit gates → `xhigh` — first guess; the plan confirms or revises it (WORKFLOW.md § 1.0)
 
-- [ ] **Root-level manager files escape both line ceilings** — per 🟤 [2026-12-07]. `scripts/check-line-ratchet.js`, `scripts/renderer-core-line-ceiling.txt`, `tests/check-line-ratchet*.test.js`, `docs/planning/GOALS.md` (G-7), `CLAUDE.md` (the pre-push sentence) (1.75) — 🟤 [2026-12-07] G2 closeout
-- [ ] **Teach `check-secrets.js` the Hugging Face and Anthropic token shapes** — per 🟤 [2026-12-03]. `scripts/check-secrets.js`, `tests/check-secrets.test.js` (0.5) — 🟤 [2026-12-03] public-repo plan closeout
-- [ ] **`tests/format-edited-file.test.js` stops writing probe files into the repo root** — per 🟤 [2026-11-14]. `tests/format-edited-file.test.js` (0.5) — 🟤 [2026-11-14] G1 closeout
-- [ ] **`npm run format:check` ignores the git-ignored `CLAUDE-SECURITY-*` folders** — per 🟤 [2026-11-22]. `.prettierignore` (0.25) — 🟤 [2026-11-22] G2 closeout
+- [x] **Root-level manager files escape both line ceilings** — per 🟤 [2026-12-07]. `scripts/check-line-ratchet.js`, `scripts/renderer-core-line-ceiling.txt`, `tests/check-line-ratchet*.test.js`, `docs/planning/GOALS.md` (G-7), `CLAUDE.md` (the pre-push sentence) (1.75) — 🟤 [2026-12-07] G2 closeout
+- [x] **Teach `check-secrets.js` the Hugging Face and Anthropic token shapes** — per 🟤 [2026-12-03]. `scripts/check-secrets.js`, `tests/check-secrets.test.js` (0.5) — 🟤 [2026-12-03] public-repo plan closeout
+- [x] **`tests/format-edited-file.test.js` stops writing probe files into the repo root** — per 🟤 [2026-11-14]. `tests/format-edited-file.test.js` (0.5) — 🟤 [2026-11-14] G1 closeout
+- [x] **`npm run format:check` ignores the git-ignored `CLAUDE-SECURITY-*` folders** — per 🟤 [2026-11-22]. `.prettierignore` (0.25) — 🟤 [2026-11-22] G2 closeout
 
 ### G3. The `CLAUDE.md` audit `[batch]` 🟡 🟤 — instructions — 4.5 SP
 
@@ -98,7 +98,7 @@
 
 ### Tuesday, December 15 — The gate's small fixes
 
-- **[G2](#g2-gate-and-tooling-fixes-batch---push-gate-and-tooling--3-sp)** 🟤 — after G1 merges; the root-level rule as you ruled it; no trial vehicle (the `REVIEW.md` trial ended `drop`, 2026-12-10).
+- **[G2](#g2-gate-and-tooling-fixes-batch---push-gate-and-tooling--3-sp)** 🟤 — after G1 merges; the root-level rule as you ruled it; no trial vehicle (the `REVIEW.md` trial ended `drop`, 2026-12-10). ✅ `b80d758` (public PR #8, 2026-12-10; run early, on Dec 10)
 
 **Daily total**: ~3 SP
 
@@ -129,7 +129,7 @@
 | ID  | Group                                                      | Domain                 | Source                     | Tasks  | Total SP | Day                | Status     |
 | --- | ---------------------------------------------------------- | ---------------------- | -------------------------- | ------ | -------- | ------------------ | ---------- |
 | G1  | E2E: one profile per launch, then side by side `[batch]` 🏆 | Push gate              | 🟤 Auto 3.5 · 🔵 User 1.5  | 4      | 5        | Dec 9–11 + Mon     | ✅ 4861a54 |
-| G2  | Gate and tooling fixes `[batch]`                           | Push gate and tooling  | 🟤 Auto                    | 4      | 3        | Tue                | ☐ Planned  |
+| G2  | Gate and tooling fixes `[batch]`                           | Push gate and tooling  | 🟤 Auto                    | 4      | 3        | Tue                | ✅ b80d758 |
 | G3  | The `CLAUDE.md` audit `[batch]`                            | Instructions           | 🟡 Ops 3 · 🟤 Auto 1.5     | 3      | 4.5      | Thu                | ☐ Planned  |
 | G4  | Small app fixes `[batch]`                                  | Renderer and main      | 🟤 Auto                    | 5      | 2.5      | Wed                | ☐ Planned  |
 | G5  | Weekly Reviews `[batch]`                                   | Research / process     | ⚪ Overhead                | 5      | 5        | Fri                | ☐ Planned  |

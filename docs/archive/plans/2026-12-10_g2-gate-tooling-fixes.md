@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Task Reference**: [WEEKLY.md § G2](../WEEKLY.md#g2-gate-and-tooling-fixes-batch---push-gate-and-tooling--3-sp) · BACKLOG 🟤 [2026-12-07] "Root-level manager files escape both line ceilings", 🟤 [2026-12-03] "Teach `check-secrets.js` the Hugging Face and Anthropic token shapes", 🟤 [2026-11-14] "`tests/format-edited-file.test.js` writes probe files into the repo root while it runs", 🟤 [2026-11-22] "`npm run format:check` fails on the git-ignored `CLAUDE-SECURITY-*` folders" and its duplicate "`npm run format:check` fails locally on git-ignored `CLAUDE-SECURITY-*/` scan output"
+**Task Reference**: [WEEKLY.md § G2](../../planning/WEEKLY.md#g2-gate-and-tooling-fixes-batch---push-gate-and-tooling--3-sp) · BACKLOG 🟤 [2026-12-07] "Root-level manager files escape both line ceilings", 🟤 [2026-12-03] "Teach `check-secrets.js` the Hugging Face and Anthropic token shapes", 🟤 [2026-11-14] "`tests/format-edited-file.test.js` writes probe files into the repo root while it runs", 🟤 [2026-11-22] "`npm run format:check` fails on the git-ignored `CLAUDE-SECURITY-*` folders" and its duplicate "`npm run format:check` fails locally on git-ignored `CLAUDE-SECURITY-*/` scan output"
 **Created**: 2026-12-10
-**Status**: Executed 2026-12-10 (Native, Tasks 1–7, 8 commits `24c65fd`..`8c95242`); not pushed. Next: the user's word on the review (`/code-review` xhigh, separate session) and the push
+**Status**: Merged 2026-12-10 via public PR #8 (merge `b80d758`, with `--merge`, pinned to head `3395253`), on the user's word, after four review rounds in a separate session (9 → 3 → 0 → 0). Executed 2026-12-10 (Native, Tasks 1–7, 8 commits `24c65fd`..`8c95242`).
 **Last Updated**: 2026-12-10
 
 **Goal:** The combined line ceiling counts every root-level `.js` file not named on a committed list of non-renderer files, re-set to 17,175; the secret scan catches Hugging Face and Anthropic tokens; the formatter test writes nothing into the checkout; `format:check` skips the scan folders.
@@ -293,6 +293,18 @@ Round 1's fixes were pushed with the owner's word: `9cee2de`, 18 commits, with a
 
 Round 2's wording fixes were pushed (`9bca6d6`), with a response on the PR. Round 3 is the reviewing session's own first-hand check; no forked review ran, since the delta is comments and docs only. It found no issues and one held-back note: ESLint block 3b's comments (`eslint.config.mjs:20` and `:447`) describe its files as having the conditional export, and line 20's summary leaves out `feature-cache-transport.js`. Fixed here (comments only) rather than sent to BACKLOG: the excluded list now cites block 3b as its rule, so the block's own description should be accurate. `feature-cache-transport.js` stays counted (the owner's call; listed again, 17,203).
 
+### 2026-12-10 — PHASE: Review round 4, merge, closeout
+
+- **Round 4** (two comments, `9bca6d6..3395253`): no issues. The second comment ruled on every bullet of the round-3 response and accepted each one, including fixing block 3b's comments in this PR. It reran the full unit suite: 3,950 passed, 1 skipped.
+  - Its dropped candidate was checked first-hand and holds: the new heading says block 3b is "linted for importScripts and browser <script>", but the block declares worker globals only.
+  - That is not fixed on the branch, since a change there would move the head after the sign-off. Instead it is a dated note on BACKLOG 🟤 "Add `globals.browser` to ESLint block 3b for feature-extractor.js", which makes the heading true.
+- **The reviewing session's own messages**, read each round: no remark beyond its comments, apart from round 1's tested patch (the same logic as `b413809`) and round 2's question to the owner about `feature-cache-transport.js` (it stays counted).
+- **Merged** on the user's word, `--merge`, pinned to the reviewed head `3395253`: merge `b80d758`, 20 commits. The branch was deleted on the remote and locally, and `main` pulled. `git branch -a --no-merged origin/main` lists only the private archive remote, so the § 6 closeout note needs nothing more.
+- **Closeout**:
+  - This plan was archived.
+  - DONE.md, WEEKLY G2 and the docs index were updated.
+  - Five BACKLOG entries were checked off (the root-level files, the token shapes, the formatter probes, and the `.prettierignore` entry with its duplicate). § 6's `.superpowers/` item was filed 🟤.
+
 ## 5. Key Discoveries
 
 - `app-protocol.js` serves page code only from the root, `core/` and a module's `ui/`/`workers/`, and the CSP forbids inline script: the root is the only uncounted home for renderer code.
@@ -301,8 +313,8 @@ Round 2's wording fixes were pushed (`9bca6d6`), with a response on the PR. Roun
 
 ## 6. Future Improvements
 
-- **`.superpowers/` is outside Prettier's and ESLint's ignores** (🟤, S). `.superpowers/sdd/` is git-ignored only by its own nested `.gitignore`, like the scan folders, so a `.js` or `.json` an executor leaves in a plan's workspace fails `npm run format:check`, as one did in Task 6. ESLint's flat config reads no `.gitignore`, and its global ignores (`eslint.config.mjs`) do not name the folder, so `npm run lint` would lint such a `.js` too (not seen failing: none was there during the lint run). Candidate: `.superpowers/` in `.prettierignore` and in ESLint's global ignores. Affected: `.prettierignore`, `eslint.config.mjs`.
-- **Closeout note, not a BACKLOG entry: a branch cut before the merge runs its old script.** That script tells it to lower the combined ceiling to about 11,543 (PR #8 review, held-back note 3). At closeout, run `git branch -a --no-merged origin/main`. If a branch is in flight, its owner merges `main` first. When the review checked, none was.
+- **`.superpowers/` is outside Prettier's and ESLint's ignores** (🟤, S). *(Filed at closeout: BACKLOG 🟤 [2026-12-10] "From: G2 closeout".)* `.superpowers/sdd/` is git-ignored only by its own nested `.gitignore`, like the scan folders, so a `.js` or `.json` an executor leaves in a plan's workspace fails `npm run format:check`, as one did in Task 6. ESLint's flat config reads no `.gitignore`, and its global ignores (`eslint.config.mjs`) do not name the folder, so `npm run lint` would lint such a `.js` too (not seen failing: none was there during the lint run). Candidate: `.superpowers/` in `.prettierignore` and in ESLint's global ignores. Affected: `.prettierignore`, `eslint.config.mjs`.
+- **Closeout note, not a BACKLOG entry: a branch cut before the merge runs its old script.** That script tells it to lower the combined ceiling to about 11,543 (PR #8 review, held-back note 3). At closeout, run `git branch -a --no-merged origin/main`. If a branch is in flight, its owner merges `main` first. When the review checked, none was. *(Closeout, after the merge: the command lists only the private archive remote's `main`, so no branch is in flight. Done.)*
 
 ## 7. Testing
 

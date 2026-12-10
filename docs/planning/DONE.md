@@ -2,7 +2,8 @@
 
 Completed tasks with implementation details and learnings.
 
-**Last Updated**: 2026-12-10 <!-- Group G1: E2E, one profile per launch, then side by side (🟤 🔵 🏆, Cleanup Week #7, run Dec 9–10). MERGED 2026-12-10 via public PR #5 (merge 4861a54) after two review rounds (4 → 0); the REVIEW.md trial's first vehicle (the trial ended drop). -->
+**Last Updated**: 2026-12-10 <!-- Group G2: Gate and tooling fixes (🟤, Cleanup Week #7, Dec 14–18, run Dec 10). MERGED 2026-12-10 via public PR #8 (merge b80d758) after four review rounds (9 → 3 → 0 → 0). -->
+<!-- Previous: Group G1: E2E, one profile per launch, then side by side (🟤 🔵 🏆, Cleanup Week #7, run Dec 9–10). MERGED 2026-12-10 via public PR #5 (merge 4861a54) after two review rounds (4 → 0); the REVIEW.md trial's first vehicle (the trial ended drop). -->
 <!-- Previous: Group G3: Weekly Reviews (2026-12-08 run, ⚪ Overhead, Dec 7–11, run Dec 8). MERGED 2026-12-08 via public PR #4 (merge c0dcf5b) after three review rounds (5 → 2 → 0, and one held-back wording fix), all but two findings on the REVIEW.md trial's text. /skill-doctor keep; REVIEW.md adopted as a trial; three hand-offs. -->
 <!-- Previous: Group G2: Before P1b's first push — the push gate (🔵 🟤, Dec 7–11, run Dec 6–7). MERGED 2026-12-07 via public PR #3 (merge 6cb8182) after three review rounds (8 → 1 → 0). -->
 <!-- Previous: Group G1: v2 P1b, the similarity module (🔵 🏆, planned for Dec 7–11, run Dec 4–6). MERGED 2026-12-06 via public PR #2 (merge fa24bad), PR 1 merged bbb91f4; PR 1 had three review rounds (12 → 2 → 0), PR 2 two (8 → 0). -->
@@ -50,6 +51,37 @@ Completed tasks with implementation details and learnings.
 <!-- Organize by month, newest first. -->
 
 ## 2026-12 (December)
+
+### 2026-12-10 — Group G2: Gate and tooling fixes 🟤 (Cleanup Week #7, Dec 14–18, run Dec 10) — **MERGED `b80d758`** (public PR #8)
+
+**Plan**: [archive/plans/2026-12-10_g2-gate-tooling-fixes.md](../archive/plans/2026-12-10_g2-gate-tooling-fixes.md) (§ 4 the log and the four review rounds, § 7 the test results). **Spec**: [G2 gate and tooling fixes design](../superpowers/specs/2026-12-10-g2-gate-and-tooling-fixes-design.md) (approved 2026-12-10, amended in review). Native execution, Opus 5.5 (Task 2 at `medium`, not the plan's `high`; recorded).
+**Branch**: `g2-gate-tooling-fixes`.
+
+✅ **Status: MERGED 2026-12-10 via public PR #8** (merge `b80d758`, with `--merge`, pinned to head `3395253`), on the user's word. Four review rounds ran in a separate session: `xhigh` (9 findings, all handled), a delta `xhigh` run (3 wording nits), then two first-hand checks (0, 0).
+
+**Key changes**:
+- **Root-level renderer files are counted.** The combined ceiling counts `media-viewer.js`, every `.js` under `core/`, and every root-level `.js` not named in `scripts/renderer-line-ceiling-excluded.txt`. That list holds 13 non-renderer files and is read from the merge.
+  - A name that joins the list prints as a ceiling raise.
+  - A missing, unparsable or stale list, a conflict in it, and a root link all refuse.
+  - The ceiling was re-set 11,543 → 17,175 → **17,232**, each number asked first. The second step came when review finding 5 counted `media-formats.js` and `feature-cache-transport.js`, the two root files ESLint lints as shared browser/worker libraries.
+- **The over-main pass, narrowed (review findings 1 and 3).** On the combined ceiling, the pass needs main's own list, and it must parse. Before, a main without a list read as over its old ceiling, and a branch over the ceiling it set itself passed. The renderer-alone ceiling keeps the pass whatever main's list is.
+- **The secret scan** knows Hugging Face (`hf_`, `hf_oauth_`) and Anthropic (`sk-ant-`) tokens. There is no leading `\b` (review finding 2), so a token after `\n`, `%3D` or `X_` is caught.
+- **The formatter test** writes its probes in a temp root, never the checkout. **`.prettierignore`** skips the `CLAUDE-SECURITY-*` scan folders.
+
+**Numbers**: units 3,887 → 3,950 passed, 1 skipped (+63). Ratchet rows 178 (175 after Task 2, then rows root 19 and 20 and the committed-list row), with four mutants each killed by its own row. The ratchet on `main`: 9,911 / 9,911 and 17,232 / 17,232.
+
+**Found on the way**:
+- Prettier reads only the root's ignore files. The scan folders, and `.superpowers/sdd/`, are git-ignored by nested `.gitignore` files that Prettier never sees. The latter was filed.
+- A second copy of the implementing session, working in the same checkout, committed its uncommitted edits during a suite run (`b413809`, `08d05f5`). The content matched what was tested. The next commit then took the already-staged files under the wrong message, and was reworded before the push.
+- Round 1's finding 5 said both shared libraries are "built to load in the page". Only `media-formats.js` guards its export. The docs now state the rule actually applied, block-3b membership, and so do block 3b's own comments.
+
+**Closed**:
+- BACKLOG 🟤 [2026-12-07] "Root-level manager files escape both line ceilings".
+- 🟤 [2026-12-03] "Teach `check-secrets.js` the Hugging Face and Anthropic token shapes".
+- 🟤 [2026-11-14] "`tests/format-edited-file.test.js` writes probe files into the repo root…".
+- 🟤 [2026-11-22] "`npm run format:check` fails on the git-ignored `CLAUDE-SECURITY-*` folders" and its duplicate, "…fails locally on git-ignored `CLAUDE-SECURITY-*/` scan output".
+
+Filed: one 🟤 [2026-12-10] entry (`.superpowers/` outside Prettier's and ESLint's ignores). A dated note was added to 🟤 "Add `globals.browser` to ESLint block 3b for feature-extractor.js".
 
 ### 2026-12-10 — Group G1: E2E, one profile per launch, then side by side 🟤 🔵 🏆 (Cleanup Week #7, Dec 14–18, run Dec 9–10) — **MERGED `4861a54`** (public PR #5)
 
