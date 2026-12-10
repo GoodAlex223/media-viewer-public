@@ -2,7 +2,8 @@
 
 Completed tasks with implementation details and learnings.
 
-**Last Updated**: 2026-12-08 <!-- Group G3: Weekly Reviews (2026-12-08 run, ⚪ Overhead, Dec 7–11, run Dec 8). MERGED 2026-12-08 via public PR #4 (merge c0dcf5b) after three review rounds (5 → 2 → 0, and one held-back wording fix), all but two findings on the REVIEW.md trial's text. /skill-doctor keep; REVIEW.md adopted as a trial; three hand-offs. -->
+**Last Updated**: 2026-12-10 <!-- Group G1: E2E, one profile per launch, then side by side (🟤 🔵 🏆, Cleanup Week #7, run Dec 9–10). MERGED 2026-12-10 via public PR #5 (merge 4861a54) after two review rounds (4 → 0); the REVIEW.md trial's first vehicle (the trial ended drop). -->
+<!-- Previous: Group G3: Weekly Reviews (2026-12-08 run, ⚪ Overhead, Dec 7–11, run Dec 8). MERGED 2026-12-08 via public PR #4 (merge c0dcf5b) after three review rounds (5 → 2 → 0, and one held-back wording fix), all but two findings on the REVIEW.md trial's text. /skill-doctor keep; REVIEW.md adopted as a trial; three hand-offs. -->
 <!-- Previous: Group G2: Before P1b's first push — the push gate (🔵 🟤, Dec 7–11, run Dec 6–7). MERGED 2026-12-07 via public PR #3 (merge 6cb8182) after three review rounds (8 → 1 → 0). -->
 <!-- Previous: Group G1: v2 P1b, the similarity module (🔵 🏆, planned for Dec 7–11, run Dec 4–6). MERGED 2026-12-06 via public PR #2 (merge fa24bad), PR 1 merged bbb91f4; PR 1 had three review rounds (12 → 2 → 0), PR 2 two (8 → 0). -->
 <!-- Previous: The public repository without history (raised in chat, no WEEKLY group): done 2026-12-03 without a PR; the public root commit is 5b677c93. -->
@@ -49,6 +50,32 @@ Completed tasks with implementation details and learnings.
 <!-- Organize by month, newest first. -->
 
 ## 2026-12 (December)
+
+### 2026-12-10 — Group G1: E2E, one profile per launch, then side by side 🟤 🔵 🏆 (Cleanup Week #7, Dec 14–18, run Dec 9–10) — **MERGED `4861a54`** (public PR #5)
+
+**Plan**: [archive/plans/2026-12-09_g1-e2e-side-by-side.md](../archive/plans/2026-12-09_g1-e2e-side-by-side.md) (§ 4 the log and measurements, § 8 the review rounds, § 9 the closeout). **Spec**: [G1 E2E side-by-side design](../superpowers/specs/2026-12-09-g1-e2e-side-by-side-design.md) (approved 2026-12-09). Native execution, Opus 5.5.
+**Branch**: `g1-e2e-side-by-side`.
+
+✅ **Status: MERGED 2026-12-10 via public PR #5** (merge `4861a54`, with `--merge`, pinned to head `5956669`), on the user's word, after two review rounds at `xhigh` in a separate session: 4 findings (all fixed, with a held-back comment and a same-kind neighbour), then none. The PR was the `REVIEW.md` trial's first vehicle, one commit reviewed twice; the trial ended `drop` by the user's ruling (`13fa32b`).
+
+**Key changes**:
+- **One profile per launch.** `launchApp()` makes a temp launch folder whose `profile/` is passed as `MV_USER_DATA_DIR`; `closeApp()` removes it unless the test failed (closed in `afterEach`), so `localStorage` and session logs no longer leak between tests, runs or concurrent suites. A relaunch test passes a caller-owned `profileDir` and removes it with `removeProfileDir`, by the same rule. The per-file clears it made redundant are gone.
+- **The load flakes.** Member 7 and the CSP test read their own launch's log (`sessionLogPath`). The Restart click runs from a page timer, after a probe showed the window's close overtaking it. The JXL poll, the git `beforeAll` and the menu click did not reproduce under load and are unchanged.
+- **`closeApp` bounded**: the error-box read races a 3 s timer.
+- **Side by side.** Files run side by side (`fullyParallel: false`) with the worker count from `tests/e2e/helpers/worker-count.js`: one always, a second from about 1.75 GB free (top 2, reserve 0.5 GiB, 1,152 MiB a worker), one while another E2E run is live (its `mv-e2e-run-<pid>.json` marker in `%TEMP%`, ignored after 30 min); `MV_E2E_WORKERS` overrides; the count is printed per run.
+
+**Numbers**:
+- One worker, the profile's cost: the new helper 770 s against the old 778.5 s (means of two interleaved runs each, under load), so the pre-warmed fallback was not needed.
+- Two workers: three full runs green in a row under load (411–449 s), a planted failing assertion still failed the hook, no orphans or leftovers. The pushes ran the whole suite in 6.4–6.5 min, against about 12–13 min at one worker.
+- Units 3,837 → 3,887 passed, 1 skipped (+50). E2E 306 → 315 tests.
+
+**Found on the way**:
+- A session log started in the same second as the one before it is named `…-2.log` and sorts first, so "newest by name" read another launch's log: member 7's flake.
+- Playwright's status starts at `passed`, and a hard `expect` changes it only once the body has thrown, so a close in a test body's `finally` cannot see the failure: cleanup that keeps a failed test's evidence runs in `afterEach` (review round 1's neighbour).
+- With two workers, Playwright's own processes peak near 900 MiB, which a per-copy figure counting only Electron had missed.
+- "F12 opens DevTools" fails about once in 30 runs, cause not shown (filed).
+
+**Closed**: BACKLOG 🟤 [2026-09-21] "E2E `launchApp()` sets no `userDataDir`…", 🟤 [2026-10-05] "Isolate E2E runs' `userData` explicitly", 🟤 [2026-12-07] "`rating-data-safety.test.js` member 7…", 🟤 [2026-11-17] "Two E2E tests flaked under load…" and 🟤 [2026-12-07] "`closeApp`'s error-box read…"; 🔵 [2026-10-26] option 2 (options 3–4 stay open). Filed: seven 🟤 [2026-12-10] entries.
 
 ### 2026-12-08 — Group G3: Weekly Reviews ⚪ (2026-12-08 run, Dec 7–11, run Dec 8) — **4/4, MERGED `c0dcf5b`** (public PR #4)
 

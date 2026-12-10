@@ -78,7 +78,10 @@ mv docs/planning/plans/YYYY-MM-DD_task.md docs/archive/plans/
 
 | Plan | Group | Status |
 | --- | --- | --- |
-| [2026-12-09_g1-e2e-side-by-side.md](2026-12-09_g1-e2e-side-by-side.md) | G1 (Cleanup Week #7) | 🔄 In progress |
+
+<!-- 2026-12-10 (Group G1 closeout, E2E side by side): 2026-12-09_g1-e2e-side-by-side.md left this table on archive.
+     Merged `4861a54` via public PR #5, moved to docs/archive/plans/ with `git mv`, and indexed in docs/README.md as
+     "G1 E2E Side by Side Plan" in the same commit. -->
 
 <!-- 2026-12-07 (Group G2 closeout, the push gate): 2026-12-06_g2-push-gate.md left this table on archive. Merged
      `6cb8182` via public PR #3, moved to docs/archive/plans/ with `git mv`, and indexed in docs/README.md as

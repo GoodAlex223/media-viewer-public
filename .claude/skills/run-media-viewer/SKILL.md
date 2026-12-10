@@ -83,7 +83,7 @@ Every page evaluation has a time limit: 30 s, or `wait`'s own. A renderer stuck 
 
 ## Test
 
-`npm test` (unit; `tests/run-skill-driver.test.js` covers the driver's arguments, profile refusal and `{fixtures}`) and `npm run test:e2e` (Playwright, about 12 minutes). This skill does not replace them.
+`npm test` (unit; `tests/run-skill-driver.test.js` covers the driver's arguments, profile refusal and `{fixtures}`) and `npm run test:e2e` (Playwright, about 6–7 minutes at two workers, 12–13 at one; the count comes from free memory, `CLAUDE.md` § Build). This skill does not replace them.
 
 ## Gotchas
 
