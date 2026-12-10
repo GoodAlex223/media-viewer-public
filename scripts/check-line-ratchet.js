@@ -19,9 +19,10 @@
 // A main that is itself over a ceiling (two PRs that each fitted the slack, a SKIP, a web-UI commit)
 // does not blame a branch that adds no lines to it: that branch passes with a note naming main's overage.
 // A branch that adds lines, and any push to main itself, still refuse, and say whose overage it is. On the
-// combined ceiling only a main whose list parses gets that comparison: main's ceiling was set for a count
-// without the list, so every root `.js` counted against it would always read as main's overage. A main
-// with no file for a ceiling yet (before this check reaches it) passes that ceiling with a note.
+// combined ceiling only a main whose list parses gets that comparison. With no list, main's ceiling was set for
+// a count without root files, so every root `.js` counted against it would always read as main's overage; a
+// list that does not parse says nothing of what main excludes. A main with no file for a ceiling yet (before
+// this check reaches it) passes that ceiling with a note.
 //
 // Fails closed: a failed fetch or merge, an unreadable or unparsable file, a counted file, ceiling file or list
 // that is not a regular file (or a `core` that is not a folder), a list missing from the merge while main has
@@ -367,9 +368,10 @@ if (require.main === module) {
 
         // origin/main's own count and ceiling for `ceil`, read when the merge alone would mislead; null if unreadable,
         // and then no ceiling gets the over-main pass. A count that reads the list uses main's own, and is null while
-        // main has none that parses: main's ceiling was set for a count without the list, so counting every root
-        // `.js` against it made main read as over and passed a branch over the ceiling it set (PR #8 review). The
-        // renderer's ceiling never reads the list, so main's list never costs it the pass.
+        // main has none that parses, since main's count cannot then be taken as the merge's is. With no list, main's
+        // ceiling was set for a count without root files, so counting every root `.js` against it made main read as
+        // over and passed a branch over the ceiling it set (PR #8 review); a list that does not parse says nothing of
+        // what main excludes. The renderer's ceiling never reads the list, so main's list never costs it the pass.
         const mainState = (ceil) => {
             try {
                 const tree = text(mainTree);

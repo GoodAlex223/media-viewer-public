@@ -23,7 +23,7 @@
 - **A name added to the list is a ceiling raise**: the owner is asked first, with the file and its line count, as for any raise (the side agent's note of 2026-12-10, relayed by the user). The 15 names above are approved with the spec; any other name is asked.
 - **Fails closed.** Every new input refuses on doubt; the only pass without a list is when neither the merge nor main has one, and it then counts every root `.js` (the safe direction).
 - **Every input from the tree being measured** (memory: a merge-aware check takes every input from the merge).
-- **Secret patterns:** `{ name: 'Hugging Face token', regex: /\bhf_(?:oauth_)?[A-Za-z0-9]{30,}/ }` and `{ name: 'Anthropic key', regex: /\bsk-ant-[A-Za-z0-9_-]{32,}/ }`. Sources (read 2026-12-10): Hugging Face's security-tokens page confirms the `hf_` and `hf_oauth_` prefixes only; Anthropic's pages confirm `sk-ant-` and `sk-ant-admin…` only, and no Anthropic page states the format of `claude setup-token`'s token; gitleaks' rules give `hf_` + 34 letters and `sk-ant-api03-` + 93 + `AA`. Prefix families with a length floor cover all of these without a guessed type tag.
+- **Secret patterns:** `{ name: 'Hugging Face token', regex: /\bhf_(?:oauth_)?[A-Za-z0-9]{30,}/ }` and `{ name: 'Anthropic key', regex: /\bsk-ant-[A-Za-z0-9_-]{32,}/ }`. Sources (read 2026-12-10): Hugging Face's security-tokens page confirms the `hf_` and `hf_oauth_` prefixes only; Anthropic's pages confirm `sk-ant-` and `sk-ant-admin…` only, and no Anthropic page states the format of `claude setup-token`'s token; gitleaks' rules give `hf_` + 34 letters and `sk-ant-api03-` + 93 + `AA`. Prefix families with a length floor cover all of these without a guessed type tag. *(Review round 1, finding 2: no `\b` before either prefix, `08d05f5`; § 4.)*
 - **Copy, never link**, `node_modules/prettier` into a temp root (a junction once let `git worktree remove --force` delete the real checkout).
 - `CLAUDE.md` is audited by G3 this week: edit only the two named sentences. The repo is public: no user file or folder names in committed text.
 - Code style: CJS in `scripts/`, ESM in `tests/`; Prettier tabWidth 4, singleQuote, printWidth 120, LF; unused names start with `_`.
@@ -273,6 +273,21 @@ Pushed with the user's word (ratchet at both ceilings, E2E `SKIP`); [PR #8](http
   - My next commit then took the files already staged, under the findings-1/3 message.
   - The content matched what was tested, blob for blob.
   - That HEAD's message was reworded (`061482a` → `0162783`); nothing was pushed.
+
+### 2026-12-10 — PHASE: Review round 2 (delta review, `a29abef..9cee2de`)
+
+Round 1's fixes were pushed with the owner's word: `9cee2de`, 18 commits, with a response on the PR. Round 2 came as one PR comment from the same reviewing session. It found every round-1 response good against the code, and raised 3 nits and 3 held-back notes. The reviewing session's own messages were read too, for both rounds. Each item was checked here first-hand.
+
+- **Fixed, wording only (no behaviour change):**
+  - 1: the reason given for counting the two shared libraries. `feature-cache-transport.js` ends in an unguarded `module.exports`, so "built to load in the page" was true of `media-formats.js` only. The rule actually applied is membership in ESLint's block 3b. Corrected in the list, the spec's amendment and GOALS.
+  - 2: amendment notes at the spec's D1, D3, § 3 list and § 3 *Unchanged* bullets, and CLAUDE.md's "only while main's list parses".
+  - 3: the plan's secret-pattern constraint.
+  - Held-back note 2's one-line rewording: the guard's comments, in the header and above `mainState`, now cover a list that does not parse as well as a missing one.
+- **`feature-cache-transport.js` stays counted**, the status quo and the reviewer's recommendation. Listing it again (ceiling 17,203) is the owner's call.
+- **Held back, as the reviewer held them:**
+  - The plan's "the only pass without a list" is accurate: it names the fallback path, which row 9 passes.
+  - The committed-list row reads the working tree, not the index. The push is the gate.
+- **From the reviewer's messages:** round 1's tested patch for findings 1 and 3 has the same logic as `b413809`, keyed on the ceiling's file name rather than a flag.
 
 ## 5. Key Discoveries
 

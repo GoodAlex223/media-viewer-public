@@ -5,8 +5,9 @@
 # root-level .js file there.
 # Adding a name takes that file's lines out of the combined count, the same as raising the ceiling: the owner is
 # asked first, with the file and its line count. The push prints each name main's list does not hold yet.
-# A file built to load in the page as well (ESLint's shared-library block, 3b) is counted, even while only main
-# loads it: media-formats.js and feature-cache-transport.js (the owner's ruling on the PR #8 review, 2026-12-10).
+# A root file ESLint lints as a shared browser/worker library (its block 3b) is counted, even while only main loads
+# it (the owner's ruling on the PR #8 review, 2026-12-10): media-formats.js, which guards its export so a page or a
+# worker can load it, and feature-cache-transport.js, which would need that guard first.
 
 # The main process
 main.js
