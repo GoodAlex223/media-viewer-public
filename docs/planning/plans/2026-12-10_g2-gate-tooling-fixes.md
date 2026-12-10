@@ -4,7 +4,7 @@
 
 **Task Reference**: [WEEKLY.md § G2](../WEEKLY.md#g2-gate-and-tooling-fixes-batch---push-gate-and-tooling--3-sp) · BACKLOG 🟤 [2026-12-07] "Root-level manager files escape both line ceilings", 🟤 [2026-12-03] "Teach `check-secrets.js` the Hugging Face and Anthropic token shapes", 🟤 [2026-11-14] "`tests/format-edited-file.test.js` writes probe files into the repo root while it runs", 🟤 [2026-11-22] "`npm run format:check` fails on the git-ignored `CLAUDE-SECURITY-*` folders" and its duplicate "`npm run format:check` fails locally on git-ignored `CLAUDE-SECURITY-*/` scan output"
 **Created**: 2026-12-10
-**Status**: Planning — awaiting the user's review of this plan
+**Status**: Approved 2026-12-10 ("Native, agree add"), to execute Native after a `/compact`
 **Last Updated**: 2026-12-10
 
 **Goal:** The combined line ceiling counts every root-level `.js` file not named on a committed list of non-renderer files, re-set to 17,175; the secret scan catches Hugging Face and Anthropic tokens; the formatter test writes nothing into the checkout; `format:check` skips the scan folders.
@@ -19,7 +19,7 @@
 
 - **The combined ceiling becomes 17,175** (9,911 + 1,632 + 5,632, measured on `2922c0e`). If Task 3's re-measure gives any other number, stop and ask the user with it. The renderer ceiling stays **9,911**.
 - **The list file** is `scripts/renderer-line-ceiling-excluded.txt`, holding exactly these 15 names: `main.js`, `app-menu.js`, `logger.js`, `path-grants.js`, `ipc-guard.js`, `clip-image.js`, `app-protocol.js`, `storage-migration.js`, `feature-cache-ledger.js`, `atomic-write.js`, `preload.js`, `media-formats.js`, `feature-cache-transport.js`, `playwright.config.js`, `vitest.config.js`.
-- **Exact messages** (tests pin them): the combined ceiling's label `media-viewer.js + core/ + root .js`; its shrink advice `shrink media-viewer.js, core/ or a root .js file`; `scripts/renderer-line-ceiling-excluded.txt is missing from the merge`; `scripts/renderer-line-ceiling-excluded.txt does not parse`; `scripts/renderer-line-ceiling-excluded.txt names <name>, which is not a root-level .js file in the merge`; the fallback note `<remoteRef>: origin/main has no scripts/renderer-line-ceiling-excluded.txt yet — counting every root-level .js file`. Not-a-regular-file and conflict messages are today's.
+- **Exact messages** (tests pin them): the combined ceiling's label `media-viewer.js + core/ + root .js`; its shrink advice `shrink media-viewer.js, core/ or a root .js file`; `scripts/renderer-line-ceiling-excluded.txt is missing from the merge`; `scripts/renderer-line-ceiling-excluded.txt does not parse`; `scripts/renderer-line-ceiling-excluded.txt names <name>, which is not a root-level .js file in the merge`; the fallback note `<remoteRef>: origin/main has no scripts/renderer-line-ceiling-excluded.txt yet — counting every root-level .js file`; the join note `<remoteRef>: <name> joins scripts/renderer-line-ceiling-excluded.txt — a ceiling raise; the owner approves it first`. Not-a-regular-file and conflict messages are today's.
 - **A name added to the list is a ceiling raise**: the owner is asked first, with the file and its line count, as for any raise (the side agent's note of 2026-12-10, relayed by the user). The 15 names above are approved with the spec; any other name is asked.
 - **Fails closed.** Every new input refuses on doubt; the only pass without a list is when neither the merge nor main has one, and it then counts every root `.js` (the safe direction).
 - **Every input from the tree being measured** (memory: a merge-aware check takes every input from the merge).
@@ -60,6 +60,7 @@
 3. `parseExcluded` refuses (returns `null`) a name with `/`, `\` or whitespace, one not ending in `.js` (case folded), `media-viewer.js` (it is counted on its own), and a duplicate.
 4. The fallback note prints for each ref that falls back; the noise only ever reaches test fixtures, since every branch carrying this script carries the list.
 5. The formatter test keeps loading the `ignore` package through `NODE_PATH`, as the next describe block already does, instead of copying it too.
+6. The join note (the user's addition of 2026-12-10) prints for each name the merged list holds and main's list does not, and never refuses: an approved addition must get through. With no list on main, it prints nothing (the first list is approved with the design).
 
 ### Edge cases
 
@@ -109,7 +110,7 @@
 
 | | Choice | Why |
 |---|---|---|
-| SP | 3 → ~3.5 | the conflict order and main's own list add a little to the ratchet task |
+| SP | 3 → ~3.75 | the conflict order and main's own list add a little to the ratchet task; the join note (the user's addition) ~0.25 |
 | Execution | Opus 5.5 · `medium` in this session; `high` for Task 2 | WEEKLY's first guess was Sonnet · `medium`; switching costs a new session's context for a ~3.5 SP batch; Task 2's refusal rows are where verification matters |
 | Switch | none | the cache is warm and the plan is small |
 | Final review | `/code-review` at `xhigh` in a separate session, asked first with the diff's size | the pre-push and pre-commit gates (WEEKLY G2) |
@@ -150,6 +151,7 @@
     8. tip `{ [X]: excluded('main.js', 'compare-queue.js') }` → passed, `<label> 120 lines, ceiling 150 — lower the ceiling to 120 before this reaches main`.
     9. no list anywhere: base `{ [R]: body(100), 'x.js': body(5), [C]: ceiling(100), [K]: ceiling(105) }`, tip docs → passed: `origin/main has no scripts/renderer-line-ceiling-excluded.txt yet — counting every root-level .js file`, `<label> 105 lines, ceiling 105`.
     10. main = B3 + `{ 'compare-queue.js': body(33) }`; tip = main + docs → passed: `origin/main is itself over its ceiling (153 lines, ceiling 150)`, `this push adds no lines`.
+    18. tip `{ 'tool.js': body(5), [X]: excluded('main.js', 'tool.js') }` → passed at the ceiling, 150, and `refs/heads/feature: tool.js joins scripts/renderer-line-ceiling-excluded.txt — a ceiling raise; the owner approves it first`. Row 8 also expects the join note for `compare-queue.js`; rows 7 (main added the name) and 9 (no list on main) expect `not.toContain('joins')`.
   - **cli-f** (refusals):
     11. tip `{ [X]: null }` → refused, `cannot measure`, `scripts/renderer-line-ceiling-excluded.txt is missing from the merge`.
     12. tip `{ [X]: 'core/a.js\n' }` → refused, `scripts/renderer-line-ceiling-excluded.txt does not parse`.
@@ -160,7 +162,7 @@
     17. `repo.commitSymlink(B3, 'link.js', 'elsewhere.js', 'tip')` → refused, `cannot measure`, `link.js is not a regular file in the merge`.
   - **cli-d**: replace `'media-viewer.js + core/ '` with `'media-viewer.js + core/ + root .js '` and `'shrink media-viewer.js or core/'` with `'shrink media-viewer.js, core/ or a root .js file'` in its expectations.
 - [ ] **Step 2: Run** `npx vitest run tests/check-line-ratchet-cli-e.test.js tests/check-line-ratchet-cli-f.test.js tests/check-line-ratchet-cli-d.test.js` on today's CLI. Record in § 4 which rows fail and why: rows 1 and 2 must fail on the count, not only on the label (row 1 exits 0 today; row 2 reads 120, not 150).
-- [ ] **Step 3: Wire the CLI.** Per ref: refuse conflicts in `RENDERER`, both ceilings, `EXCLUDED_FILE` and counted core paths (today's message); read the list from the merged tree (missing → fallback only when main's tree has none, with the note; else throw the missing message; unparsable → throw); refuse conflicts in paths where `isCountedRootPath` holds and the list does not name them; then check the ceilings. The combined ceiling's `count` takes the tree's list and adds `selectRootFiles`' blobs to the core lines, from the same `ls-tree` listing. `mainState` counts main with main's own list (an empty list when main has none). Update the header comment and the `CEILINGS` label and shrink text.
+- [ ] **Step 3: Wire the CLI.** Per ref: refuse conflicts in `RENDERER`, both ceilings, `EXCLUDED_FILE` and counted core paths (today's message); read the list from the merged tree (missing → fallback only when main's tree has none, with the note; else throw the missing message; unparsable → throw); refuse conflicts in paths where `isCountedRootPath` holds and the list does not name them; print the join note for each merged name absent from main's list (none when main has no list; call 6); then check the ceilings. The combined ceiling's `count` takes the tree's list and adds `selectRootFiles`' blobs to the core lines, from the same `ls-tree` listing. `mainState` counts main with main's own list (an empty list when main has none). Update the header comment and the `CEILINGS` label and shrink text.
 - [ ] **Step 4: Run** the three CLI files and `npx vitest run tests/check-line-ratchet` — PASS, with cli-a, cli-b, cli-c unchanged.
 - [ ] **Step 5: Commit** `feat(ratchet): the combined ceiling counts root-level renderer files`.
 
@@ -220,7 +222,9 @@
 
 ### 2026-12-10 — PHASE: Planning
 
-Design approved ("looks right", 17,175 included), committed `43d4532` on `g2-gate-tooling-fixes`. Token formats read from the vendors' pages through a fetch agent (Global Constraints). The ratchet's CLI tests and harness were read to fit the new rows to `useRatchetRepo`.
+Design approved ("looks right", 17,175 included), committed `43d4532` on `g2-gate-tooling-fixes`. Token formats read from the vendors' pages through a fetch agent (Global Constraints). The ratchet's CLI tests and harness were read to fit the new rows to `useRatchetRepo`. Plan committed `cd364ba`.
+
+A side agent's note, relayed by the user: a name added to the excluded list takes its lines out of the count, the same as a ceiling raise, and the plan only said "reviewed like a ceiling raise". Checked first-hand and accepted: the plan and spec now say the owner is asked first (`ee11753`), Task 3 writes it into the list header, `CLAUDE.md` and `core.md`, and the memory rule on ceiling raises covers the list. The user then chose Native execution and added the push-time join note (Task 2, row 18, call 6), to start after a `/compact`.
 
 ## 5. Key Discoveries
 
