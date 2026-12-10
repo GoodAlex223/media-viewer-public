@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, beforeAll, afterAll } from 'vitest';
 import { createRequire } from 'module';
 import { spawnSync } from 'child_process';
 import { fileURLToPath, pathToFileURL } from 'url';
@@ -285,15 +285,44 @@ describe('LEFT_TO_COMMIT — lint-staged formats each one at commit', () => {
 
 // Each test spawns node (and Prettier): above vitest's 5 s default under Windows spawn latency
 // (the check-secrets timeout flake, BACKLOG [2026-09-24]).
+// The hook runs from a copy in a temp root that holds what it reads (the repo's Prettier config and ignore files) and a
+// copy of the repo's Prettier, so the probes never touch the checkout. The hook takes its grandparent folder as the
+// project. Copied, never linked: `git worktree remove --force` once followed a Windows junction into a real checkout.
 describe('format-edited-file CLI — run as Claude Code runs it', { timeout: 20000 }, () => {
+    let tmpRoot;
+    const NODE_PATH = path.join(ROOT, 'node_modules'); // the copied hook's `ignore`, which the real one finds there
+    beforeAll(() => {
+        tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'fmt-cli-'));
+        fs.mkdirSync(path.join(tmpRoot, '.claude', 'hooks'), { recursive: true });
+        fs.copyFileSync(HOOK, path.join(tmpRoot, '.claude', 'hooks', 'format-edited-file.js'));
+        for (const name of ['.prettierrc.json', '.prettierignore', '.gitignore']) {
+            fs.copyFileSync(path.join(ROOT, name), path.join(tmpRoot, name));
+        }
+        fs.cpSync(path.join(ROOT, 'node_modules', 'prettier'), path.join(tmpRoot, 'node_modules', 'prettier'), {
+            recursive: true,
+            dereference: true,
+        });
+        fs.mkdirSync(path.join(tmpRoot, 'tests'));
+        fs.mkdirSync(path.join(tmpRoot, 'docs', 'planning'), { recursive: true });
+    }, 60_000);
+    afterAll(() => {
+        if (tmpRoot) fs.rmSync(tmpRoot, { recursive: true, force: true });
+    });
+
     const created = [];
     const probe = (relPath, content) => {
-        const abs = path.join(ROOT, relPath);
+        const abs = path.join(tmpRoot, relPath);
         fs.writeFileSync(abs, content);
         created.push(abs);
         return abs;
     };
-    const runHook = (stdin, cwd = ROOT) => spawnSync(process.execPath, [HOOK], { input: stdin, cwd, encoding: 'utf8' });
+    const runHook = (stdin, cwd = tmpRoot) =>
+        spawnSync(process.execPath, [path.join(tmpRoot, '.claude', 'hooks', 'format-edited-file.js')], {
+            input: stdin,
+            cwd,
+            encoding: 'utf8',
+            env: { ...process.env, NODE_PATH },
+        });
     const edited = (filePath) => JSON.stringify({ tool_name: 'Edit', tool_input: { file_path: filePath } });
 
     afterEach(() => {
@@ -302,13 +331,20 @@ describe('format-edited-file CLI — run as Claude Code runs it', { timeout: 200
         }
     });
 
+    // BACKLOG [2026-11-14]: probes written under the checkout lived there until afterEach, so a commit made meanwhile in
+    // a shared checkout could stage one. (A relative path that is absolute means another drive: outside too.)
+    it('writes its probes outside the checkout', () => {
+        const where = path.relative(ROOT, probe('tests/__fmt_probe_where.js', UGLY_JS));
+        expect(where.startsWith('..') || path.isAbsolute(where), where).toBe(true);
+    });
+
     it('formats the one edited in-repo file and leaves a mis-formatted sibling untouched — from a subdirectory cwd', () => {
         // The session cwd is docs/planning: a hook that inherited it (instead of running Prettier
         // from the repo root) would either miss the file or lose .prettierignore — both caught here
         // and by the next test.
         const a = probe(`tests/__fmt_probe_a_${process.pid}.js`, UGLY_JS);
         const b = probe(`tests/__fmt_probe_b_${process.pid}.js`, UGLY_JS);
-        const result = runHook(edited(a), path.join(ROOT, 'docs', 'planning'));
+        const result = runHook(edited(a), path.join(tmpRoot, 'docs', 'planning'));
         expect(result.status).toBe(0);
         expect(fs.readFileSync(a, 'utf8')).toBe(PRETTY_JS);
         expect(fs.readFileSync(b, 'utf8')).toBe(UGLY_JS);
@@ -316,7 +352,7 @@ describe('format-edited-file CLI — run as Claude Code runs it', { timeout: 200
 
     it('honours .prettierignore even when the session cwd is a subdirectory', () => {
         const md = probe(`docs/__fmt_probe_${process.pid}.md`, '*  x\n*  y\n');
-        const result = runHook(edited(md), path.join(ROOT, 'docs', 'planning'));
+        const result = runHook(edited(md), path.join(tmpRoot, 'docs', 'planning'));
         expect(result.status).toBe(0);
         expect(fs.readFileSync(md, 'utf8')).toBe('*  x\n*  y\n');
     });
