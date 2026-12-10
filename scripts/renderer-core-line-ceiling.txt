@@ -12,4 +12,7 @@
 # owner's approval of each number (spec D2): 17,175 at first (9,911 + 1,632 + 5,632 in 17 files, measured on
 # 2922c0e), then 17,232 when the PR #8 review moved media-formats.js and feature-cache-transport.js (57 lines) off
 # the excluded list (5,689 in 19 files).
-17232
+# Raised 17,232 -> 17,295 by G4 (five small app fixes), with the owner's approval of 2026-12-10 (asked with the
+# number): media-viewer.js +24 (above), core/modules-panel.js +25 (rows updated in place), compare-queue.js +14
+# (cursorAfterSkip).
+17295
