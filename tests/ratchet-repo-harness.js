@@ -19,7 +19,8 @@ export const T = 'e'.repeat(40);
 
 export const R = 'media-viewer.js';
 export const C = 'scripts/renderer-line-ceiling.txt';
-// G2: the combined ceiling (media-viewer.js plus every .js under core/) and one counted core file.
+// G2: the combined ceiling (media-viewer.js, every .js under core/, and since 2026-12-10 every root-level .js the list
+// below does not name) and one counted core file.
 export const K = 'scripts/renderer-core-line-ceiling.txt';
 export const CORE = 'core/a.js';
 // G2 (2026-12-10): the list of root-level .js files the combined ceiling does not count, and its content.

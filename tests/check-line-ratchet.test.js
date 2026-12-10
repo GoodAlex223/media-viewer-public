@@ -4,7 +4,7 @@ import { fileURLToPath } from 'url';
 import fs from 'fs';
 import { ZEROS, S1, S2, T, body } from './ratchet-repo-harness.js';
 
-// The pure functions. The CLI on a real repo is in check-line-ratchet-cli-{a,b,c,d}.test.js.
+// The pure functions. The CLI on a real repo is in check-line-ratchet-cli-{a,b,c,d,e,f}.test.js.
 const require = createRequire(import.meta.url);
 // Loaded per call, so a missing module fails each row on its own instead of the whole file at collection.
 const lib = () => require('../scripts/check-line-ratchet.js');
@@ -67,7 +67,8 @@ describe('parseCeiling', () => {
     });
 });
 
-// G2: the combined ceiling counts media-viewer.js plus every .js file under core/, at any depth. Case is folded: on
+// G2: the combined ceiling counts media-viewer.js plus every .js file under core/, at any depth (and, since 2026-12-10,
+// the root-level .js files of isCountedRootPath below). Case is folded: on
 // Windows `core/Order.JS` and `Core/x.js` sit in the same folder and load the same way, and for a counter folding can
 // only over-count (spec 2026-12-06-g2-push-gate-design.md § 6.1; plan call 6).
 describe('isCountedCorePath', () => {
@@ -136,6 +137,24 @@ describe('parseExcluded', () => {
 
     it('names the list file', () => {
         expect(lib().EXCLUDED_FILE).toBe('scripts/renderer-line-ceiling-excluded.txt');
+    });
+
+    // PR #8 review, finding 9: a bad edit of the committed list fails at commit, not first at push. Names are matched
+    // against the root folder's listing, case and all, as the push matches them against git's.
+    it('the committed list parses, and names only regular files at the repo root', () => {
+        const root = fileURLToPath(new URL('..', import.meta.url));
+        const names = lib().parseExcluded(
+            fs.readFileSync(`${root}/scripts/renderer-line-ceiling-excluded.txt`, 'utf8')
+        );
+        expect(names).not.toBeNull();
+        expect(names.length).toBeGreaterThan(0);
+        const files = new Set(
+            fs
+                .readdirSync(root, { withFileTypes: true })
+                .filter((d) => d.isFile())
+                .map((d) => d.name)
+        );
+        for (const name of names) expect(files.has(name), name).toBe(true);
     });
 });
 
