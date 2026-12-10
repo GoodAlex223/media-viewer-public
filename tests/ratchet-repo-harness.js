@@ -22,6 +22,9 @@ export const C = 'scripts/renderer-line-ceiling.txt';
 // G2: the combined ceiling (media-viewer.js plus every .js under core/) and one counted core file.
 export const K = 'scripts/renderer-core-line-ceiling.txt';
 export const CORE = 'core/a.js';
+// G2 (2026-12-10): the list of root-level .js files the combined ceiling does not count, and its content.
+export const X = 'scripts/renderer-line-ceiling-excluded.txt';
+export const excluded = (...names) => '# not renderer code\n' + names.join('\n') + '\n';
 
 // The lines `tag i` for i from `from` to `from + n - 1`, each ending in a newline.
 export const body = (n, { from = 1, tag = 'line' } = {}) =>
