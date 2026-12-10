@@ -4,7 +4,7 @@
 
 **Task Reference**: [WEEKLY.md § G4](../../planning/WEEKLY.md#g4-small-app-fixes-batch---renderer-and-main--25-sp) · BACKLOG 🟤 [2026-11-22] "A failed pair move leaves both sides blank", 🟤 [2026-11-17] "The missing-file skip at the last pair makes a file wait a lap", 🟤 [2026-12-06] "A notice with a long path scrolls sideways", 🟤 [2026-12-07] "The real app registers Alt+F4 system-wide", 🟤 [2026-11-14] "The Modules panel redraws every row on a toggle's reply"
 **Created**: 2026-12-10
-**Status**: Planned. Awaiting the user's review and choice of execution method.
+**Status**: Implemented natively on `g4-small-app-fixes` (Tasks 1–6, through `fbb07ed`). Every suite passes. Not pushed. The review (`/code-review` at `high`, in a separate session) and the push wait for the user.
 **Last Updated**: 2026-12-10
 
 **Goal:** Five fixes:
@@ -311,6 +311,12 @@ Frozen documents (specs, DONE, the archive) are not edited. Nothing in `CLAUDE.m
   - The tests changed first. `npx vitest run tests/window-mode.test.js`: 9 failed, 5 passed. The eight `readWindowMode` rows got `registerAltF4` back, and "registers nothing system-wide" failed, since `main.js` still named `globalShortcut`.
   - The registration, its import and `unregisterAll` were removed, with the comments that named them. Then `tests/window-mode.test.js` passed (14), and `tests/e2e/window-hidden.test.js` passed (1).
   - The user's "after" press, on the changed working tree: "the window closed". It matches.
+- **Task 6, docs, counts and verification.**
+  - Docs: `CLAUDE.md` § Index Management (a skipped file's partner, `CompareQueue.cursorAfterSkip`), § Async Patterns (a pair move that fails after the teardown draws the screen again; "a pair move", since only that one does), § Testing (E2E) ("no Alt+F4" goes). In `docs/ARCHITECTURE.md`, the "Global Shortcuts" row goes.
+  - The sweep still prints, each by design or a dated record: this plan, BACKLOG's done Alt+F4 close entry and the entry G4 closes, the two guard assertions (`tests/window-mode.test.js`, `tests/e2e/window-hidden.test.js`), and an untracked, git-ignored local scan folder. A wider "Alt+F4" sweep over live files finds only still-true lines (`docs/MANUAL_TESTING.md:122`, the comment at `media-viewer.js:5632`) and dated records (TODO's done G2 entry, the G2 plan's README row).
+  - Lint: Task 1's stub helper added three `no-shadow` warnings (its inner argument), fixed in `1efed4d`. The two warnings left predate G4.
+  - **The counts were over both ceilings**: `media-viewer.js` 9,935 against 9,911 (+24), and the combined 17,295 against 17,232 (+63: `media-viewer.js` +24, `core/modules-panel.js` +25, `compare-queue.js` +14). The user approved both raises when asked with these numbers (2026-12-10, "Raise both"). Raised in `fbb07ed`; the ratchet then says "at the ceiling" for both, exit 0.
+  - A slip: a stray `git stash` in a shell command stashed the staged `CLAUDE.md` and `ARCHITECTURE.md` edits. They were restored at once from that stash (`git stash pop --index`). Nothing was lost, and the two older stashes are untouched.
 
 ## 5. Key Discoveries
 
@@ -319,6 +325,11 @@ Frozen documents (specs, DONE, the archive) are not edited. Nothing in `CLAUDE.m
 ## 6. Future Improvements
 
 - **Alt+F4 with no program holding the key is unmeasured** (🟤, XS; spec § 3.5's known gap). On a machine where nothing holds Alt+F4, Windows' own handling closes the window, but that is not measured here. Nor is it known whether the two overlays that cancel every keydown stop it: the recent-folders menu and the bulk-dislike confirm (`swallow`, `preventDefault` on each key). Candidate: measure on such a machine, and if an overlay blocks it, let Alt+F4 through `swallow`. Affected: `media-viewer.js` (the two `swallow` helpers). To BACKLOG at closeout.
+- **A failed special move, and a failed single-mode move of a video, may leave the screen blank** (🟤, S; found in Task 6, from reading the code only, not reproduced). Task 1's bug has two neighbours.
+  - `moveToSpecialFolder` in compare mode tears down both panes before its move, and its `catch` only shows the error. That is Task 1's blank pair, for Q/E.
+  - `moveCurrentFile` and `moveToSpecialFolder` in single mode run `forceVideoCleanup` on a video, which removes it from the page, and neither `catch` draws again.
+
+  Candidate: the same `tornDown` redraw in both methods, with E2E cases through `refuseInMainOnce` (`tests/e2e/rating-data-tail.test.js`). It adds lines to `media-viewer.js`, so its ceiling would be asked about again. Affected: `media-viewer.js` (`moveCurrentFile`, `moveToSpecialFolder`). Offered to the user with G4's results; to BACKLOG at closeout unless folded in.
 
 ## 7. Testing
 
@@ -328,4 +339,15 @@ Tasks 1–4 each start with rows that fail on this branch before the fix. Task 5
 
 ### Test Results
 
-_(filled in at Task 6)_
+On `1efed4d`–`fbb07ed`, 2026-12-10:
+
+| Check | Result |
+|---|---|
+| `npx vitest run` | 92 files, 3,961 passed, 1 skipped (baseline 3,950 + 11 new rows) |
+| `npm run lint` | 0 errors; 2 warnings, both from before G4 |
+| `npm run format:check` | clean |
+| `node scripts/check-docs-index.js` | clean |
+| `npx playwright test` (full suite) | 322 tests on 2 workers: 314 passed, 8 skipped, 0 failed (8.5 min). The two "kept this failed test's profile" lines are `profile-isolation.test.js` planting an error box on purpose; both of those tests pass |
+| Line ratchet (`check-line-ratchet.js`, merged into `origin/main`) | both "at the ceiling" after the approved raise, exit 0 |
+| Alt+F4, the user's presses | before: the window closed; after: the window closed |
+| The real app, the cache notice | wraps, no sideways scroll, first line shown (screenshots in `%APPDATA%\media_viewer\research\2026-12-10-g4-notice-wrap\`) |
