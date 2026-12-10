@@ -4,7 +4,7 @@
 
 **Task Reference**: [WEEKLY.md § G2](../WEEKLY.md#g2-gate-and-tooling-fixes-batch---push-gate-and-tooling--3-sp) · BACKLOG 🟤 [2026-12-07] "Root-level manager files escape both line ceilings", 🟤 [2026-12-03] "Teach `check-secrets.js` the Hugging Face and Anthropic token shapes", 🟤 [2026-11-14] "`tests/format-edited-file.test.js` writes probe files into the repo root while it runs", 🟤 [2026-11-22] "`npm run format:check` fails on the git-ignored `CLAUDE-SECURITY-*` folders" and its duplicate "`npm run format:check` fails locally on git-ignored `CLAUDE-SECURITY-*/` scan output"
 **Created**: 2026-12-10
-**Status**: Approved 2026-12-10 ("Native, agree add"), to execute Native after a `/compact`
+**Status**: Executed 2026-12-10 (Native, Tasks 1–7, 8 commits `24c65fd`..`8c95242`); not pushed. Next: the user's word on the review (`/code-review` xhigh, separate session) and the push
 **Last Updated**: 2026-12-10
 
 **Goal:** The combined line ceiling counts every root-level `.js` file not named on a committed list of non-renderer files, re-set to 17,175; the secret scan catches Hugging Face and Anthropic tokens; the formatter test writes nothing into the checkout; `format:check` skips the scan folders.
@@ -44,12 +44,12 @@
 **Goal**: as above.
 **Context**: the spec's § 1. GOALS G-7 and the v2 anti-goal "the renderer growing during v2" rely on the ratchet; root-level files are the one place renderer code can move to without being counted (the app scheme serves page code only from the root, `core/` and `modules/`).
 **Success Criteria**:
-- [ ] The two RED rows of Task 2 fail on today's script and pass after.
-- [ ] A real run of the script on this branch reads `media-viewer.js + core/ + root .js 17175 lines, ceiling 17175 — at the ceiling`.
-- [ ] Each new token shape is caught and its near-miss is not.
-- [ ] The formatter tests' probes sit outside the checkout (a RED row).
-- [ ] `npm run format:check` passes with the `CLAUDE-SECURITY-*` folders present.
-- [ ] Unit suite, lint and format checks green.
+- [x] The two RED rows of Task 2 fail on today's script and pass after.
+- [x] A real run of the script on this branch reads `media-viewer.js + core/ + root .js 17175 lines, ceiling 17175 — at the ceiling`.
+- [x] Each new token shape is caught and its near-miss is not.
+- [x] The formatter tests' probes sit outside the checkout (a RED row).
+- [x] `npm run format:check` passes with the `CLAUDE-SECURITY-*` folders present.
+- [x] Unit suite, lint and format checks green.
 
 ## 2. Analysis
 
@@ -122,14 +122,14 @@
 **Interfaces:**
 - Produces: `EXCLUDED_FILE = 'scripts/renderer-line-ceiling-excluded.txt'`; `parseExcluded(text: string): string[] | null`; `isCountedRootPath(path: string): boolean`; `selectRootFiles(lsTreeZ: string, excluded: string[]): Array<{path: string, oid: string}>` (listing order; same record format as `selectCoreFiles`).
 
-- [ ] **Step 1: Write the failing unit rows** (reuse the file's `entry(mode, type, oid, p)` listing helper):
+- [x] **Step 1: Write the failing unit rows** (reuse the file's `entry(mode, type, oid, p)` listing helper):
   - `parseExcluded`: `'﻿# c\r\n\r\nmain.js\r\n  preload.js  \n'` → `['main.js', 'preload.js']`; `'# only\n'` → `[]`; `'Main.JS\n'` → `['Main.JS']`; `null` for each of `'core/a.js\n'`, `'a\\b.js\n'`, `'two words.js\n'`, `'main.ts\n'`, `'media-viewer.js\n'`, `'main.js\nmain.js\n'`.
   - `isCountedRootPath`: true for `zoom.js`, `Zoom.JS`, `Media-Viewer.JS`; false for `media-viewer.js`, `core/a.js`, `scripts/x.js`, `eslint.config.mjs`, `x.cjs`, `index.html`.
   - `selectRootFiles`: a listing of `zoom.js`, `main.js`, `core/a.js`, `scripts/x.js`, `a.mjs` with `['main.js']` → `[{ path: 'zoom.js', oid }]`; `[]` listing and `[]` → `[]`; throws `scripts/renderer-line-ceiling-excluded.txt names gone.js, which is not a root-level .js file in the merge` for `['gone.js']`; throws the same for `['Main.js']` when the listing holds `main.js`; throws `link.js is not a regular file in the merge` for an unlisted `120000 blob` `link.js`, and `sub.js is not a regular file in the merge` for an unlisted `160000 commit` `sub.js`; a listed `120000` `main.js` is skipped without a throw.
-- [ ] **Step 2: Run** `npx vitest run tests/check-line-ratchet.test.js` — expect the new rows to FAIL (`lib().parseExcluded is not a function`).
-- [ ] **Step 3: Implement the three functions and export them with `EXCLUDED_FILE`.** `parseExcluded` follows `parseCeiling`'s BOM, trim and `#` rules (call 3 says what it refuses). `isCountedRootPath`: no `/`, lower-cased ends in `.js`, and not exactly `RENDERER`. `selectRootFiles`: one pass over the records; a listed name is checked present at the root (any type), an unlisted counted path must be a `blob` of mode `100644`/`100755`; after the pass, the first listed name not seen throws.
-- [ ] **Step 4: Run** the same command — PASS.
-- [ ] **Step 5: Commit** `feat(ratchet): pure functions for root-level renderer files`.
+- [x] **Step 2: Run** `npx vitest run tests/check-line-ratchet.test.js` — expect the new rows to FAIL (`lib().parseExcluded is not a function`).
+- [x] **Step 3: Implement the three functions and export them with `EXCLUDED_FILE`.** `parseExcluded` follows `parseCeiling`'s BOM, trim and `#` rules (call 3 says what it refuses). `isCountedRootPath`: no `/`, lower-cased ends in `.js`, and not exactly `RENDERER`. `selectRootFiles`: one pass over the records; a listed name is checked present at the root (any type), an unlisted counted path must be a `blob` of mode `100644`/`100755`; after the pass, the first listed name not seen throws.
+- [x] **Step 4: Run** the same command — PASS.
+- [x] **Step 5: Commit** `feat(ratchet): pure functions for root-level renderer files`.
 
 ### Task 2: The CLI counts root-level files
 
@@ -139,7 +139,7 @@
 - Consumes: Task 1's four exports.
 - Produces (harness): `X = 'scripts/renderer-line-ceiling-excluded.txt'`; `excluded(...names) => '# not renderer code\n' + names.join('\n') + '\n'`.
 
-- [ ] **Step 1: Write the CLI rows.** Both new files define base **B3** = `{ [R]: body(100), [CORE]: body(20), 'compare-queue.js': body(30), 'main.js': body(40), [C]: ceiling(100), [K]: ceiling(150), [X]: excluded('main.js') }`, published as main unless the row says otherwise. Label below = `media-viewer.js + core/ + root .js`.
+- [x] **Step 1: Write the CLI rows.** Both new files define base **B3** = `{ [R]: body(100), [CORE]: body(20), 'compare-queue.js': body(30), 'main.js': body(40), [C]: ceiling(100), [K]: ceiling(150), [X]: excluded('main.js') }`, published as main unless the row says otherwise. Label below = `media-viewer.js + core/ + root .js`.
   - **cli-e** (counting):
     1. *(RED)* tip `{ 'compare-queue.js': body(31) }` → refused: `<label> 151 lines, ceiling 150 — over by 1`, `shrink media-viewer.js, core/ or a root .js file`.
     2. *(RED)* tip `{ [R]: body(90, { from: 11 }), 'helpers.js': body(10) }` → passed: `media-viewer.js 90 lines, ceiling 100 — lower the ceiling to 90 before this reaches main`, `<label> 150 lines, ceiling 150 — at the ceiling`.
@@ -161,62 +161,62 @@
     16. B3 unpublished; main sets `[X]` to `'# main\nmain.js\n'`, tip to `'# tip\nmain.js\n'` → refused, `scripts/renderer-line-ceiling-excluded.txt conflicts with origin/main`.
     17. `repo.commitSymlink(B3, 'link.js', 'elsewhere.js', 'tip')` → refused, `cannot measure`, `link.js is not a regular file in the merge`.
   - **cli-d**: replace `'media-viewer.js + core/ '` with `'media-viewer.js + core/ + root .js '` and `'shrink media-viewer.js or core/'` with `'shrink media-viewer.js, core/ or a root .js file'` in its expectations.
-- [ ] **Step 2: Run** `npx vitest run tests/check-line-ratchet-cli-e.test.js tests/check-line-ratchet-cli-f.test.js tests/check-line-ratchet-cli-d.test.js` on today's CLI. Record in § 4 which rows fail and why: rows 1 and 2 must fail on the count, not only on the label (row 1 exits 0 today; row 2 reads 120, not 150).
-- [ ] **Step 3: Wire the CLI.** Per ref: refuse conflicts in `RENDERER`, both ceilings, `EXCLUDED_FILE` and counted core paths (today's message); read the list from the merged tree (missing → fallback only when main's tree has none, with the note; else throw the missing message; unparsable → throw); refuse conflicts in paths where `isCountedRootPath` holds and the list does not name them; print the join note for each merged name absent from main's list (none when main has no list; call 6); then check the ceilings. The combined ceiling's `count` takes the tree's list and adds `selectRootFiles`' blobs to the core lines, from the same `ls-tree` listing. `mainState` counts main with main's own list (an empty list when main has none). Update the header comment and the `CEILINGS` label and shrink text.
-- [ ] **Step 4: Run** the three CLI files and `npx vitest run tests/check-line-ratchet` — PASS, with cli-a, cli-b, cli-c unchanged.
-- [ ] **Step 5: Commit** `feat(ratchet): the combined ceiling counts root-level renderer files`.
+- [x] **Step 2: Run** `npx vitest run tests/check-line-ratchet-cli-e.test.js tests/check-line-ratchet-cli-f.test.js tests/check-line-ratchet-cli-d.test.js` on today's CLI. Record in § 4 which rows fail and why: rows 1 and 2 must fail on the count, not only on the label (row 1 exits 0 today; row 2 reads 120, not 150).
+- [x] **Step 3: Wire the CLI.** Per ref: refuse conflicts in `RENDERER`, both ceilings, `EXCLUDED_FILE` and counted core paths (today's message); read the list from the merged tree (missing → fallback only when main's tree has none, with the note; else throw the missing message; unparsable → throw); refuse conflicts in paths where `isCountedRootPath` holds and the list does not name them; print the join note for each merged name absent from main's list (none when main has no list; call 6); then check the ceilings. The combined ceiling's `count` takes the tree's list and adds `selectRootFiles`' blobs to the core lines, from the same `ls-tree` listing. `mainState` counts main with main's own list (an empty list when main has none). Update the header comment and the `CEILINGS` label and shrink text.
+- [x] **Step 4: Run** the three CLI files and `npx vitest run tests/check-line-ratchet` — PASS, with cli-a, cli-b, cli-c unchanged.
+- [x] **Step 5: Commit** `feat(ratchet): the combined ceiling counts root-level renderer files`.
 
 ### Task 3: The list, the ceiling and the docs
 
 **Files:** Create `scripts/renderer-line-ceiling-excluded.txt`; Modify `scripts/renderer-core-line-ceiling.txt`, `scripts/renderer-line-ceiling.txt`, `CLAUDE.md`, `PROJECT.md`, `.claude/rules/core.md`, `docs/planning/GOALS.md`, the v2 spec.
 
-- [ ] **Step 1: Write the list**: a `#` header saying what it is (root-level `.js` files that are not renderer code, so the combined ceiling does not count them; adding a name takes that file's lines out of the combined count, the same as raising the ceiling, so the owner is asked first, with the file and its line count; spec link), then the 15 names of Global Constraints, grouped by comment (main process, the bridge, main-only shared, test configs).
-- [ ] **Step 2: Re-measure on the branch**: run `parseExcluded` on the list, `selectCoreFiles` and `selectRootFiles` on `git ls-tree -r -z --full-tree HEAD`, `countLines` on each blob and on `HEAD:media-viewer.js`. Expect `9911 1632 5632 17175`. Any other total: stop and ask the user with the number.
-- [ ] **Step 3: Set the combined ceiling** to 17175, with a comment: re-set 11,543 → 17,175 by G2 (2026-12-10) when the count widened to the root-level renderer files, by the user's approval of the number; the spec link. In `renderer-line-ceiling.txt`, the companion sentence names the wider count.
-- [ ] **Step 4: Run the script on this branch**: `printf 'refs/heads/g2-gate-tooling-fixes %s refs/heads/g2-gate-tooling-fixes %040d\n' "$(git rev-parse HEAD)" 0 | node scripts/check-line-ratchet.js` after committing Steps 1 and 3 (it measures the commit). Expect exit 0, `media-viewer.js 9911 lines, ceiling 9911 — at the ceiling` and `media-viewer.js + core/ + root .js 17175 lines, ceiling 17175 — at the ceiling`.
-- [ ] **Step 5: Docs.**
+- [x] **Step 1: Write the list**: a `#` header saying what it is (root-level `.js` files that are not renderer code, so the combined ceiling does not count them; adding a name takes that file's lines out of the combined count, the same as raising the ceiling, so the owner is asked first, with the file and its line count; spec link), then the 15 names of Global Constraints, grouped by comment (main process, the bridge, main-only shared, test configs).
+- [x] **Step 2: Re-measure on the branch**: run `parseExcluded` on the list, `selectCoreFiles` and `selectRootFiles` on `git ls-tree -r -z --full-tree HEAD`, `countLines` on each blob and on `HEAD:media-viewer.js`. Expect `9911 1632 5632 17175`. Any other total: stop and ask the user with the number.
+- [x] **Step 3: Set the combined ceiling** to 17175, with a comment: re-set 11,543 → 17,175 by G2 (2026-12-10) when the count widened to the root-level renderer files, by the user's approval of the number; the spec link. In `renderer-line-ceiling.txt`, the companion sentence names the wider count.
+- [x] **Step 4: Run the script on this branch**: `printf 'refs/heads/g2-gate-tooling-fixes %s refs/heads/g2-gate-tooling-fixes %040d\n' "$(git rev-parse HEAD)" 0 | node scripts/check-line-ratchet.js` after committing Steps 1 and 3 (it measures the commit). Expect exit 0, `media-viewer.js 9911 lines, ceiling 9911 — at the ceiling` and `media-viewer.js + core/ + root .js 17175 lines, ceiling 17175 — at the ceiling`.
+- [x] **Step 5: Docs.**
   - `CLAUDE.md:33`: "or `media-viewer.js` plus every `.js` under `core/` is over `scripts/renderer-core-line-ceiling.txt`" → "or `media-viewer.js` plus every `.js` under `core/` and every root-level `.js` not named in `scripts/renderer-line-ceiling-excluded.txt` is over `scripts/renderer-core-line-ceiling.txt`"; and "raising a ceiling is an explicit edit of its file" → "raising a ceiling, or adding a name to the list, is an explicit edit of its file, and the owner is asked first".
   - `CLAUDE.md:77`: the `check-line-ratchet.js` entry names the list file beside the two ceilings.
   - `PROJECT.md:68`: "or with core/ over" → "or with core/ and the root-level renderer files over".
   - `.claude/rules/core.md:24`: the combined count also takes every root-level `.js` the list does not name, so a move into a root file lowers only the first ceiling; adding a name to the list is a raise, asked first.
   - GOALS G-7: Current = 17,175 with the root-level renderer files (9,911 + 1,632 + 5,632), the 11,945 target kept as the end-of-v2 goal (spec D3), so G-7 reads over until P4–P6 move their files out; the `Last Updated` comment.
   - v2 spec § 11.1, under the size target: a dated note (2026-12-10) that the ratchet's combined count now includes root-level renderer files, with a link to the G2 spec's D3.
-- [ ] **Step 6: Run** `node scripts/check-docs-index.js` and `npx prettier --check scripts tests` — clean.
-- [ ] **Step 7: Commit** `feat(ratchet): the excluded list and the combined ceiling at 17,175` (Steps 1 and 3 may commit before Step 4; the docs in a second commit `docs(g2): what the combined ceiling counts`).
+- [x] **Step 6: Run** `node scripts/check-docs-index.js` and `npx prettier --check scripts tests` — clean.
+- [x] **Step 7: Commit** `feat(ratchet): the excluded list and the combined ceiling at 17,175` (Steps 1 and 3 may commit before Step 4; the docs in a second commit `docs(g2): what the combined ceiling counts`).
 
 ### Task 4: Two token shapes for the secret scan
 
 **Files:** Modify `scripts/check-secrets.js` (`SECRET_PATTERNS`), `tests/check-secrets.test.js` (`SAMPLES` and the positive and negative describes).
 
-- [ ] **Step 1: Write the rows.** `SAMPLES` gains, built at runtime: `hf: 'hf_' + 'a'.repeat(34)`, `hfOauth: 'hf_' + 'oauth_' + 'B'.repeat(34)`, `anthropicApi: 'sk-ant-' + 'api03-' + 'C'.repeat(93) + 'AA'`, `anthropicAdmin: 'sk-ant-' + 'admin01-' + 'd'.repeat(93) + 'AA'`, `anthropicOther: 'sk-ant-' + 'x'.repeat(40)`. Positive: each is flagged with pattern `Hugging Face token` or `Anthropic key`. Negative (`toEqual([])`): `'hf_' + 'a'.repeat(29)`, `'hf_some_long_snake_case_identifier_name'`, `'hf_...'`, `'sk-ant-' + 'x'.repeat(31)`, the prose `'an sk-ant-… key'`.
-- [ ] **Step 2: Run** `npx vitest run tests/check-secrets.test.js` — the positive rows FAIL.
-- [ ] **Step 3: Add the two patterns** of Global Constraints to `SECRET_PATTERNS`, and add both kinds to the file's header list if it names them.
-- [ ] **Step 4: Run** the same — PASS.
-- [ ] **Step 5: Commit** `feat(secrets): Hugging Face and Anthropic token shapes`.
+- [x] **Step 1: Write the rows.** `SAMPLES` gains, built at runtime: `hf: 'hf_' + 'a'.repeat(34)`, `hfOauth: 'hf_' + 'oauth_' + 'B'.repeat(34)`, `anthropicApi: 'sk-ant-' + 'api03-' + 'C'.repeat(93) + 'AA'`, `anthropicAdmin: 'sk-ant-' + 'admin01-' + 'd'.repeat(93) + 'AA'`, `anthropicOther: 'sk-ant-' + 'x'.repeat(40)`. Positive: each is flagged with pattern `Hugging Face token` or `Anthropic key`. Negative (`toEqual([])`): `'hf_' + 'a'.repeat(29)`, `'hf_some_long_snake_case_identifier_name'`, `'hf_...'`, `'sk-ant-' + 'x'.repeat(31)`, the prose `'an sk-ant-… key'`.
+- [x] **Step 2: Run** `npx vitest run tests/check-secrets.test.js` — the positive rows FAIL.
+- [x] **Step 3: Add the two patterns** of Global Constraints to `SECRET_PATTERNS`, and add both kinds to the file's header list if it names them.
+- [x] **Step 4: Run** the same — PASS.
+- [x] **Step 5: Commit** `feat(secrets): Hugging Face and Anthropic token shapes`.
 
 ### Task 5: The formatter test's probes in a temp root
 
 **Files:** Modify `tests/format-edited-file.test.js` (the "run as Claude Code runs it" describe, lines 288–345).
 
-- [ ] **Step 1: Write the RED row** first in that block: `it('writes its probes outside the checkout')` — `expect(path.relative(ROOT, probe('tests/__fmt_probe_where.js', UGLY_JS)).startsWith('..')).toBe(true)`.
-- [ ] **Step 2: Run** `npx vitest run tests/format-edited-file.test.js` — the new row FAILS (the probe is under the checkout).
-- [ ] **Step 3: Move the block to a temp root.** `beforeAll` (timeout 60 s): `mkdtempSync(os.tmpdir()/fmt-cli-)`; copy the hook to `.claude/hooks/format-edited-file.js`; copy `.prettierrc.json`, `.prettierignore`, `.gitignore` from `ROOT`; `fs.cpSync(ROOT/node_modules/prettier, <tmp>/node_modules/prettier, { recursive: true, dereference: true })`; make `tests/` and `docs/planning/`. `probe` and `runHook` use the temp root and the copied hook, with `NODE_PATH` set to `ROOT/node_modules` (call 5); `afterAll` removes the temp root. The "outside the repo" row keeps its file directly in `os.tmpdir()`, which is outside the temp root.
-- [ ] **Step 4: Run** the same — PASS, every row.
-- [ ] **Step 5: Commit** `test(format-hook): probes in a temp root, never the checkout`.
+- [x] **Step 1: Write the RED row** first in that block: `it('writes its probes outside the checkout')` — `expect(path.relative(ROOT, probe('tests/__fmt_probe_where.js', UGLY_JS)).startsWith('..')).toBe(true)`.
+- [x] **Step 2: Run** `npx vitest run tests/format-edited-file.test.js` — the new row FAILS (the probe is under the checkout).
+- [x] **Step 3: Move the block to a temp root.** `beforeAll` (timeout 60 s): `mkdtempSync(os.tmpdir()/fmt-cli-)`; copy the hook to `.claude/hooks/format-edited-file.js`; copy `.prettierrc.json`, `.prettierignore`, `.gitignore` from `ROOT`; `fs.cpSync(ROOT/node_modules/prettier, <tmp>/node_modules/prettier, { recursive: true, dereference: true })`; make `tests/` and `docs/planning/`. `probe` and `runHook` use the temp root and the copied hook, with `NODE_PATH` set to `ROOT/node_modules` (call 5); `afterAll` removes the temp root. The "outside the repo" row keeps its file directly in `os.tmpdir()`, which is outside the temp root.
+- [x] **Step 4: Run** the same — PASS, every row.
+- [x] **Step 5: Commit** `test(format-hook): probes in a temp root, never the checkout`.
 
 ### Task 6: `.prettierignore` skips the scan folders
 
-- [ ] **Step 1: Run** `npm run format:check` — record the failures (expected: files under `CLAUDE-SECURITY-*`, and only those).
-- [ ] **Step 2: Add** `CLAUDE-SECURITY-*/` to `.prettierignore`.
-- [ ] **Step 3: Run** `npm run format:check` — "All matched files use Prettier code style!". If anything outside the scan folders fails, record it in § 6, not here.
-- [ ] **Step 4: Commit** `chore: Prettier skips the claude-security scan folders`.
+- [x] **Step 1: Run** `npm run format:check` — record the failures (expected: files under `CLAUDE-SECURITY-*`, and only those).
+- [x] **Step 2: Add** `CLAUDE-SECURITY-*/` to `.prettierignore`.
+- [x] **Step 3: Run** `npm run format:check` — "All matched files use Prettier code style!". If anything outside the scan folders fails, record it in § 6, not here.
+- [x] **Step 4: Commit** `chore: Prettier skips the claude-security scan folders`.
 
 ### Task 7: Verification
 
-- [ ] `npx vitest run` — all green; the count against the baseline of 3,887 passed / 1 skipped.
-- [ ] `npm run lint` and `npm run format:check` — clean.
-- [ ] `printf 'refs/heads/g2-gate-tooling-fixes %s refs/heads/g2-gate-tooling-fixes %040d\n' "$(git rev-parse HEAD)" 0 | node scripts/check-e2e-needed.js` (a new branch, so it diffs from the merge-base with `origin/main`) — expect `SKIP` (only scripts, top-level unit tests, the harness, docs, `.claude/` and `.prettierignore` changed).
-- [ ] Update § 4 and § 7 with the results; then ask the user before the push and before the review (its level, with the diff's size).
+- [x] `npx vitest run` — all green; the count against the baseline of 3,887 passed / 1 skipped.
+- [x] `npm run lint` and `npm run format:check` — clean.
+- [x] `printf 'refs/heads/g2-gate-tooling-fixes %s refs/heads/g2-gate-tooling-fixes %040d\n' "$(git rev-parse HEAD)" 0 | node scripts/check-e2e-needed.js` (a new branch, so it diffs from the merge-base with `origin/main`) — expect `SKIP` (only scripts, top-level unit tests, the harness, docs, `.claude/` and `.prettierignore` changed).
+- [x] Update § 4 and § 7 with the results; then ask the user before the push and before the review (its level, with the diff's size).
 
 ## 4. Implementation Log
 
@@ -226,14 +226,33 @@ Design approved ("looks right", 17,175 included), committed `43d4532` on `g2-gat
 
 A side agent's note, relayed by the user: a name added to the excluded list takes its lines out of the count, the same as a ceiling raise, and the plan only said "reviewed like a ceiling raise". Checked first-hand and accepted: the plan and spec now say the owner is asked first (`ee11753`), Task 3 writes it into the list header, `CLAUDE.md` and `core.md`, and the memory rule on ceiling raises covers the list. The user then chose Native execution and added the push-time join note (Task 2, row 18, call 6), to start after a `/compact`.
 
+### 2026-12-10 — PHASE: Execution (Native, Opus 5.5)
+
+Ledger in the git-ignored `.superpowers/sdd/2026-12-10_g2-gate-tooling-fixes/progress.md`; each task's rows were run failing first.
+
+- **Task 1** `24c65fd`: 26 unit rows, RED (the functions missing), then 111/111. The file's `entry` listing helper moved to file level so the new describes share it.
+- **Task 2** `3cdf3e0`: RED on the old CLI, 26 failed / 9 passed across cli-d/e/f (cli-d's 8 on the label). Row 1 exited 0 at 120 lines; row 2 read **110**, not the plan's "120" (90 + 20: a slip in the plan's arithmetic; the point holds, it is not 150). Then 175/175 ratchet rows. Four mutants in a git-ignored copy, each killed by exactly its row: main counted with the merge's list → only 10b; a listed root conflict refused → only 15; the join note for every name → only 7; the fallback without checking main → only 11; the unmutated control 19/19.
+  - *Ruling:* added **row 10b**, a tip that empties the list on an over-ceiling main, refused at 193 (main 153). Row 10 alone cannot tell main's own list from the merge's, since they are equal there, so Review Focus 3 was unpinned.
+  - *Ruling:* a main list that does not parse approves no name: the join note prints for each of the merge's names, and main's state reads as unreadable (no over-ceiling pass). The plan left it open; both lean visible and closed.
+  - *Ruling:* the stale-name check runs inside the combined count, so a main with no combined ceiling never checks it; nothing is counted then, so nothing is exempted.
+  - Row 13 (stale `gone.js`) prints a join note for `gone.js` before refusing, from the plan's order (join notes before the count). Harmless.
+- **Task 3** `9f39d1a`, `c8c2e0f`: the re-measure with the script's own functions gave `9911 1632 5632 17175`, the approved number, so no re-ask. The script's real run on `9f39d1a` (merged into `origin/main` at `2922c0e`): both counts at the ceiling, exit 0. Docs per Step 5; the live-surface sweep found `MILESTONES.md:29`, which states § 11.1's target, kept by D3, so unchanged.
+- **Task 4** `21e4099`: RED 5 failed (the positives) / 29; GREEN 34/34. One near-miss row beyond the plan, the two regex sources, pins the file's claim that it does not flag its own sources. A scan of the diff's added lines found nothing.
+- **Task 5** `bd3aab7`: RED 1 failed (the probe at `tests\__fmt_probe_where.js`); GREEN 30/30, no `fmt-cli-` folder left behind.
+  - *Ruling:* the RED row also counts a relative path that is absolute (another drive) as outside; `startsWith('..')` alone would fail if the temp folder were on another drive.
+- **Task 6** `8c95242`: before, `format:check` exited 1 on 11 files: 10 under the five `CLAUDE-SECURITY-*` folders and 1 under `.superpowers/sdd/` (a pre-format copy I left there in Task 1, deleted; see § 6). After, exit 0.
+- **Task 7**: § 7.
+- **Final review**: not the in-session reviewer of the executing skill. By the user's standing rule, it is `/code-review` at `xhigh` in a separate session, asked first with the diff's size.
+
 ## 5. Key Discoveries
 
 - `app-protocol.js` serves page code only from the root, `core/` and a module's `ui/`/`workers/`, and the CSP forbids inline script: the root is the only uncounted home for renderer code.
 - The escape was in use: three lowerings of the renderer ceiling came from code moved into `compare-queue.js`.
+- Each `CLAUDE-SECURITY-*` folder is git-ignored by a `.gitignore` holding `*` inside the folder itself, not by the root `.gitignore`. Prettier reads only the root's ignore files, which is why `format:check` saw them.
 
 ## 6. Future Improvements
 
-None found yet.
+- **`.superpowers/` is outside Prettier's and ESLint's ignores** (🟤, S). `.superpowers/sdd/` is git-ignored only by its own nested `.gitignore`, like the scan folders, so a `.js` or `.json` an executor leaves in a plan's workspace fails `npm run format:check`, as one did in Task 6. ESLint's flat config reads no `.gitignore`, and its global ignores (`eslint.config.mjs`) do not name the folder, so `npm run lint` would lint such a `.js` too (not seen failing: none was there during the lint run). Candidate: `.superpowers/` in `.prettierignore` and in ESLint's global ignores. Affected: `.prettierignore`, `eslint.config.mjs`.
 
 ## 7. Testing
 
@@ -243,4 +262,10 @@ Tasks 1, 2, 4 and 5 each start with rows that fail on today's code; Task 3 measu
 
 ### Test Results
 
-_(filled during execution)_
+2026-12-10, on `8c95242`:
+- `npx vitest run`: 92 files, **3,944 passed, 1 skipped** (baseline 3,887 + 57: Task 1 26, Task 2 19 with row 10b, Task 4 11, Task 5 1).
+- `npm run lint`: 0 errors, 2 warnings, both older and in files this branch does not touch (`tests/media-viewer-utils.test.js:3174`, `tests/ml-model.test.js:284`, `no-shadow`).
+- `npm run format:check`: all files pass, the five `CLAUDE-SECURITY-*` folders present.
+- `check-e2e-needed.js` for the branch: `SKIP`.
+- `check-line-ratchet.js` for the branch: `media-viewer.js 9911 lines, ceiling 9911 — at the ceiling` and `media-viewer.js + core/ + root .js 17175 lines, ceiling 17175 — at the ceiling`, exit 0.
+- Diff against `main` (`2922c0e`): 21 files, +975 / −60; scripts and tests alone, 13 files, +657 / −54.
