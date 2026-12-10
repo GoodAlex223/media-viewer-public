@@ -14,6 +14,11 @@ const SECRET_PATTERNS = [
     { name: 'Slack token', regex: /xox[baprs]-[0-9A-Za-z-]{10,}/ },
     { name: 'Google API key', regex: /AIza[0-9A-Za-z_-]{35}/ },
     { name: 'Private key block', regex: /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----/ },
+    // G2 (2026-12-10). Hugging Face documents the `hf_` and `hf_oauth_` prefixes; Anthropic documents `sk-ant-` (API and
+    // admin keys). A prefix family with a length floor covers every type tag without guessing one: a pre-commit guard
+    // prefers a false alarm (`SKIP=secrets`) to a miss.
+    { name: 'Hugging Face token', regex: /\bhf_(?:oauth_)?[A-Za-z0-9]{30,}/ },
+    { name: 'Anthropic key', regex: /\bsk-ant-[A-Za-z0-9_-]{32,}/ },
 ];
 
 /**
