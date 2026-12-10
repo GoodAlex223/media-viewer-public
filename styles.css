@@ -1578,7 +1578,7 @@ body {
 
 .notification {
     display: flex;
-    align-items: center;
+    align-items: safe center; /* text taller than the box starts at its top, where the scroll reaches it */
     background: var(--glass-bg);
     backdrop-filter: var(--glass-blur);
     -webkit-backdrop-filter: var(--glass-blur);
@@ -1594,7 +1594,7 @@ body {
     max-width: 300px;
     max-height: 100px;
     overflow-y: auto;
-    word-wrap: break-word;
+    overflow-wrap: anywhere; /* break-word does not shrink a flex item's min-content: a long path scrolled sideways */
     line-height: 1.4;
     pointer-events: auto;
     user-select: text;
