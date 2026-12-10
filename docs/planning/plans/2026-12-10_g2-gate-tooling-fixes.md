@@ -17,8 +17,8 @@
 
 ## Global Constraints
 
-- **The combined ceiling becomes 17,175** (9,911 + 1,632 + 5,632, measured on `2922c0e`). If Task 3's re-measure gives any other number, stop and ask the user with it. The renderer ceiling stays **9,911**.
-- **The list file** is `scripts/renderer-line-ceiling-excluded.txt`, holding exactly these 15 names: `main.js`, `app-menu.js`, `logger.js`, `path-grants.js`, `ipc-guard.js`, `clip-image.js`, `app-protocol.js`, `storage-migration.js`, `feature-cache-ledger.js`, `atomic-write.js`, `preload.js`, `media-formats.js`, `feature-cache-transport.js`, `playwright.config.js`, `vitest.config.js`.
+- **The combined ceiling becomes 17,175** (9,911 + 1,632 + 5,632, measured on `2922c0e`). If Task 3's re-measure gives any other number, stop and ask the user with it. The renderer ceiling stays **9,911**. *(Review round 1: 17,232, by the owner's ruling on finding 5; § 4.)*
+- **The list file** is `scripts/renderer-line-ceiling-excluded.txt`, holding exactly these 15 names: `main.js`, `app-menu.js`, `logger.js`, `path-grants.js`, `ipc-guard.js`, `clip-image.js`, `app-protocol.js`, `storage-migration.js`, `feature-cache-ledger.js`, `atomic-write.js`, `preload.js`, `media-formats.js`, `feature-cache-transport.js`, `playwright.config.js`, `vitest.config.js`. *(Review round 1: 13 names. `media-formats.js` and `feature-cache-transport.js` are counted; § 4.)*
 - **Exact messages** (tests pin them): the combined ceiling's label `media-viewer.js + core/ + root .js`; its shrink advice `shrink media-viewer.js, core/ or a root .js file`; `scripts/renderer-line-ceiling-excluded.txt is missing from the merge`; `scripts/renderer-line-ceiling-excluded.txt does not parse`; `scripts/renderer-line-ceiling-excluded.txt names <name>, which is not a root-level .js file in the merge`; the fallback note `<remoteRef>: origin/main has no scripts/renderer-line-ceiling-excluded.txt yet — counting every root-level .js file`; the join note `<remoteRef>: <name> joins scripts/renderer-line-ceiling-excluded.txt — a ceiling raise; the owner approves it first`. Not-a-regular-file and conflict messages are today's.
 - **A name added to the list is a ceiling raise**: the owner is asked first, with the file and its line count, as for any raise (the side agent's note of 2026-12-10, relayed by the user). The 15 names above are approved with the spec; any other name is asked.
 - **Fails closed.** Every new input refuses on doubt; the only pass without a list is when neither the merge nor main has one, and it then counts every root `.js` (the safe direction).
@@ -260,9 +260,12 @@ Pushed with the user's word (ratchet at both ceilings, E2E `SKIP`); [PR #8](http
     - CLAUDE.md's pre-push sentence names the list among what refuses.
     - Stale comments fixed: the harness, the unit file's header, and part D's header (same class).
     - A row for the committed list, planted in a copy to prove it fails: a missing name, a wrong case, an unparsable line and a folder each fail it, and both controls pass.
-- **The owner's calls, asked:**
-  - 4: the no-list fallback is the spec's own choice; the reviewer and the executor recommend keeping it.
-  - 5: `media-formats.js` and `feature-cache-transport.js` stay on the list or are counted (+57, ceiling 17,232).
+- **The owner's calls**, answered 2026-12-10:
+  - 4: the no-list fallback is the spec's own choice. The owner kept it, as the reviewer and the executor recommended.
+  - 5: "Count them". `media-formats.js` (28 lines) and `feature-cache-transport.js` (29) come off the list, and the combined ceiling goes 17,175 → 17,232. The spec gets an amendment note under D2; GOALS G-7 and the v2 spec's § 11.1 note are corrected.
+    - RED on a commit object no branch points to: with the list changed and the ceiling still at 17,175, the real script printed `17232 lines, ceiling 17175 — over by 57` and exited 1.
+    - GREEN at 17,232: at the ceiling, as a branch push and as a push to `main`.
+  - The owner also approved the push and a delta review of the round-1 fixes, in a separate session.
 - **Held back, as the reviewer held them:**
   - A list on main that is not a regular file makes `mainList()` throw outside `mainState`, so every push is refused and the message says "in the merge" about main's tree. It fails closed, and only a SKIP or web-UI commit could put such a file on main.
   - The stale-branch advice after the merge: § 6.

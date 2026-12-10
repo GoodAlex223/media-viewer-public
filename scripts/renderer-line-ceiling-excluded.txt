@@ -5,6 +5,8 @@
 # root-level .js file there.
 # Adding a name takes that file's lines out of the combined count, the same as raising the ceiling: the owner is
 # asked first, with the file and its line count. The push prints each name main's list does not hold yet.
+# A file built to load in the page as well (ESLint's shared-library block, 3b) is counted, even while only main
+# loads it: media-formats.js and feature-cache-transport.js (the owner's ruling on the PR #8 review, 2026-12-10).
 
 # The main process
 main.js
@@ -20,10 +22,6 @@ atomic-write.js
 
 # The bridge (its growth is governed by its own security review)
 preload.js
-
-# Shared files only main loads
-media-formats.js
-feature-cache-transport.js
 
 # Test configs
 playwright.config.js
