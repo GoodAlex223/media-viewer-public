@@ -1,0 +1,29 @@
+# Root-level .js files that are not renderer code, so the combined line ceiling does not count them
+# (scripts/renderer-core-line-ceiling.txt counts media-viewer.js, every .js under core/, and every root-level .js
+# not named here; G2, spec docs/superpowers/specs/2026-12-10-g2-gate-and-tooling-fixes-design.md § 3).
+# One exact file name per line; .husky/pre-push reads this file from the merge, and refuses a name that is not a
+# root-level .js file there.
+# Adding a name takes that file's lines out of the combined count, the same as raising the ceiling: the owner is
+# asked first, with the file and its line count. The push prints each name main's list does not hold yet.
+# A root file ESLint lints as a shared browser/worker library (its block 3b) is counted, even while only main loads
+# it (the owner's ruling on the PR #8 review, 2026-12-10): media-formats.js, which guards its export so a page or a
+# worker can load it, and feature-cache-transport.js, which would need that guard first.
+
+# The main process
+main.js
+app-menu.js
+logger.js
+path-grants.js
+ipc-guard.js
+clip-image.js
+app-protocol.js
+storage-migration.js
+feature-cache-ledger.js
+atomic-write.js
+
+# The bridge (its growth is governed by its own security review)
+preload.js
+
+# Test configs
+playwright.config.js
+vitest.config.js

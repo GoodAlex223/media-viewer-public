@@ -7,28 +7,38 @@
 // - `media-viewer.js` plus every `.js` file under `core/` (any depth, case folded: on Windows `Core/x.JS` loads
 //   from the same folder) against `scripts/renderer-core-line-ceiling.txt` (G2, spec
 //   docs/superpowers/specs/2026-12-06-g2-push-gate-design.md § 6), so moving renderer code into `core/` no longer
-//   lowers the checked count without shrinking anything.
-// Each ceiling is read from the same merge. Over a ceiling refuses the push. Under it passes with a reminder to
-// lower that ceiling, except on `refs/heads/main`, where it refuses until the ceiling equals the count.
+//   lowers the checked count without shrinking anything; since G2 of 2026-12-10 (spec
+//   docs/superpowers/specs/2026-12-10-g2-gate-and-tooling-fixes-design.md § 3) the same count also takes every
+//   root-level `.js` file (case folded) not named in `scripts/renderer-line-ceiling-excluded.txt`, the committed
+//   list of root files that are not renderer code, so a move into a root file does not lower it either.
+// Each ceiling, and the list, is read from the same merge. Over a ceiling refuses the push. Under it passes with a
+// reminder to lower that ceiling, except on `refs/heads/main`, where it refuses until the ceiling equals the count.
+// A name the merge's list holds and main's does not is printed as a ceiling raise, which the owner approves first;
+// it never refuses. A merge with no list counts every root-level `.js` file, with a note, while main has none either.
 //
 // A main that is itself over a ceiling (two PRs that each fitted the slack, a SKIP, a web-UI commit)
 // does not blame a branch that adds no lines to it: that branch passes with a note naming main's overage.
-// A branch that adds lines, and any push to main itself, still refuse, and say whose overage it is. A main
-// with no file for a ceiling yet (before this check reaches it) passes that ceiling with a note.
+// A branch that adds lines, and any push to main itself, still refuse, and say whose overage it is. On the
+// combined ceiling only a main whose list parses gets that comparison. With no list, main's ceiling was set for
+// a count without root files, so every root `.js` counted against it would always read as main's overage; a
+// list that does not parse says nothing of what main excludes. A main with no file for a ceiling yet (before
+// this check reaches it) passes that ceiling with a note.
 //
-// Fails closed: a failed fetch or merge, an unreadable or unparsable file, a counted file or ceiling file
-// that is not a regular file (or a `core` that is not a folder), or a malformed ref line refuses the push
+// Fails closed: a failed fetch or merge, an unreadable or unparsable file, a counted file, ceiling file or list
+// that is not a regular file (or a `core` that is not a folder), a list missing from the merge while main has
+// one, a list naming a file that is not a root-level `.js` in the merge, or a malformed ref line refuses the push
 // (`SKIP=ratchet git push` is the bypass for both ceilings, which the hook names). A conflict in any counted
-// file or either ceiling file refuses too, since the merge's blob then carries conflict markers; a conflict
-// elsewhere does not matter here and is measured past. It never writes a ceiling. Exit 0 passes and exit 1
-// refuses; every message goes to stderr.
+// file, either ceiling file or the list refuses too, since the merge's blob then carries conflict markers; a
+// conflict elsewhere, a listed root file included, does not matter here and is measured past. It never writes a
+// ceiling. Exit 0 passes and exit 1 refuses; every message goes to stderr.
 //
 // Needs git 2.38 or newer (`merge-tree --write-tree`). The fetch goes to a private ref,
 // `refs/ratchet/origin-main`, so it never moves the user's own `origin/main` (the implicit lease of a
 // later `--force-with-lease`) or `FETCH_HEAD`.
 //
-// `countLines`, `parseCeiling`, `selectUpdates`, `parseMergeTree`, `decide`, `isCountedCorePath` and
-// `selectCoreFiles` are pure and unit-tested; the CLI section is a thin git wrapper.
+// `countLines`, `parseCeiling`, `selectUpdates`, `parseMergeTree`, `decide`, `isCountedCorePath`, `selectCoreFiles`,
+// `isCountedRootPath`, `parseExcluded` and `selectRootFiles` are pure and unit-tested; the CLI section is a thin
+// git wrapper.
 
 const { spawnSync } = require('child_process');
 const fs = require('fs');
@@ -36,6 +46,7 @@ const fs = require('fs');
 const RENDERER = 'media-viewer.js';
 const CEILING_FILE = 'scripts/renderer-line-ceiling.txt';
 const COMBINED_CEILING_FILE = 'scripts/renderer-core-line-ceiling.txt';
+const EXCLUDED_FILE = 'scripts/renderer-line-ceiling-excluded.txt';
 const MAIN_REF = 'refs/heads/main';
 const FETCHED_MAIN = 'refs/ratchet/origin-main';
 const PREFIX = 'pre-push ratchet: ';
@@ -177,6 +188,79 @@ function selectCoreFiles(lsTreeZ) {
     return files;
 }
 
+/**
+ * Whether the combined ceiling counts `path` as a root-level renderer file (when the list does not name it): at
+ * the repo root, ending in `.js` after lower-casing, and not the renderer itself (counted once, on its own). Folding
+ * case can only over-count; `.mjs`/`.cjs` are not counted, since the app scheme serves page code only as `.js`.
+ * @param {string} path
+ * @returns {boolean}
+ */
+function isCountedRootPath(path) {
+    return !path.includes('/') && path.toLowerCase().endsWith('.js') && path !== RENDERER;
+}
+
+/**
+ * The excluded list's names: root-level `.js` files that are not renderer code (G2, spec
+ * docs/superpowers/specs/2026-12-10-g2-gate-and-tooling-fixes-design.md § 3). After a leading BOM, trimmed blank
+ * lines and `#` lines are skipped, as in `parseCeiling`; every other line is one exact file name. `null` when a
+ * name holds `/`, `\` or whitespace, does not end in `.js` (case folded), is the renderer, or repeats: the list
+ * then cannot say which files it exempts.
+ * @param {string} text
+ * @returns {string[]|null}
+ */
+function parseExcluded(text) {
+    const names = text
+        .replace(/^\uFEFF/, '')
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => line && !line.startsWith('#'));
+    const seen = new Set();
+    for (const name of names) {
+        if (/[/\\\s]/.test(name) || !name.toLowerCase().endsWith('.js') || name === RENDERER || seen.has(name)) {
+            return null;
+        }
+        seen.add(name);
+    }
+    return names;
+}
+
+/**
+ * The counted root-level files in `git ls-tree -r -z --full-tree` output, in listing order, as `selectCoreFiles`
+ * returns them: every root path `isCountedRootPath` holds that `excluded` does not name. Throws for an unlisted
+ * counted path that is not a regular blob (a symlink would count as its link text, a submodule as nothing), for a
+ * record with no path, and for a listed name the listing does not hold at the root, exactly (a stale name could
+ * later exempt a new renderer file of the same name). A listed name may be any kind of entry: it is not counted.
+ * @param {string} lsTreeZ
+ * @param {string[]} excluded
+ * @returns {Array<{path:string, oid:string}>}
+ */
+function selectRootFiles(lsTreeZ, excluded) {
+    const listed = new Set(excluded);
+    const seen = new Set();
+    const files = [];
+    for (const record of lsTreeZ.split('\0')) {
+        if (!record) continue;
+        const tab = record.indexOf('\t');
+        if (tab === -1) throw new Error(`cannot read the merge's file list (${JSON.stringify(record)})`);
+        const [mode, type, oid] = record.slice(0, tab).split(' ');
+        const path = record.slice(tab + 1);
+        if (listed.has(path)) {
+            seen.add(path);
+            continue;
+        }
+        if (!isCountedRootPath(path)) continue;
+        if (type !== 'blob' || (mode !== '100644' && mode !== '100755')) {
+            throw new Error(`${path} is not a regular file in the merge`);
+        }
+        files.push({ path, oid });
+    }
+    const missing = excluded.find((name) => !seen.has(name));
+    if (missing !== undefined) {
+        throw new Error(`${EXCLUDED_FILE} names ${missing}, which is not a root-level .js file in the merge`);
+    }
+    return files;
+}
+
 if (require.main === module) {
     const say = (text) => process.stderr.write(`${PREFIX}${text}\n`);
 
@@ -204,13 +288,15 @@ if (require.main === module) {
         return blob.stdout;
     };
 
-    // The lines of every counted core file in `tree` (`selectCoreFiles`), each blob read as `readBlob` reads one.
-    // One listing of the whole tree, so a `Core/` spelled in another case is seen too.
-    const coreLines = (tree) => {
+    // The lines of every counted core file (`selectCoreFiles`) and every counted root-level file
+    // (`selectRootFiles`, the names in `excluded` left out) in `tree`, each blob read as `readBlob` reads one.
+    // One listing of the whole tree for both, so a `Core/` spelled in another case is seen too.
+    const outsideLines = (tree, excluded) => {
         const listed = git(['ls-tree', '-r', '-z', '--full-tree', tree]);
         if (listed.status !== 0) throw new Error('cannot list the files of the merge');
+        const listing = listed.stdout.toString('utf8');
         let total = 0;
-        for (const { path, oid } of selectCoreFiles(listed.stdout.toString('utf8'))) {
+        for (const { path, oid } of [...selectCoreFiles(listing), ...selectRootFiles(listing, excluded)]) {
             const blob = git(['cat-file', 'blob', oid]);
             if (blob.status !== 0) throw new Error(`cannot read ${path} from the merge`);
             total += countLines(blob.stdout);
@@ -218,15 +304,24 @@ if (require.main === module) {
         return total;
     };
 
-    // The two ceilings, checked in this order: what each counts in a tree (given the renderer's lines), how its
-    // messages name the count, and what its over-advice says to shrink.
+    // The excluded list in `tree`: null when the tree has none, else `{ names }`, where `names` is null when the
+    // list does not parse (`parseExcluded`).
+    const readExcluded = (tree) => {
+        const blob = readBlob(tree, EXCLUDED_FILE);
+        return blob === null ? null : { names: parseExcluded(blob.toString('utf8')) };
+    };
+
+    // The two ceilings, checked in this order: what each counts in a tree (given the renderer's lines and the
+    // tree's excluded list), whether that count reads the list, how its messages name the count, and what its
+    // over-advice says to shrink.
     const CEILINGS = [
         { file: CEILING_FILE, what: RENDERER, shrink: RENDERER, count: (_tree, renderer) => renderer },
         {
             file: COMBINED_CEILING_FILE,
-            what: `${RENDERER} + core/`,
-            shrink: `${RENDERER} or core/`,
-            count: (tree, renderer) => renderer + coreLines(tree),
+            what: `${RENDERER} + core/ + root .js`,
+            shrink: `${RENDERER}, core/ or a root .js file`,
+            usesList: true,
+            count: (tree, renderer, excluded) => renderer + outsideLines(tree, excluded),
         },
     ];
 
@@ -260,14 +355,38 @@ if (require.main === module) {
         const mainTree = git(['rev-parse', '--verify', '--quiet', `${FETCHED_MAIN}^{tree}`]);
         if (mainTree.status !== 0) throw new Error('cannot resolve the tree of origin/main');
 
-        // origin/main's own count and ceiling for `ceil`, read when the merge alone would mislead; null if unreadable.
+        // origin/main's own list, read once: null when main has none (see `readExcluded`).
+        let mainListRead = false;
+        let mainListValue = null;
+        const mainList = () => {
+            if (!mainListRead) {
+                mainListValue = readExcluded(text(mainTree));
+                mainListRead = true;
+            }
+            return mainListValue;
+        };
+
+        // origin/main's own count and ceiling for `ceil`, read when the merge alone would mislead; null if unreadable,
+        // and then no ceiling gets the over-main pass. A count that reads the list uses main's own, and is null while
+        // main has none that parses, since main's count cannot then be taken as the merge's is. With no list, main's
+        // ceiling was set for a count without root files, so counting every root `.js` against it made main read as
+        // over and passed a branch over the ceiling it set (PR #8 review); a list that does not parse says nothing of
+        // what main excludes. The renderer's ceiling never reads the list, so main's list never costs it the pass.
         const mainState = (ceil) => {
             try {
                 const tree = text(mainTree);
+                let excluded = [];
+                if (ceil.usesList) {
+                    const list = mainList();
+                    if (list === null || list.names === null) return null;
+                    excluded = list.names;
+                }
                 const renderer = readBlob(tree, RENDERER);
                 const ceilingBlob = readBlob(tree, ceil.file);
                 const ceiling = ceilingBlob && parseCeiling(ceilingBlob.toString('utf8'));
-                return renderer && ceiling ? { count: ceil.count(tree, countLines(renderer)), ceiling } : null;
+                return renderer && ceiling
+                    ? { count: ceil.count(tree, countLines(renderer), excluded), ceiling }
+                    : null;
             } catch (_err) {
                 return null;
             }
@@ -278,7 +397,7 @@ if (require.main === module) {
 
         // One ceiling on one merged tree: today's four outcomes, the over-ceiling-main pass, and the note for a
         // main that has no file for this ceiling yet.
-        const checkCeiling = (ceil, tree, rendererLines, remoteRef) => {
+        const checkCeiling = (ceil, tree, rendererLines, excluded, remoteRef) => {
             const ceilingBlob = readBlob(tree, ceil.file);
             if (!ceilingBlob) {
                 // A merge that lacks the ceiling file is only a problem once main has one: before this check
@@ -292,7 +411,7 @@ if (require.main === module) {
             const ceiling = parseCeiling(ceilingBlob.toString('utf8'));
             if (ceiling === null) throw new Error(`${ceil.file} does not parse`);
 
-            const count = ceil.count(tree, rendererLines);
+            const count = ceil.count(tree, rendererLines, excluded);
             const head = `${remoteRef}: ${ceil.what} ${count} lines, ceiling ${ceiling}`;
             switch (decide(count, ceiling, remoteRef)) {
                 case 'over': {
@@ -353,26 +472,64 @@ if (require.main === module) {
                 );
             }
 
-            // Either ceiling file, the renderer, or any counted core file: its merged blob carries conflict markers.
+            // A conflicted file's merged blob carries conflict markers. Refused for the conflicts in `files`, if any.
+            const refuseConflicts = (files) => {
+                for (const file of files)
+                    say(`${remoteRef}: ${file} conflicts with origin/main — merge origin/main first`);
+                if (files.length > 0) outcome.refused = true;
+                return files.length > 0;
+            };
+
+            // Either ceiling file, the list, the renderer, or any counted core file. A conflict in the list refuses
+            // here, before it is read: the conflicts in root files below are judged against it.
             const conflicted = [
                 ...new Set([
-                    ...[RENDERER, CEILING_FILE, COMBINED_CEILING_FILE].filter((file) =>
+                    ...[RENDERER, CEILING_FILE, COMBINED_CEILING_FILE, EXCLUDED_FILE].filter((file) =>
                         merged.conflicts.includes(file)
                     ),
                     ...merged.conflicts.filter(isCountedCorePath),
                 ]),
             ];
-            if (conflicted.length > 0) {
-                for (const file of conflicted)
-                    say(`${remoteRef}: ${file} conflicts with origin/main — merge origin/main first`);
-                outcome.refused = true;
+            if (refuseConflicts(conflicted)) continue;
+
+            // The merge's list. Without one, every root `.js` counts, but only while main has no list either: once it
+            // has, a merge without one means the branch deleted it.
+            const list = readExcluded(merged.tree);
+            let excluded;
+            if (list === null) {
+                if (mainList() !== null) throw new Error(`${EXCLUDED_FILE} is missing from the merge`);
+                say(`${remoteRef}: origin/main has no ${EXCLUDED_FILE} yet — counting every root-level .js file`);
+                excluded = [];
+            } else if (list.names === null) {
+                throw new Error(`${EXCLUDED_FILE} does not parse`);
+            } else {
+                excluded = list.names;
+            }
+
+            // Every counted root file, judged against the merge's list: a conflict in a listed one is measured past.
+            if (refuseConflicts(merged.conflicts.filter((p) => isCountedRootPath(p) && !excluded.includes(p)))) {
                 continue;
+            }
+
+            // A name added to the list takes its file's lines out of the count, the same as raising the ceiling: say
+            // so, so the owner sees it. It never refuses (an approved name must get through). While main has no list,
+            // nothing is noted: the first list came with the design that approved it (G2). A main list that does not
+            // parse approves no name, so each of the merge's names is noted.
+            const onMain = mainList();
+            if (onMain !== null) {
+                for (const name of excluded) {
+                    if (!(onMain.names || []).includes(name)) {
+                        say(
+                            `${remoteRef}: ${name} joins ${EXCLUDED_FILE} — a ceiling raise; the owner approves it first`
+                        );
+                    }
+                }
             }
 
             const renderer = readBlob(merged.tree, RENDERER);
             if (!renderer) throw new Error(`${RENDERER} is missing from the merge`);
             const rendererLines = countLines(renderer);
-            for (const ceil of CEILINGS) checkCeiling(ceil, merged.tree, rendererLines, remoteRef);
+            for (const ceil of CEILINGS) checkCeiling(ceil, merged.tree, rendererLines, excluded, remoteRef);
         }
         return outcome;
     };
@@ -397,6 +554,7 @@ module.exports = {
     RENDERER,
     CEILING_FILE,
     COMBINED_CEILING_FILE,
+    EXCLUDED_FILE,
     countLines,
     parseCeiling,
     selectUpdates,
@@ -404,4 +562,7 @@ module.exports = {
     decide,
     isCountedCorePath,
     selectCoreFiles,
+    isCountedRootPath,
+    parseExcluded,
+    selectRootFiles,
 };

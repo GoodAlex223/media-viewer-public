@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { R, C, K, CORE, body, ceiling, useRatchetRepo } from './ratchet-repo-harness.js';
+import { R, C, K, X, CORE, body, ceiling, excluded, useRatchetRepo } from './ratchet-repo-harness.js';
 
 // The CLI on a real repo with a local origin, part D: the combined ceiling (G2), media-viewer.js plus every .js file
 // under core/ against scripts/renderer-core-line-ceiling.txt, measured on the same merge as the renderer's own ceiling
-// (spec 2026-12-06-g2-push-gate-design.md § 6). See ratchet-repo-harness.js.
+// (spec 2026-12-06-g2-push-gate-design.md § 6). The root-level .js files it also counts since 2026-12-10 are in parts E
+// and F. See ratchet-repo-harness.js.
 describe('CLI on a real repo with a local origin (D): the combined ceiling', { timeout: 120_000 }, () => {
     const repo = useRatchetRepo();
 
@@ -23,8 +24,8 @@ describe('CLI on a real repo with a local origin (D): the combined ceiling', { t
         repo.expectRefused(
             r,
             'media-viewer.js 100 lines, ceiling 100',
-            'media-viewer.js + core/ 121 lines, ceiling 120 — over by 1',
-            'shrink media-viewer.js or core/',
+            'media-viewer.js + core/ + root .js 121 lines, ceiling 120 — over by 1',
+            'shrink media-viewer.js, core/ or a root .js file',
             'raise the ceiling in scripts/renderer-core-line-ceiling.txt'
         );
         expect(r.stderr).not.toContain('raise the ceiling in scripts/renderer-line-ceiling.txt');
@@ -42,7 +43,7 @@ describe('CLI on a real repo with a local origin (D): the combined ceiling', { t
             const r = repo.run([toMain(tip, l)]);
             repo.expectRefused(
                 r,
-                'media-viewer.js + core/ 120 lines, ceiling 125',
+                'media-viewer.js + core/ + root .js 120 lines, ceiling 125',
                 'lower the ceiling to 120 in scripts/renderer-core-line-ceiling.txt'
             );
             expect(r.stderr).not.toContain('shrink');
@@ -57,19 +58,23 @@ describe('CLI on a real repo with a local origin (D): the combined ceiling', { t
 
     it('combined 3: refuses a planted new core/ file that tips the count over', () => {
         const tip = repo.commit(publishB2(), { 'core/new.js': body(1) }, 'tip');
-        repo.expectRefused(repo.run([repo.branch(tip)]), 'media-viewer.js + core/ 121 lines, ceiling 120', 'over by 1');
+        repo.expectRefused(
+            repo.run([repo.branch(tip)]),
+            'media-viewer.js + core/ + root .js 121 lines, ceiling 120',
+            'over by 1'
+        );
     });
 
     it('combined 4a: counts a .js file in a core/ subfolder', () => {
         const tip = repo.commit(publishB2(), { 'core/sub/deep.js': body(1) }, 'tip');
-        repo.expectRefused(repo.run([repo.branch(tip)]), 'media-viewer.js + core/ 121 lines, ceiling 120');
+        repo.expectRefused(repo.run([repo.branch(tip)]), 'media-viewer.js + core/ + root .js 121 lines, ceiling 120');
     });
 
     it('combined 4b: does not count a non-JS file under core/', () => {
         const tip = repo.commit(publishB2(), { 'core/notes.md': body(50) }, 'tip');
         repo.expectPassed(
             repo.run([repo.branch(tip)]),
-            'media-viewer.js + core/ 120 lines, ceiling 120 — at the ceiling'
+            'media-viewer.js + core/ + root .js 120 lines, ceiling 120 — at the ceiling'
         );
     });
 
@@ -95,8 +100,9 @@ describe('CLI on a real repo with a local origin (D): the combined ceiling', { t
     });
 
     describe('a main over its combined ceiling', () => {
+        // Main holds a list (empty): a main without one gets no over-main pass on this ceiling (part F, root 19).
         const setup = () => {
-            const m = repo.commit(b2(), { [CORE]: body(23) }, 'M');
+            const m = repo.commit(b2(), { [CORE]: body(23), [X]: excluded() }, 'M');
             repo.publishMain(m);
             return { m, tip: repo.commit(m, { 'docs/a.md': 'a\n' }, 'tip') };
         };
@@ -105,7 +111,7 @@ describe('CLI on a real repo with a local origin (D): the combined ceiling', { t
             const { tip } = setup();
             repo.expectPassed(
                 repo.run([repo.branch(tip)]),
-                'media-viewer.js + core/ 123 lines, ceiling 120',
+                'media-viewer.js + core/ + root .js 123 lines, ceiling 120',
                 'over by 3',
                 'origin/main is itself over its ceiling (123 lines, ceiling 120)',
                 'adds no lines'
@@ -117,8 +123,8 @@ describe('CLI on a real repo with a local origin (D): the combined ceiling', { t
             const r = repo.run([toMain(tip, m)]);
             repo.expectRefused(
                 r,
-                'refs/heads/main: media-viewer.js + core/ 123 lines, ceiling 120 — over by 3',
-                'shrink media-viewer.js or core/'
+                'refs/heads/main: media-viewer.js + core/ + root .js 123 lines, ceiling 120 — over by 3',
+                'shrink media-viewer.js, core/ or a root .js file'
             );
             expect(r.stderr).not.toContain('adds no lines');
         });
@@ -180,6 +186,6 @@ describe('CLI on a real repo with a local origin (D): the combined ceiling', { t
         const p = repo.commit(null, { [R]: body(100), [CORE]: body(20), [C]: ceiling(100) }, 'P');
         repo.publishMain(repo.commit(p, { [K]: ceiling(120) }, 'G2 merges'));
         const tip = repo.commit(p, { [CORE]: body(21) }, 'tip from before G2');
-        repo.expectRefused(repo.run([repo.branch(tip)]), 'media-viewer.js + core/ 121 lines, ceiling 120');
+        repo.expectRefused(repo.run([repo.branch(tip)]), 'media-viewer.js + core/ + root .js 121 lines, ceiling 120');
     });
 });

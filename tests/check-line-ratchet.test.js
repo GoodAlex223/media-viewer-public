@@ -4,7 +4,7 @@ import { fileURLToPath } from 'url';
 import fs from 'fs';
 import { ZEROS, S1, S2, T, body } from './ratchet-repo-harness.js';
 
-// The pure functions. The CLI on a real repo is in check-line-ratchet-cli-{a,b,c,d}.test.js.
+// The pure functions. The CLI on a real repo is in check-line-ratchet-cli-{a,b,c,d,e,f}.test.js.
 const require = createRequire(import.meta.url);
 // Loaded per call, so a missing module fails each row on its own instead of the whole file at collection.
 const lib = () => require('../scripts/check-line-ratchet.js');
@@ -67,7 +67,8 @@ describe('parseCeiling', () => {
     });
 });
 
-// G2: the combined ceiling counts media-viewer.js plus every .js file under core/, at any depth. Case is folded: on
+// G2: the combined ceiling counts media-viewer.js plus every .js file under core/, at any depth (and, since 2026-12-10,
+// the root-level .js files of isCountedRootPath below). Case is folded: on
 // Windows `core/Order.JS` and `Core/x.js` sit in the same folder and load the same way, and for a counter folding can
 // only over-count (spec 2026-12-06-g2-push-gate-design.md § 6.1; plan call 6).
 describe('isCountedCorePath', () => {
@@ -87,10 +88,10 @@ describe('isCountedCorePath', () => {
     });
 });
 
-describe('selectCoreFiles', () => {
-    // `git ls-tree -r -z --full-tree` records: `<mode> <type> <oid>\t<path>\0`.
-    const entry = (mode, type, oid, p) => `${mode} ${type} ${oid}\t${p}\0`;
+// `git ls-tree -r -z --full-tree` records: `<mode> <type> <oid>\t<path>\0`.
+const entry = (mode, type, oid, p) => `${mode} ${type} ${oid}\t${p}\0`;
 
+describe('selectCoreFiles', () => {
     it('returns the counted regular files with their oids, in listing order', () => {
         const listing =
             entry('100644', 'blob', S1, 'media-viewer.js') +
@@ -113,6 +114,102 @@ describe('selectCoreFiles', () => {
         ['a core that is a link', entry('120000', 'blob', S1, 'core'), 'core is not a folder in the merge'],
     ])('throws for %s', (_name, listing, message) => {
         expect(() => lib().selectCoreFiles(listing)).toThrow(message);
+    });
+});
+
+// G2 (2026-12-10): the combined ceiling also counts every root-level .js file not named in
+// scripts/renderer-line-ceiling-excluded.txt (spec 2026-12-10-g2-gate-and-tooling-fixes-design.md § 3).
+describe('parseExcluded', () => {
+    it.each([
+        ['\uFEFF# c\r\n\r\nmain.js\r\n  preload.js  \n', ['main.js', 'preload.js']],
+        ['# only\n', []],
+        ['Main.JS\n', ['Main.JS']],
+    ])('parses %j', (text, expected) => {
+        expect(lib().parseExcluded(text)).toEqual(expected);
+    });
+
+    it.each(['core/a.js\n', 'a\\b.js\n', 'two words.js\n', 'main.ts\n', 'media-viewer.js\n', 'main.js\nmain.js\n'])(
+        'returns null for %j',
+        (text) => {
+            expect(lib().parseExcluded(text)).toBeNull();
+        }
+    );
+
+    it('names the list file', () => {
+        expect(lib().EXCLUDED_FILE).toBe('scripts/renderer-line-ceiling-excluded.txt');
+    });
+
+    // PR #8 review, finding 9: a bad edit of the committed list fails at commit, not first at push. Names are matched
+    // against the root folder's listing, case and all, as the push matches them against git's.
+    it('the committed list parses, and names only regular files at the repo root', () => {
+        const root = fileURLToPath(new URL('..', import.meta.url));
+        const names = lib().parseExcluded(
+            fs.readFileSync(`${root}/scripts/renderer-line-ceiling-excluded.txt`, 'utf8')
+        );
+        expect(names).not.toBeNull();
+        expect(names.length).toBeGreaterThan(0);
+        const files = new Set(
+            fs
+                .readdirSync(root, { withFileTypes: true })
+                .filter((d) => d.isFile())
+                .map((d) => d.name)
+        );
+        for (const name of names) expect(files.has(name), name).toBe(true);
+    });
+});
+
+describe('isCountedRootPath', () => {
+    it.each(['zoom.js', 'Zoom.JS', 'Media-Viewer.JS'])('counts %s', (p) => {
+        expect(lib().isCountedRootPath(p)).toBe(true);
+    });
+
+    it.each(['media-viewer.js', 'core/a.js', 'scripts/x.js', 'eslint.config.mjs', 'x.cjs', 'index.html'])(
+        'does not count %s',
+        (p) => {
+            expect(lib().isCountedRootPath(p)).toBe(false);
+        }
+    );
+});
+
+describe('selectRootFiles', () => {
+    const stale = (name) =>
+        `scripts/renderer-line-ceiling-excluded.txt names ${name}, which is not a root-level .js file in the merge`;
+
+    it('returns the unlisted root .js files with their oids, in listing order', () => {
+        const listing =
+            entry('100644', 'blob', S1, 'zoom.js') +
+            entry('100644', 'blob', S2, 'main.js') +
+            entry('100644', 'blob', T, 'core/a.js') +
+            entry('100644', 'blob', S1, 'scripts/x.js') +
+            entry('100644', 'blob', S2, 'a.mjs');
+        expect(lib().selectRootFiles(listing, ['main.js'])).toEqual([{ path: 'zoom.js', oid: S1 }]);
+    });
+
+    it('returns nothing for an empty listing and an empty list', () => {
+        expect(lib().selectRootFiles('', [])).toEqual([]);
+    });
+
+    it('throws for a listed name the merge does not hold', () => {
+        expect(() => lib().selectRootFiles(entry('100644', 'blob', S1, 'zoom.js'), ['gone.js'])).toThrow(
+            stale('gone.js')
+        );
+    });
+
+    it('throws for a listed name in another case than the file', () => {
+        expect(() => lib().selectRootFiles(entry('100644', 'blob', S1, 'main.js'), ['Main.js'])).toThrow(
+            stale('Main.js')
+        );
+    });
+
+    it.each([
+        ['an unlisted symlink', entry('120000', 'blob', S1, 'link.js'), 'link.js is not a regular file in the merge'],
+        ['an unlisted submodule', entry('160000', 'commit', S1, 'sub.js'), 'sub.js is not a regular file in the merge'],
+    ])('throws for %s', (_name, listing, message) => {
+        expect(() => lib().selectRootFiles(listing, [])).toThrow(message);
+    });
+
+    it('skips a listed symlink without a throw', () => {
+        expect(lib().selectRootFiles(entry('120000', 'blob', S1, 'main.js'), ['main.js'])).toEqual([]);
     });
 });
 

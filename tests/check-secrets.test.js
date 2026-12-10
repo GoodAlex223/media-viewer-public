@@ -20,6 +20,13 @@ const SAMPLES = {
     // be a real match for the private-key pattern when the guard scans this file).
     privKey: '-----BEGIN OPENSSH PRIV' + 'ATE KEY-----',
     privKeyPlain: '-----BEGIN PRIV' + 'ATE KEY-----',
+    // G2 (2026-12-10): Hugging Face user and OAuth tokens, and the Anthropic `sk-ant-` family (API, admin, and any
+    // other type tag), shaped as the vendors' pages and gitleaks' rules give them.
+    hf: 'hf_' + 'a'.repeat(34),
+    hfOauth: 'hf_' + 'oauth_' + 'B'.repeat(34),
+    anthropicApi: 'sk-ant-' + 'api03-' + 'C'.repeat(93) + 'AA',
+    anthropicAdmin: 'sk-ant-' + 'admin01-' + 'd'.repeat(93) + 'AA',
+    anthropicOther: 'sk-ant-' + 'x'.repeat(40),
 };
 
 describe('scanForSecrets — positive detection', () => {
@@ -45,6 +52,27 @@ describe('scanForSecrets — positive detection', () => {
     it('detects a plain private key block', () => {
         expect(scanForSecrets(SAMPLES.privKeyPlain).map((h) => h.pattern)).toContain('Private key block');
     });
+    it.each([
+        ['a Hugging Face user token', 'hf', 'Hugging Face token'],
+        ['a Hugging Face OAuth token', 'hfOauth', 'Hugging Face token'],
+        ['an Anthropic API key', 'anthropicApi', 'Anthropic key'],
+        ['an Anthropic admin key', 'anthropicAdmin', 'Anthropic key'],
+        ['another sk-ant- token', 'anthropicOther', 'Anthropic key'],
+    ])('detects %s', (_name, sample, pattern) => {
+        const hits = scanForSecrets(`const k = "${SAMPLES[sample]}";`);
+        expect(hits.map((h) => h.pattern)).toContain(pattern);
+        expect(hits.find((h) => h.pattern === pattern).match).toBe(SAMPLES[sample]);
+    });
+    // PR #8 review, finding 2: a token right after a letter, digit or `_` still matches.
+    it.each([
+        ['an sk-ant- key after an escaped newline', 'anthropicOther', 'Anthropic key', 'const k = "first\\n%s";'],
+        ['an hf_ token after a URL-encoded =', 'hf', 'Hugging Face token', '?auth%3D%s&x=1'],
+        ['an hf_ token after a word character and _', 'hf', 'Hugging Face token', 'X_%s'],
+    ])('detects %s', (_name, sample, pattern, shape) => {
+        const hits = scanForSecrets(shape.replace('%s', SAMPLES[sample]));
+        expect(hits.map((h) => h.pattern)).toContain(pattern);
+        expect(hits.find((h) => h.pattern === pattern).match).toBe(SAMPLES[sample]);
+    });
     it('returns the matched substring in `match`', () => {
         const [hit] = scanForSecrets(SAMPLES.github);
         expect(hit.match).toBe(SAMPLES.github);
@@ -59,6 +87,16 @@ describe('scanForSecrets — false positives (must NOT match)', () => {
     it('ignores regex-source-style strings (prefix followed by a bracket class)', () => {
         const src = 'regex: /AKIA[0-9A-Z]{16}/ and /ghp_[A-Za-z0-9]{36}/';
         expect(scanForSecrets(src)).toEqual([]);
+    });
+    it.each([
+        ['an hf_ body one short of 30', 'hf_' + 'a'.repeat(29)],
+        ['an hf_ snake_case identifier', 'hf_some_long_snake_case_identifier_name'],
+        ['an elided hf_ token in prose', 'set it to hf_... in the env'],
+        ['an sk-ant- body one short of 32', 'sk-ant-' + 'x'.repeat(31)],
+        ['an elided sk-ant- key in prose', 'paste an sk-ant-… key here'],
+        ['the two patterns as regex source', 'regex: /hf_(?:oauth_)?[A-Za-z0-9]{30,}/ and /sk-ant-[A-Za-z0-9_-]{32,}/'],
+    ])('ignores %s', (_name, text) => {
+        expect(scanForSecrets(text)).toEqual([]);
     });
     it('ignores an empty string', () => {
         expect(scanForSecrets('')).toEqual([]);

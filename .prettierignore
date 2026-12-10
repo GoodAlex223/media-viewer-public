@@ -5,3 +5,5 @@ package-lock.json
 .trunk/
 tests/e2e/fixtures/
 vendor/lucide/
+# claude-security scan output: git-ignored by a .gitignore inside each folder, which Prettier does not read
+CLAUDE-SECURITY-*/
