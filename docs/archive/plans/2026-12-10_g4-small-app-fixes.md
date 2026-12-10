@@ -4,7 +4,7 @@
 
 **Task Reference**: [WEEKLY.md § G4](../../planning/WEEKLY.md#g4-small-app-fixes-batch---renderer-and-main--25-sp) · BACKLOG 🟤 [2026-11-22] "A failed pair move leaves both sides blank", 🟤 [2026-11-17] "The missing-file skip at the last pair makes a file wait a lap", 🟤 [2026-12-06] "A notice with a long path scrolls sideways", 🟤 [2026-12-07] "The real app registers Alt+F4 system-wide", 🟤 [2026-11-14] "The Modules panel redraws every row on a toggle's reply"
 **Created**: 2026-12-10
-**Status**: Implemented natively on `g4-small-app-fixes` (Tasks 1–6, through `fbb07ed`). Every suite passes. Not pushed. The review (`/code-review` at `high`, in a separate session) and the push wait for the user.
+**Status**: ✅ Complete. Merged 2026-12-10 as public PR #9, merge `9a81b8e` (11 commits, head `5b8c499`), after one review round with no findings. Closed out the same day: § 6 went to BACKLOG 🟤 `### [2026-12-10] From: G4 closeout`.
 **Last Updated**: 2026-12-10
 
 **Goal:** Five fixes:
@@ -319,18 +319,25 @@ Frozen documents (specs, DONE, the archive) are not edited. Nothing in `CLAUDE.m
   - The first push (on `98ffdb6`) was refused by the pre-push E2E: 313 passed, 1 failed, 8 skipped, one worker at 0.9 GiB free. The failure was "F12 opens DevTools" (`app-protocol.test.js:196`), BACKLOG 🟤 "`app-protocol.test.js` 'F12 opens DevTools' fails about once in 30 runs", with the same signature: DevTools opened, crashpad logged `not connected`, and the next `electronApp.evaluate` met a closed target. Its session log shows a normal start and no error. G4 does not touch that path: E2E launches never registered Alt+F4, even before G4. The full suite had passed on these commits an hour earlier. To add to that BACKLOG entry at closeout: a third failure, 2026-12-10, on G4's push. The push was retried as it was.
   - A slip: a stray `git stash` in a shell command stashed the staged `CLAUDE.md` and `ARCHITECTURE.md` edits. They were restored at once from that stash (`git stash pop --index`). Nothing was lost, and the two older stashes are untouched.
 
+### 2026-12-10 — PHASE: Review and merge
+
+- Pushed as public PR #9 on `5b8c499`. The pre-push E2E's first attempt met the F12 flake (§ Task 6 above); the retry passed, 314 passed and 8 skipped.
+- Review round 1 (`/code-review high`, a separate session, issuecomment-7587330481): no issues, five held-back notes. Each was checked first-hand at its lines. The two overlays that cancel every key were already in § 6; the other four are not bugs.
+- The forked run returned `[]`, but its transcript held three candidates, each labelled `nit`, which the skill leaves out at `high` unless `--include-nits` is passed. All three were refuted first-hand: under an AI order the pair after a failed second move follows `mlComparePairIndex` (spec § 3.1's choice, as the special move's); the catch's render has no path that rejects, and the rejection listener only logs; the Modules panel's rebuild cannot run while a row is saving, since main reads its modules once per launch. Responses: issuecomment-7587624117.
+- The user's rulings (2026-12-10): the neighbour bug goes to BACKLOG, not into G4; the AI-order pair choice stays, with no entry; reviews below `max` take `--include-nits` from now on. Merged with `--merge` as `9a81b8e`; both branches deleted.
+
 ## 5. Key Discoveries
 
 - **The Alt+F4 registration probably never worked on this machine.** It came from a 2025-12-26 fix (archive `2861f1d`) for "Alt+F4 doesn't close the application". At that time the renderer blocked nothing on Alt+F4, and another program has held the key since at least 2026-12-06 (error 1409, measured again on 2026-12-10).
 
 ## 6. Future Improvements
 
-- **Alt+F4 with no program holding the key is unmeasured** (🟤, XS; spec § 3.5's known gap). On a machine where nothing holds Alt+F4, Windows' own handling closes the window, but that is not measured here. Nor is it known whether the two overlays that cancel every keydown stop it: the recent-folders menu and the bulk-dislike confirm (`swallow`, `preventDefault` on each key). Candidate: measure on such a machine, and if an overlay blocks it, let Alt+F4 through `swallow`. Affected: `media-viewer.js` (the two `swallow` helpers). To BACKLOG at closeout.
+- **Alt+F4 with no program holding the key is unmeasured** (🟤, XS; spec § 3.5's known gap). On a machine where nothing holds Alt+F4, Windows' own handling closes the window, but that is not measured here. Nor is it known whether the two overlays that cancel every keydown stop it: the recent-folders menu and the bulk-dislike confirm (`swallow`, `preventDefault` on each key). Candidate: measure on such a machine, and if an overlay blocks it, let Alt+F4 through `swallow`. Affected: `media-viewer.js` (the two `swallow` helpers). → BACKLOG 🟤 `### [2026-12-10] From: G4 closeout`, "Alt+F4 with no program holding the key is unmeasured".
 - **A failed special move, and a failed single-mode move of a video, may leave the screen blank** (🟤, S; found in Task 6, from reading the code only, not reproduced). Task 1's bug has two neighbours.
   - `moveToSpecialFolder` in compare mode tears down both panes before its move, and its `catch` only shows the error. That is Task 1's blank pair, for Q/E.
   - `moveCurrentFile` and `moveToSpecialFolder` in single mode run `forceVideoCleanup` on a video, which removes it from the page, and neither `catch` draws again.
 
-  Candidate: the same `tornDown` redraw in both methods, with E2E cases through `refuseInMainOnce` (`tests/e2e/rating-data-tail.test.js`). It adds lines to `media-viewer.js`, so its ceiling would be asked about again. Affected: `media-viewer.js` (`moveCurrentFile`, `moveToSpecialFolder`). Offered to the user with G4's results; to BACKLOG at closeout unless folded in.
+  Candidate: the same `tornDown` redraw in both methods, with E2E cases through `refuseInMainOnce` (`tests/e2e/rating-data-tail.test.js`). It adds lines to `media-viewer.js`, so its ceiling would be asked about again. Affected: `media-viewer.js` (`moveCurrentFile`, `moveToSpecialFolder`). Offered to the user with G4's results; the user sent it to BACKLOG (2026-12-10). → BACKLOG 🟤 `### [2026-12-10] From: G4 closeout`, "A failed special move in compare mode leaves both sides blank". Its single-mode video half was already filed as 🟤 [2026-10-06] "A failed single-mode video move leaves a blank view", and the new entry is tagged as its possible duplicate.
 
 ## 7. Testing
 

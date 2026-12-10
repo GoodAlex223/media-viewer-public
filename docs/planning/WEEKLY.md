@@ -63,11 +63,11 @@
 > **Wednesday. The first group to drop** if G1's spike runs long: it then goes back to BACKLOG with a dated note, and nothing else moves for it. Five small fixes from the last four closeouts. Each is shown failing first where a test can show it (the blank pair after a failed move, the file that waits a lap), and checked in the running app where it is visual (the long-path notice). Alt+F4: first check whether the window closes on Alt+F4 through Windows' own handling without the registration; only then remove it. `media-viewer.js` ends no longer than it starts under both ceilings, or the raise is asked first, with the number.
 > **Model:** start Sonnet · `medium` (the 3–4 SP row at the total; small, clear fixes with no design uncertainty) → execute Sonnet · `medium`, same session; review standard (`high`) — first guess; the plan confirms or revises it (WORKFLOW.md § 1.0)
 
-- [ ] **A failed pair move leaves both sides blank** — per 🟤 [2026-11-22]. `media-viewer.js` (`moveComparePair`) (0.5) — 🟤 [2026-11-22] G2 closeout
-- [ ] **The missing-file skip at the last pair makes a file wait a lap** — per 🟤 [2026-11-17]. `media-viewer.js` (`showCompareMedia`, `_retryCompareAfterRemoval`), `compare-queue.js` (0.5) — 🟤 [2026-11-17] G2 closeout
-- [ ] **A notice with a long path scrolls sideways** — per 🟤 [2026-12-06]. `styles.css`, `modules/similarity/ui/similarity-module.js` (0.5) — 🟤 [2026-12-06] G1 closeout
-- [ ] **The real app registers Alt+F4 system-wide** — per 🟤 [2026-12-07]. `main.js` (the Alt+F4 block in `app.whenReady`), `main/window-mode.js`, `tests/window-mode.test.js` (0.5) — 🟤 [2026-12-07] G2 closeout
-- [ ] **The Modules panel redraws every row on a toggle's reply** — per 🟤 [2026-11-14]. `core/modules-panel.js` (0.5) — 🟤 [2026-11-14] G1 closeout
+- [x] **A failed pair move leaves both sides blank** — per 🟤 [2026-11-22]. `media-viewer.js` (`moveComparePair`) (0.5) — 🟤 [2026-11-22] G2 closeout
+- [x] **The missing-file skip at the last pair makes a file wait a lap** — per 🟤 [2026-11-17]. `media-viewer.js` (`showCompareMedia`, `_retryCompareAfterRemoval`), `compare-queue.js` (0.5) — 🟤 [2026-11-17] G2 closeout
+- [x] **A notice with a long path scrolls sideways** — per 🟤 [2026-12-06]. `styles.css`, `modules/similarity/ui/similarity-module.js` (0.5) — 🟤 [2026-12-06] G1 closeout
+- [x] **The real app registers Alt+F4 system-wide** — per 🟤 [2026-12-07]. `main.js` (the Alt+F4 block in `app.whenReady`), `main/window-mode.js`, `tests/window-mode.test.js` (0.5) — 🟤 [2026-12-07] G2 closeout
+- [x] **The Modules panel redraws every row on a toggle's reply** — per 🟤 [2026-11-14]. `core/modules-panel.js` (0.5) — 🟤 [2026-11-14] G1 closeout
 
 ### G5. Weekly Reviews `[batch]` ⚪ Overhead — research / process — 5 SP
 
@@ -104,7 +104,7 @@
 
 ### Wednesday, December 16 — Small app fixes
 
-- **[G4](#g4-small-app-fixes-batch---renderer-and-main--25-sp)** 🟤 — the first group to drop if G1 runs long.
+- **[G4](#g4-small-app-fixes-batch---renderer-and-main--25-sp)** 🟤 — the first group to drop if G1 runs long. ✅ `9a81b8e` (public PR #9, 2026-12-10; run early, on Dec 10)
 
 **Daily total**: ~2.5 SP
 
@@ -131,7 +131,7 @@
 | G1  | E2E: one profile per launch, then side by side `[batch]` 🏆 | Push gate              | 🟤 Auto 3.5 · 🔵 User 1.5  | 4      | 5        | Dec 9–11 + Mon     | ✅ 4861a54 |
 | G2  | Gate and tooling fixes `[batch]`                           | Push gate and tooling  | 🟤 Auto                    | 4      | 3        | Tue                | ✅ b80d758 |
 | G3  | The `CLAUDE.md` audit `[batch]`                            | Instructions           | 🟡 Ops 3 · 🟤 Auto 1.5     | 3      | 4.5      | Thu                | ☐ Planned  |
-| G4  | Small app fixes `[batch]`                                  | Renderer and main      | 🟤 Auto                    | 5      | 2.5      | Wed                | ☐ Planned  |
+| G4  | Small app fixes `[batch]`                                  | Renderer and main      | 🟤 Auto                    | 5      | 2.5      | Wed                | ✅ 9a81b8e |
 | G5  | Weekly Reviews `[batch]`                                   | Research / process     | ⚪ Overhead                | 5      | 5        | Fri                | ☐ Planned  |
 |     | **Total (quota-counted)**                                  |                        |                            | **16** | **15**   |                    |            |
 |     | **Total (incl. ⚪ overhead)**                              |                        |                            | **21** | **20**   |                    |            |

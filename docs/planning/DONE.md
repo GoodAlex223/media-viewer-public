@@ -2,7 +2,8 @@
 
 Completed tasks with implementation details and learnings.
 
-**Last Updated**: 2026-12-10 <!-- Group G2: Gate and tooling fixes (🟤, Cleanup Week #7, Dec 14–18, run Dec 10). MERGED 2026-12-10 via public PR #8 (merge b80d758) after four review rounds (9 → 3 → 0 → 0). -->
+**Last Updated**: 2026-12-10 <!-- Group G4: Small app fixes (🟤, Cleanup Week #7, Dec 14–18, run Dec 10). MERGED 2026-12-10 via public PR #9 (merge 9a81b8e) after one review round (0 findings). -->
+<!-- Previous: Group G2: Gate and tooling fixes (🟤, Cleanup Week #7, Dec 14–18, run Dec 10). MERGED 2026-12-10 via public PR #8 (merge b80d758) after four review rounds (9 → 3 → 0 → 0). -->
 <!-- Previous: Group G1: E2E, one profile per launch, then side by side (🟤 🔵 🏆, Cleanup Week #7, run Dec 9–10). MERGED 2026-12-10 via public PR #5 (merge 4861a54) after two review rounds (4 → 0); the REVIEW.md trial's first vehicle (the trial ended drop). -->
 <!-- Previous: Group G3: Weekly Reviews (2026-12-08 run, ⚪ Overhead, Dec 7–11, run Dec 8). MERGED 2026-12-08 via public PR #4 (merge c0dcf5b) after three review rounds (5 → 2 → 0, and one held-back wording fix), all but two findings on the REVIEW.md trial's text. /skill-doctor keep; REVIEW.md adopted as a trial; three hand-offs. -->
 <!-- Previous: Group G2: Before P1b's first push — the push gate (🔵 🟤, Dec 7–11, run Dec 6–7). MERGED 2026-12-07 via public PR #3 (merge 6cb8182) after three review rounds (8 → 1 → 0). -->
@@ -51,6 +52,37 @@ Completed tasks with implementation details and learnings.
 <!-- Organize by month, newest first. -->
 
 ## 2026-12 (December)
+
+### 2026-12-10 — Group G4: Small app fixes 🟤 (Cleanup Week #7, Dec 14–18, run Dec 10) — **MERGED `9a81b8e`** (public PR #9)
+
+**Plan**: [archive/plans/2026-12-10_g4-small-app-fixes.md](../archive/plans/2026-12-10_g4-small-app-fixes.md) (§ 4 the log and the review round, § 7 the test results). **Spec**: [G4 small app fixes design](../superpowers/specs/2026-12-10-g4-small-app-fixes-design.md) (approved 2026-12-10). Native execution, Opus 5.5 · `medium` (WEEKLY's first guess was Sonnet).
+**Branch**: `g4-small-app-fixes`.
+
+✅ **Status: MERGED 2026-12-10 via public PR #9** (merge `9a81b8e`, with `--merge`, head `5b8c499`), on the user's word. One review round at `high`, in a separate session: no issues and five held-back notes. The forked run's transcript held three `nit` candidates that its empty result had hidden. All eight were checked first-hand, and none was acted on.
+
+**Key changes**:
+- **A failed pair move draws the screen again.** A failure after `moveComparePair` tears both panes down now renders before the file-op guard is released. After a failed second move, the file that stayed is on screen, as after a special move (with no AI order).
+- **A skip at the last pair keeps its partner on screen.** A missing or undecodable file's partner stays, through `CompareQueue.cursorAfterSkip`: the special-move rule, or the pair-rating rule when both files went. An AI order keeps its own pair index.
+- **Long notices wrap.** `.notification` takes `overflow-wrap: anywhere`. The real-app check found a second fault: a notice taller than its box started 26 px above its scroll's reach, fixed with `align-items: safe center`.
+- **The Modules panel updates rows in place** on a toggle's reply, so a box keeps focus, and a row still saving is left as the user set it.
+- **No system-wide Alt+F4.** The `globalShortcut` registration is gone. Another program holds the key on this machine, so WEEKLY's check could not run; the owner picked removal with a before-and-after press (spec D1), and the window closed both times.
+
+**Numbers**: units 3,950 → 3,961 passed, 1 skipped (+11). Full E2E: 322 tests, 314 passed, 8 skipped. Line ceilings raised with the owner's approval, each asked with the number: `media-viewer.js` 9,911 → 9,935, combined 17,232 → 17,295.
+
+**Found on the way**:
+- The Alt+F4 registration probably never worked on this machine: another program has held the key since at least 2026-12-06 (error 1409).
+- `overflow-wrap: break-word` does not shrink a flex item's min-content, and `anywhere` does. `align-items: center` puts an overflowing flex item's top out of the scroll's reach, and `safe center` keeps it in.
+- The first push met the "F12 opens DevTools" flake, its third failure; the retry passed.
+- `/code-review` below `max` drops `nit`-labelled candidates unless `--include-nits` is passed. The owner ruled that reviews below `max` take it from now on.
+
+**Closed**:
+- BACKLOG 🟤 [2026-11-22] "A failed pair move leaves both sides blank".
+- 🟤 [2026-11-17] "The missing-file skip at the last pair makes a file wait a lap".
+- 🟤 [2026-12-06] "A notice with a long path scrolls sideways".
+- 🟤 [2026-12-07] "The real app registers Alt+F4 system-wide".
+- 🟤 [2026-11-14] "The Modules panel redraws every row on a toggle's reply".
+
+Filed: two 🟤 [2026-12-10] entries: Alt+F4 with no program holding the key, and a failed special move in compare mode, tagged as a possible duplicate of 🟤 [2026-10-06] "A failed single-mode video move leaves a blank view" for its video half. G4's push added a third failure to 🟤 [2026-12-10] "`app-protocol.test.js` "F12 opens DevTools" fails about once in 30 runs".
 
 ### 2026-12-10 — Group G2: Gate and tooling fixes 🟤 (Cleanup Week #7, Dec 14–18, run Dec 10) — **MERGED `b80d758`** (public PR #8)
 
