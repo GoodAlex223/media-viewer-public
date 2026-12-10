@@ -304,6 +304,8 @@ Frozen documents (specs, DONE, the archive) are not edited. Nothing in `CLAUDE.m
   - **The real-app check found a second fault.** A temp folder with a 150-character name was sorted by similarity on a throwaway profile. The cache notice wrapped (`scrollWidth` 282 = `clientWidth` 282, width 300), but its first line, "💾 Cache:", sat above the box. Measured at `scrollTop` 0, the text started 26 px above the notice's top. A control notice of 40 spaced words showed the same 26 px, so every notice taller than 100 px already had this. `align-items: center` centres an overflowing flex item, and its top overflow is out of the scroll's reach.
   - Fix: `align-items: safe center`, which aligns to the top only when the item overflows. A second E2E case, "a notice taller than its box shows its first line at the top of its scroll", was RED first (`:56`, expected `>= 624.6`, received `599.1`), then GREEN; both cases pass.
   - The real app again: the text's top is 13 px inside the box (the padding), and "💾 Cache:" shows. Both screenshots are kept out of the repo, since they show a local user path: `%APPDATA%\media_viewer\research\2026-12-10-g4-notice-wrap\` (`before-align-fix.png`, `after.png`).
+- **Task 4, the Modules panel.** RED before the fix (`npx vitest run tests/modules-panel.test.js`: 1 failed, 20 passed): "a reply leaves a row that is still saving as it is, and keeps every row's box" fails at `:247`, `expect(boxes()[0]).toBe(boxA)` (`Object.is` equality: a new element). The control, "rebuilds the rows when the modules differ", passed.
+  - GREEN after the fix: 21 passed. `tests/e2e/modules.test.js`: 9 passed.
 
 ## 5. Key Discoveries
 

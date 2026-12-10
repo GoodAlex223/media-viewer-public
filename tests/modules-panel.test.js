@@ -227,6 +227,42 @@ describe('ModulesPanel', () => {
         expect(deps.requestRestart).toHaveBeenCalledOnce();
     });
 
+    // G4: a reply rebuilt every row, so a box still saving came back checked and enabled, and focus left the box.
+    const boxes = () => listEl.children.map((label) => label.children[0]);
+
+    it("a reply leaves a row that is still saving as it is, and keeps every row's box", async () => {
+        let resolveA;
+        const replies = { a: new Promise((r) => (resolveA = r)), b: new Promise(() => {}) }; // b's never settles
+        const { p } = panel(listOf([row('a'), row('b')]), {
+            api: { setModuleEnabled: vi.fn((id) => replies[id]) },
+        });
+        p.render();
+        const [boxA, boxB] = boxes();
+        boxA.checked = false;
+        boxA.fire('change');
+        boxB.checked = false;
+        boxB.fire('change');
+        resolveA(listOf([row('a', { enabledNext: false }), row('b')], true)); // main's list before b's save
+        await vi.waitFor(() => expect(bar.hidden).toBe(false));
+        expect(boxes()[0]).toBe(boxA);
+        expect(boxes()[1]).toBe(boxB);
+        expect(boxB).toMatchObject({ checked: false, disabled: true });
+        expect(boxA).toMatchObject({ checked: false, disabled: false });
+        expect(listEl.text).toContain('On — restart to apply');
+    });
+
+    it('rebuilds the rows when the modules differ', () => {
+        let list = listOf([row('a')]);
+        const { p } = panel(null, { getList: () => list });
+        p.render();
+        const [first] = boxes();
+        list = listOf([row('a'), row('b')]);
+        p.render();
+        expect(listEl.children).toHaveLength(2);
+        expect(boxes()[1]).not.toBe(first);
+        expect(listEl.text).toContain('Mod b');
+    });
+
     it('does nothing without its section', () => {
         const { p } = panel(listOf([row('a')]), { root: null });
         expect(() => p.render()).not.toThrow();
