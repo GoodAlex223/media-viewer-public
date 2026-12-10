@@ -16,9 +16,10 @@ const SECRET_PATTERNS = [
     { name: 'Private key block', regex: /-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY-----/ },
     // G2 (2026-12-10). Hugging Face documents the `hf_` and `hf_oauth_` prefixes; Anthropic documents `sk-ant-` (API and
     // admin keys). A prefix family with a length floor covers every type tag without guessing one: a pre-commit guard
-    // prefers a false alarm (`SKIP=secrets`) to a miss.
-    { name: 'Hugging Face token', regex: /\bhf_(?:oauth_)?[A-Za-z0-9]{30,}/ },
-    { name: 'Anthropic key', regex: /\bsk-ant-[A-Za-z0-9_-]{32,}/ },
+    // prefers a false alarm (`SKIP=secrets`) to a miss. No `\b` before the prefix: it missed a token after a letter,
+    // digit or `_` (an escaped `\n` in a string, a URL-encoded `=`, `X_hf_…`; PR #8 review).
+    { name: 'Hugging Face token', regex: /hf_(?:oauth_)?[A-Za-z0-9]{30,}/ },
+    { name: 'Anthropic key', regex: /sk-ant-[A-Za-z0-9_-]{32,}/ },
 ];
 
 /**

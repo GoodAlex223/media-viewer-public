@@ -63,6 +63,16 @@ describe('scanForSecrets — positive detection', () => {
         expect(hits.map((h) => h.pattern)).toContain(pattern);
         expect(hits.find((h) => h.pattern === pattern).match).toBe(SAMPLES[sample]);
     });
+    // PR #8 review, finding 2: a token right after a letter, digit or `_` still matches.
+    it.each([
+        ['an sk-ant- key after an escaped newline', 'anthropicOther', 'Anthropic key', 'const k = "first\\n%s";'],
+        ['an hf_ token after a URL-encoded =', 'hf', 'Hugging Face token', '?auth%3D%s&x=1'],
+        ['an hf_ token after a word character and _', 'hf', 'Hugging Face token', 'X_%s'],
+    ])('detects %s', (_name, sample, pattern, shape) => {
+        const hits = scanForSecrets(shape.replace('%s', SAMPLES[sample]));
+        expect(hits.map((h) => h.pattern)).toContain(pattern);
+        expect(hits.find((h) => h.pattern === pattern).match).toBe(SAMPLES[sample]);
+    });
     it('returns the matched substring in `match`', () => {
         const [hit] = scanForSecrets(SAMPLES.github);
         expect(hit.match).toBe(SAMPLES.github);
@@ -84,10 +94,7 @@ describe('scanForSecrets — false positives (must NOT match)', () => {
         ['an elided hf_ token in prose', 'set it to hf_... in the env'],
         ['an sk-ant- body one short of 32', 'sk-ant-' + 'x'.repeat(31)],
         ['an elided sk-ant- key in prose', 'paste an sk-ant-… key here'],
-        [
-            'the two patterns as regex source',
-            'regex: /\\bhf_(?:oauth_)?[A-Za-z0-9]{30,}/ and /\\bsk-ant-[A-Za-z0-9_-]{32,}/',
-        ],
+        ['the two patterns as regex source', 'regex: /hf_(?:oauth_)?[A-Za-z0-9]{30,}/ and /sk-ant-[A-Za-z0-9_-]{32,}/'],
     ])('ignores %s', (_name, text) => {
         expect(scanForSecrets(text)).toEqual([]);
     });
