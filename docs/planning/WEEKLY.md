@@ -26,9 +26,9 @@
 
 ## Task Groups
 
-### G1. Security and data-loss test gaps `[batch]` 🟤 🏆 — main process and caches — 6 SP
+### G1. Security and data-loss test gaps `[batch]` 🟤 🏆 — main process and caches — 7 SP
 
-> **Mon–Tue Dec 21–22, first: rule 3 schedules data loss and security first in any week, outside the 🟤 caps** (BACKLOG § Process Rules; your ruling of 2026-12-20 that verified missing tests on security and data-loss checks count). The hub's top-up ran four blind planted-bug rounds on `main` at `9a8d70f` (no `.js` file has changed since): Gemini wrote each fault, and the hub's runner applied it to a throwaway copy and ran this repo's unit suite. 15 of 99 survived; 7 sit on security or data-loss checks. **These are missing tests, not open holes**: today's code makes each check, and a survivor shows where a later slip would ship unnoticed. **Method, per survivor**: read the mutant against today's code and its tests; rule it a real gap or equivalent to the original (an equivalent one is recorded with the reason, not tested); for a real gap, write the test that fails with the mutant applied and passes without it, and show both with the runner. Nothing closes on the hub's first read alone. **M18 first**: by reading (2026-12-20), `tests/e2e/security-ipc.test.js:197` should already catch it, since the `move-file` handler (`main.js:565–620`) re-checks no grant, so with the mutant the move would go through; one run of that file with M18 applied settles it, and a unit test of `shape` with an async kind goes in either way, because the unit suite is what runs at every commit. **Then** read the hub's file-reads review (row 49), written for two exempt entries, and file what holds; add the other 8 survivors and the compare-mode and both-bad-plateau reviews (rows 42 and 43) to BACKLOG as 🟤 entries, unverified, each citing its hub file (rule 2: ordinary debt that waits). **If a survivor is a bug in today's code**, not only a missing test, stop and ask before fixing it: the scope and the review depth change.
+> **Mon–Tue Dec 21–22, first: rule 3 schedules data loss and security first in any week, outside the 🟤 caps** (BACKLOG § Process Rules; your ruling of 2026-12-20 that verified missing tests on security and data-loss checks count). The hub's top-up ran four blind planted-bug rounds on `main` at `9a8d70f` (no `.js` file has changed since): Gemini wrote each fault, and the hub's runner applied it to a throwaway copy and ran this repo's unit suite. 15 of 99 survived; 7 sit on security or data-loss checks. **These are missing tests, not open holes**: today's code makes each check, and a survivor shows where a later slip would ship unnoticed. **Method, per survivor**: read the mutant against today's code and its tests; rule it a real gap or equivalent to the original (an equivalent one is recorded with the reason, not tested); for a real gap, write the test that fails with the mutant applied and passes without it, and show both with the runner. Nothing closes on the hub's first read alone. **M18 first**: by reading (2026-12-20), `tests/e2e/security-ipc.test.js:197` should already catch it, since the `move-file` handler (`main.js:565–620`) re-checks no grant, so with the mutant the move would go through; one run of that file with M18 applied settles it, and a unit test of `shape` with an async kind goes in either way, because the unit suite is what runs at every commit. **Then** read the hub's file-reads review (row 49), written for two exempt entries, and file what holds; add the other 8 survivors and the compare-mode and both-bad-plateau reviews (rows 42 and 43) to BACKLOG as 🟤 entries, unverified, each citing its hub file (rule 2: ordinary debt that waits). **Then the sweep** (your addition, 2026-12-20): tag the open BACKLOG entries that rule 3 makes exempt, so the re-plan can rank them. **If a survivor is a bug in today's code**, not only a missing test, stop and ask before fixing it: the scope and the review depth change.
 > **Model:** start Opus · `medium` (the 5–7 SP row; each survivor's ruling is a judgment against the code); `high` to write the plan (edge cases likely: a mutant's harm path through an async guard) → execute Opus · `medium` for the rulings and tests, `high` for proving each test against its mutant (verification matters); review thorough (`high`), not bumped while only tests change; a fix to `ipc-guard.js`, `path-grants.js` or `atomic-write.js` would bump it to `xhigh` — first guess; the plan confirms or revises it (WORKFLOW.md § 1.0)
 
 - [ ] **The IPC check's gaps (round 1: M18, M19)** — M18: `shape` checks each field without `await`, so every async kind passes (`move-file`'s folder checks, `main.js:567`), and the only `shape` test uses sync kinds; M19: the argument loop bounded by the call's arguments lets a call that omits one skip its check. `tests/ipc-guard.test.js`, one E2E run with M18 applied (1.5) — hub row 61, `C:\ai-pro-runs\2026-12-19-media_viewer-mutants\results.md`
@@ -36,6 +36,7 @@
 - [ ] **The safe writer's chain (round 1: M05)** — the chain entry deleted without the tail check: three overlapping writes, where the test makes two. `tests/atomic-write.test.js` (0.5) — hub row 61
 - [ ] **The feature cache (round 3: M13, M07)** — M13: a failed batch write not thrown lets a part-written cache replace the good one; M07: `putClip` not marking a change loses CLIP vectors added to cached files. `tests/feature-cache-store.test.js` (1) — hub row 80, `C:\ai-pro-runs\2026-12-19-media_viewer-mutants-3\results.md`
 - [ ] **The file-reads review, and the filing** — read row 49's findings (`C:\ai-pro-runs\2026-12-18-media_viewer-file-reads\findings-gemini.md`), check those that touch 🟤 "The atomic writer's in-place fallback checks the target for a link, then opens it" and 🟤 "`readBulkRatedFile` and its recovery read have no size cap", and record what holds on each; file the 8 other survivors (round 2: M02, M05, M21; round 3: M09, M19; round 4: M01, M08, M17) and rows 42 and 43 as 🟤 entries. `docs/planning/BACKLOG.md` (1.5) — hub rows 42, 43, 49, 76, 80, 87
+- [ ] **Tag the open data-loss and security entries** — added by user ruling 2026-12-20. Read every open BACKLOG entry a search for the class turns up (in all three sections; the wording varies, so search by subject as well as by word: grants, links, IPC, preload, ratings, caches, writes, moves, undo) and tag each one that is truly in it, after its title, `[exempt: data-loss]` or `[exempt: security]`; name the tag in § Process Rules rule 3. Report the count and the SP they carry, for the Sunday Dec 27 re-plan to rank. No fixes. `docs/planning/BACKLOG.md` (1) — Process Rules rule 3
 
 ### G2. Close 2026, set up 2027 `[batch]` 🔵 🟡 — strategy and planning — 5 SP
 
@@ -68,15 +69,15 @@
 
 > G1 first: rule 3 puts data loss and security ahead of every other group.
 
-- **[G1](#g1-security-and-data-loss-test-gaps-batch----main-process-and-caches--6-sp)** 🟤 🏆 — the IPC check (M18, with its E2E run, and M19), the folder checks (M08, M09), the safe writer (M05), then the feature cache (M13, M07): each ruled, tested and shown failing against its mutant (part 1 of 2).
+- **[G1](#g1-security-and-data-loss-test-gaps-batch----main-process-and-caches--7-sp)** 🟤 🏆 — the IPC check (M18, with its E2E run, and M19), the folder checks (M08, M09), the safe writer (M05), then the feature cache (M13, M07): each ruled, tested and shown failing against its mutant (part 1 of 2).
 
 **Daily total**: ~4.5 SP
 
 ### Tuesday, December 22 — The filing and the merge
 
-- **[G1](#g1-security-and-data-loss-test-gaps-batch----main-process-and-caches--6-sp)** 🟤 🏆 — the file-reads review; the 8 other survivors and rows 42 and 43 to BACKLOG; the review; merge (part 2 of 2).
+- **[G1](#g1-security-and-data-loss-test-gaps-batch----main-process-and-caches--7-sp)** 🟤 🏆 — the file-reads review; the 8 other survivors and rows 42 and 43 to BACKLOG; the sweep that tags the open data-loss and security entries; the review; merge (part 2 of 2).
 
-**Daily total**: ~1.5 SP + review
+**Daily total**: ~2.5 SP + review
 
 ### Wednesday, December 23 — The year review
 
@@ -105,12 +106,12 @@
 
 | ID  | Group                                                  | Domain                  | Source                      | Tasks  | Total SP | Day                 | Status    |
 | --- | ------------------------------------------------------ | ----------------------- | --------------------------- | ------ | -------- | ------------------- | --------- |
-| G1  | Security and data-loss test gaps `[batch]` 🏆           | Main process and caches | 🟤 Auto (exempt, rule 3)    | 5      | 6        | Mon–Tue             | ☐ Planned |
+| G1  | Security and data-loss test gaps `[batch]` 🏆           | Main process and caches | 🟤 Auto (exempt, rule 3)    | 6      | 7        | Mon–Tue             | ☐ Planned |
 | G2  | Close 2026, set up 2027 `[batch]`                      | Strategy and planning   | 🔵 User 3 · 🟡 Ops 2        | 2      | 5        | Wed–Thu             | ☐ Planned |
 | G3  | Our own AI Pro results: Fetch and group copies `[batch]` | Research pick-up      | 🔵 User                     | 2      | 3.5      | Thu–Fri             | ☐ Planned |
 | G4  | v2 P2, shell part 1 (if there is room)                 | Renderer shell          | 🔵 User                     | 1      | 6        | Fri → Sunday re-plan | ☐ Planned |
-|     | **Total, G1–G3**                                       |                         |                             | **9**  | **14.5** |                     |           |
-|     | **Total, with G4**                                     |                         |                             | **10** | **20.5** |                     |           |
+|     | **Total, G1–G3**                                       |                         |                             | **10** | **15.5** |                     |           |
+|     | **Total, with G4**                                     |                         |                             | **11** | **21.5** |                     |           |
 
 _Source legend: 🔵 User · 🟡 Ops · 🟤 Auto · ⚪ Overhead (exempt from the quota denominator; none this week). "Exempt, rule 3": data loss and security, outside the 🟤 caps (BACKLOG § Process Rules)._
 _Status cell on completion: `✅ <merge-SHA>`, the merge commit on `main` — never a bare `✅`, and no longer "PR #N": the public repository restarted PR numbers, which collide with the archive's #1–#104 ([PROJECT.md § Repository](../../PROJECT.md#repository)). Flip it in the closeout commit, which runs after the merge, together with the group's Daily-Schedule rows and every BACKLOG/TODO entry the group closed._
@@ -127,7 +128,7 @@ _Status cell on completion: `✅ <merge-SHA>`, the merge commit on `main` — ne
 - **Christmas (user, 2026-12-20).** Thursday Dec 24 and Friday Dec 25 are working days.
 - **The side agent's note (2026-12-20), checked before ranking.** It said the Dec 19 round's 5 unnoticed bugs "hint at a possible security test gap", that it was unclear whether the path checks were in the app or a helper script, and that the hub should hand the results over before Monday. Checked against the hub's sitting file and the runner's `results.md`: all five are in main-process app code (`path-grants.js`, `ipc-guard.js`, `atomic-write.js`); they are missing tests, not open holes; the runner ran only the unit suite, and by reading the E2E suite likely catches M18; and nothing needs handing over, since the results are on this machine. The hub ran three more kept rounds and three kept reviews for this repo besides, which G1 takes as above.
 - **Dropped from Dec 14–18 by the new rules**, not carried: its G3, the `CLAUDE.md` audit, waits for its quarterly date, about 2027-01-17 (the last audit merged 2026-10-17, PR #82), or the 85,000-byte warning (74,627 bytes on 2026-12-09), with the bloat-pass trial and the rules-file size warning (rule 5); its G5, Weekly Reviews, moves to January's first planned week (rule 6).
-- **Rule 3's existing entries are not swept yet.** The open BACKLOG entries in the data-loss and security class have not been tagged: a keyword search finds few, and the wording varies (🟤 "The atomic writer's in-place fallback checks the target for a link, then opens it" matches none of the obvious words). Two of them are G1's, through the file-reads review. A sweep that tags the rest is pending your call: in G1, or at the Sunday re-plan.
+- **Rule 3's existing entries are not swept yet.** The open BACKLOG entries in the data-loss and security class have not been tagged: a keyword search finds few, and the wording varies (🟤 "The atomic writer's in-place fallback checks the target for a link, then opens it" matches none of the obvious words). Two of them are G1's, through the file-reads review. **Added to G1 by your ruling of 2026-12-20**: a sweep that tags the rest (1 SP), so the Sunday re-plan can rank them.
 - **Overrun rule.** What slips first: G4 (to the Sunday re-plan), then G3's near-duplicate half. **Never trade away** G1's bar (each new test shown failing against its mutant, not only passing) to land it sooner, nor the refresh's date (about Dec 27).
 - **Risks.** (1) A survivor may be a bug in today's code, not only a missing test: G1 then grows, and a fix in `ipc-guard.js`, `path-grants.js` or `atomic-write.js` needs an `xhigh` review; G1 stops and asks first. (2) Gemini over-rates and can misquote code, and the hub's readings are first reads: each is checked before it is relied on. (3) G2 is a strategic pass; the last refresh took three review rounds (PR #91). (4) Two working days fall on Christmas Eve and Day; the Sunday re-plan absorbs a slower end of week.
 - **Not scheduled from TODO**: the three 🟠 AI-sort entries; G2's 2027 plan places them.
@@ -143,16 +144,16 @@ _Status cell on completion: `✅ <merge-SHA>`, the merge commit on `main` — ne
 
 ### Quota Check
 
-- 🔵 **User-Flagged SP**: 6.5 / 14.5 (**45%**) for G1–G3; 12.5 / 20.5 (**61%**) with G4. ⚠️ **Below the ≥50% floor unless G4 starts**: G1, exempt under rule 3, goes first and counts in the denominator. With G1 left out of it, 6.5 / 8.5 (76%). _Corrected at writing_: the approval message gave 8 of 16 (50%) and 14 of 22 (64%), a mis-sum; G1–G3 total 14.5.
-- 🟡 **Operational SP**: 2 / 14.5 (**14%**); 2 / 20.5 (10%) with G4 — ✅ ≤25% (G2's refresh).
-- 🟤 **Auto-Generated SP**: 6 / 14.5 (**41%**) in **1 group**, all of it G1, which rule 3 puts outside the 🟤 caps (data loss and security). Capped 🟤 work: **0** — ✅ (rule 2: no debt rides along this week).
+- 🔵 **User-Flagged SP**: 6.5 / 15.5 (**42%**) for G1–G3; 12.5 / 21.5 (**58%**) with G4. ⚠️ **Below the ≥50% floor unless G4 starts**: G1, exempt under rule 3, goes first and counts in the denominator. With G1 left out of it, 6.5 / 8.5 (76%). _Corrected at writing_: the approval message gave 8 of 16 (50%) and 14 of 22 (64%), a mis-sum (G1–G3 were 14.5); the sweep added to G1 afterwards (user, 2026-12-20) makes 15.5.
+- 🟡 **Operational SP**: 2 / 15.5 (**13%**); 2 / 21.5 (9%) with G4 — ✅ ≤25% (G2's refresh).
+- 🟤 **Auto-Generated SP**: 7 / 15.5 (**45%**) in **1 group**, all of it G1, which rule 3 puts outside the 🟤 caps (data loss and security). Capped 🟤 work: **0** — ✅ (rule 2: no debt rides along this week).
 - **Minimum group size**: ✅ every group is ≥2 SP.
-- **Daily capacity**: ~4–5 SP a day measured; 14.5 SP for G1–G3 over five days fits, 20.5 with G4 at the high end; G4 is what spills (rule 7).
+- **Daily capacity**: ~4–5 SP a day measured; 15.5 SP for G1–G3 over five days fits, 21.5 with G4 at the high end; G4 is what spills (rule 7).
 - **Cleanup Week status**: normal — Cleanup Weeks are retired for this repository (rule 2).
 - **Last Cleanup Week**: December 14–18, 2026 (the 7th; three of five groups, all merged Dec 9–10). No next one under rule 2.
 - **Weekly Reviews**: not this week (rule 6); next about January 4–8, 2027.
-- **Compliance**: ⚠️ deviation — 🔵 is 45% without G4, because rule 3 schedules the exempt G1 first; the floor is met once G4 starts. The planning prompt's every-week Weekly Reviews and its Cleanup-Week cadence are replaced for this repository by rules 6 and 2 (user rulings 2026-12-15 and 12-20).
-- _Denominator note_: Y = 14.5 SP (G1–G3), or 20.5 with G4; no ⚪ Overhead this week. No Deploy Window (auto-deploy: no). No owner queue (no OWNER-QUEUE.md). No night runner.
+- **Compliance**: ⚠️ deviation — 🔵 is 42% without G4, because rule 3 schedules the exempt G1 first; the floor is met once G4 starts. The planning prompt's every-week Weekly Reviews and its Cleanup-Week cadence are replaced for this repository by rules 6 and 2 (user rulings 2026-12-15 and 12-20).
+- _Denominator note_: Y = 15.5 SP (G1–G3), or 21.5 with G4; no ⚪ Overhead this week. No Deploy Window (auto-deploy: no). No owner queue (no OWNER-QUEUE.md). No night runner.
 
 ---
 
