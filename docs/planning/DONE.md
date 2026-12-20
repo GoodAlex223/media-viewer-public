@@ -2,7 +2,8 @@
 
 Completed tasks with implementation details and learnings.
 
-**Last Updated**: 2026-12-10 <!-- Group G4: Small app fixes (🟤, Cleanup Week #7, Dec 14–18, run Dec 10). MERGED 2026-12-10 via public PR #9 (merge 9a81b8e) after one review round (0 findings). -->
+**Last Updated**: 2026-12-20 <!-- The idea-first work format (TODO 🟠, settled at the Dec 21–25 planning): BACKLOG § Process Rules rewritten with seven user-approved rules; done without a PR, in the planning commit. -->
+<!-- Previous: 2026-12-10 — Group G4: Small app fixes (🟤, Cleanup Week #7, Dec 14–18, run Dec 10). MERGED 2026-12-10 via public PR #9 (merge 9a81b8e) after one review round (0 findings). -->
 <!-- Previous: Group G2: Gate and tooling fixes (🟤, Cleanup Week #7, Dec 14–18, run Dec 10). MERGED 2026-12-10 via public PR #8 (merge b80d758) after four review rounds (9 → 3 → 0 → 0). -->
 <!-- Previous: Group G1: E2E, one profile per launch, then side by side (🟤 🔵 🏆, Cleanup Week #7, run Dec 9–10). MERGED 2026-12-10 via public PR #5 (merge 4861a54) after two review rounds (4 → 0); the REVIEW.md trial's first vehicle (the trial ended drop). -->
 <!-- Previous: Group G3: Weekly Reviews (2026-12-08 run, ⚪ Overhead, Dec 7–11, run Dec 8). MERGED 2026-12-08 via public PR #4 (merge c0dcf5b) after three review rounds (5 → 2 → 0, and one held-back wording fix), all but two findings on the REVIEW.md trial's text. /skill-doctor keep; REVIEW.md adopted as a trial; three hand-offs. -->
@@ -52,6 +53,19 @@ Completed tasks with implementation details and learnings.
 <!-- Organize by month, newest first. -->
 
 ## 2026-12 (December)
+
+### 2026-12-20 — The idea-first work format for this repository (TODO 🟠, settled at the Dec 21–25 planning) — **Done, no PR** (the planning commit)
+
+**Origin**: the user's note of 2026-12-15, filed at the 2026-12-20 intake (`1fe11f2`) as TODO 🟠 "Change how lower-priority projects are run: build ideas first, let tech debt wait until it goes stale"; settled in the Dec 21–25 planning brainstorm, which the entry named as its vehicle. No WEEKLY group: the rules had to exist before that plan was sized.
+
+**Summary**: media_viewer is a lower-priority project, so its weeks build ideas and let tech debt go stale. BACKLOG § Process Rules' quota block gave way to seven rules, each approved by the user: (1) ideas first, the ≥50% 🔵 floor kept, Claude's ideas counted 🔵 once the user picks them; (2) debt waits: no Cleanup Weeks, 🟤 only riding with an idea group in the same code or in a debt week; (3) data loss and security exempt: first in any week, outside the 🟤 caps, never reaped as stale, and a verified missing test on such a check counts (ruled the same day); (4) stale debt closes by reaping and by closeout check-offs; (5) maintenance when its trigger fires; (6) Weekly Reviews monthly; (7) sizing by priority, re-planned on Sunday.
+
+**Key changes**:
+- `docs/planning/BACKLOG.md` § Process Rules: the work format replaces the quota block; the reaping rule never reaps a data-loss or security entry as stale.
+- The first plan under it, `docs/planning/WEEKLY.md` (Dec 21–25): no Cleanup Week, no Weekly Reviews, the exempt group first; four 🟤 reaps; the `CLAUDE.md` audit and its trial moved to their quarterly date.
+- The cross-project half (the tiers across projects, and whether the priority projects should work the same way) stays open as the TODO § Spawned Tasks row "Hand over the idea-first work format for lower-priority projects to `claude-code-universal-config`".
+
+**Learnings** (memory): the format's rules and the exempt-test ruling are in `project_lower_priority_idea_first.md`.
 
 ### 2026-12-10 — Group G4: Small app fixes 🟤 (Cleanup Week #7, Dec 14–18, run Dec 10) — **MERGED `9a81b8e`** (public PR #9)
 

@@ -425,6 +425,8 @@ now carries an outcome, so by this section's definition ("filed, no outcome row"
 
 **Stocktake update (2026-12-10).** The `REVIEW.md` trial's first vehicle ran on WEEKLY G1's PR (#5): one commit, `e6f4ca4`, reviewed twice at `xhigh`. Read with the bar as set, it called for a second vehicle with no verdict yet. The user ruled on 2026-12-10 to end the trial with **`drop`** instead, on the first vehicle's numbers (row below), so outstanding trials go 2 → **1**: the bloat pass, in Cleanup Week #7's `CLAUDE.md` audit. Step 6 ran: PR #7 (`c6a134c`) took `REVIEW.md` off `main`, and after a `git fetch` `origin/HEAD` points at `origin/main`, which has none. G2's PR is no longer a vehicle.
 
+**Stocktake update (2026-12-20).** Cleanup Week #7 ran neither its `CLAUDE.md` audit nor its Weekly Reviews, so the bloat pass, the one outstanding trial, did not meet its vehicle. The Dec 21–25 planning wrote this repository's new work format into BACKLOG § Process Rules (user rulings 2026-12-15 and 12-20): Cleanup Weeks are retired (rule 2), the audit runs at its quarterly date, about 2027-01-17, or at the byte warning (rule 5), and Weekly Reviews run monthly, in the first planned week of each month (rule 6). The bloat pass keeps the audit as its vehicle, at that date; no re-vehicle row is needed, since the vehicle is unchanged. The next run, about January 4–8, takes Dec 14–18's undelivered one and the 🟤 § 5 Policy line on a trial bar's chance figures. Outstanding trials stay at **1**.
+
 ### Trial log
 
 <!-- newest last: | date | candidate (verdict date) | vehicle | outcome: keep / drop / pending / inconclusive | note | -->
