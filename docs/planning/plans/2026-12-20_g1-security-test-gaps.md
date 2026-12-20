@@ -1,0 +1,478 @@
+# G1 Security and Data-Loss Test Gaps - Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Task Reference**: [WEEKLY.md § G1](../../planning/WEEKLY.md#g1-security-and-data-loss-test-gaps-batch----main-process-and-caches--7-sp) · BACKLOG § Process Rules, rule 3 · 🟤 "The atomic writer's in-place fallback checks the target for a link, then opens it" · 🟤 "`readBulkRatedFile` and its recovery read have no size cap"
+**Created**: 2026-12-20
+**Status**: 📋 Planned. Awaiting the user's review of this plan and the choice of execution method.
+**Last Updated**: 2026-12-20
+
+**Goal:** Tests for the planted bugs that got past the unit suite on security and data-loss checks, each shown failing with its bug planted and passing without; then the hub's other results filed and the open data-loss and security entries tagged.
+
+**Architecture:** Tests only, each in the existing test file of the module it guards. Each test is proven with the AI Pro hub's runner (`C:\ai-pro-runs\mutants\run_hub_mutants.py`) against one throwaway copy of this checkout, one planted bug per run, as soon as the test is written (spec D2). BACKLOG gets dated notes, a new 🟤 group, and exempt tags.
+
+**Tech Stack:** Vitest 4, Playwright (one E2E file, run in the copy only), the hub's Python runner (run with `python -I`), Git Bash.
+
+**Spec:** [G1 security test gaps design](../../superpowers/specs/2026-12-20-g1-security-test-gaps-design.md), approved by the user 2026-12-20 ("looks right"). Read it with this plan; its intent (§ 1), approaches (§ 3) and first reads (§ 4) are not repeated here.
+
+## Global Constraints
+
+- **No product code changes.** Only `tests/*.test.js`, `docs/planning/BACKLOG.md`, this plan, and (if the skill step is live) `docs/ai-pro/` copies. If a ruling finds a live bug in today's code, stop and ask before fixing anything (spec § 4).
+- **Never plant a bug in this checkout.** Bugs are planted only by the runner, only in the copy (`$S/g1-copy`). Never edit anything under `~/Projects/ai-pro-hub` or `C:\ai-pro-runs`: read the hub's files and run its script, nothing else. The runner writes only to `--out` and the copy, and restores every file it patched.
+- **`$S` is the executing session's scratchpad** in Git Bash form (`S="$(cygpath -u '<scratchpad path>')"`). Never write its literal path, or any path under the user's profile, into a committed file.
+- **The public repository.** No user file names or profile paths in committed text. If a review finding (row 49) is a live High or Critical hole, BACKLOG gets a stub only (component, vulnerability class, severity), with no exploit path, field names or line numbers; stop and ask first (it is a live bug).
+- **A test counts only when the runner shows it.** The proof is the runner's `results.md`: the run completed, so the baseline on unchanged code passed, and this bug's row reads `killed`. A test that passes in the checkout but leaves its bug `survived` is zero coverage: find why, rework it, run again.
+- **Each test carries a positive control** (a granted path still accepted, a full call still handled, a healthy save still written), so a stub that refuses everything cannot pass it.
+- **Windows paths in tests**: compare against `store.canonicalize(...)` results taken before any stub is switched on, never against a raw `join(tmpdir(), …)` (`%TEMP%` may be an 8.3 short name).
+- **Code style**: Prettier (tabWidth 4, singleQuote, printWidth 120, LF). Unused names start with `_`.
+- **Commits and pushes**: commit at each task's last step, with `git commit -- <paths>` (other sessions can share this checkout). Push only when the user says so.
+
+## Review Focus
+
+1. **A test that passes for the wrong reason** — a stubbed `fs` or IPC reply that refuses everything. Each test asserts its positive control next to the refusal (Global Constraints); Tasks 1–4 include it.
+2. **The runner refusing to plant a bug** (`masked`, `no-apply`) because a target file changed since the hub's export at `9a8d70f`. Task 1, Step 1 checks the four target files are unchanged before anything else.
+3. **The copy following a link**: a junction copied or followed out of the copy, or 1.3 GB left behind. Task 1 copies with `/XJ` and counts reparse points; Task 7 removes the copy after the same count.
+4. **M05's timing assertion under load.** The "still waiting at 200 ms" check can only fail if the third write finishes while the second is held, which today's code forbids; a slower machine makes it hold more surely, not less. Task 3 keeps the gate closed across the whole check.
+5. **Disclosure in public text**: a row-49 finding, or a filed survivor, written with exploit-level detail. Task 5's last step greps the staged BACKLOG diff before its commit.
+
+---
+
+## 1. Task Overview
+
+**Goal**: as above.
+**Context**: spec § 1. 15 of 99 planted bugs survived the unit suite; 7 sit on security or data-loss checks. They are missing tests, not open holes.
+**Success Criteria**:
+- [ ] Each of M18, M19, M08, M09, M05, M07 is ruled; each real gap has a test whose runner run reads `killed`, recorded in § 4.
+- [ ] M13 is ruled by § 2's criterion and recorded; tested only if real.
+- [ ] M18's E2E run in the copy is recorded (`killed` or `survived`).
+- [ ] Row 49's findings are checked against the two named entries, with a dated note on each.
+- [ ] The 8 other survivors and rows 42 and 43 are filed as 🟤, unverified.
+- [ ] The open data-loss and security entries are tagged; count and SP reported, split into live bugs and missing tests.
+- [ ] The unit suite, lint and format check pass; the copy is removed.
+
+## 2. Analysis
+
+### Calls made in this plan (Claude's, for the user to check)
+
+1. **One mutant file per survivor**, cut verbatim from the hub's `MUTANTS.md` with `sed`, so each runner run plants exactly one bug (D2). The hub's IDs are kept (M18, not renumbered).
+2. **M09's test stubs `realpath` rather than swapping a real junction.** The existing junction test (`tests/path-grants.test.js`, "does not move a root through a junction swapped in under its name") never reaches the line M09 changes: its paths resolve into `elsewhere`, which does not fold inside the root, so `refreshRootsFor` skips that root before any `realpath`. That is why M09 survived beside it. To reach the adopt branch, a request must fold inside the root without being exactly inside it, while the root's own `realpath` now names another folder; a stub makes that deterministic. (On real disks: a case-sensitive folder holding `Photos` beside a granted `photos` that was swapped for a junction.)
+3. **M13's criterion for "equivalent"**: equivalent only if every non-success reply real main's `feature-cache-write-chunk` can give (`main.js:1072-1096`: "no open writer"; the `catch`, from `writeWithBackpressure` or `JSON.stringify`), and the guard's refusal for that channel (`DEFAULT_REJECT`), is either unreachable from the store or followed by a `feature-cache-write-close` that refuses or fails without renaming. Each path is recorded with its evidence. Otherwise it is a real gap and gets Task 4's test. If ruled equivalent, the comment at `feature-cache-store.js:574-575` ("closing after a failed chunk would commit a truncated file") overstates today's main; that goes to § 6, not into the code (no product changes).
+4. **M13's test, if written, saves through `putFeature`, not `putClip`**, so it does not depend on the line M07 guards.
+5. **Filed survivors are not tagged exempt.** Rule 3 exempts a *verified* missing test; Task 5 files them unverified. Task 6's report lists those in the class as "in the class, unverified" for the re-plan to decide.
+6. **Model and effort revised from WEEKLY's first guess**: Tasks 1–4 at Opus · `high` throughout, since D2 makes each ruling, test and proof one loop and the proof is the verification-heavy part; Tasks 5–7 at Opus · `medium`. Review thorough (`high`), unchanged.
+
+### Edge cases
+
+| Edge case | Handling |
+|---|---|
+| A runner baseline fails in the copy | The runner stops before planting anything. Fix the copy (a stale test file, a missing `node_modules` part), never the test, and run again |
+| A test leaves its bug `survived` | Find why first (the stub never reached the line, the assertion reads a value the bug does not change); rework; run again. After three attempts, the stuck protocol |
+| M18's E2E run reads `survived` | Record it: the push gate does not catch M18 either, which makes the unit test the only guard. No E2E change (out of scope) |
+| A row-49 finding is a live hole | Stop and ask (Global Constraints); stub-only filing if the user agrees to file before a fix |
+| The `ai-pro` skill has no step for hub-written results at Task 5 | The filed entries cite the hub's files; no `docs/ai-pro/` copies |
+
+### Risks
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| A survivor is a live bug | High (scope, `xhigh` review) | The stop in spec § 4 |
+| The copy's E2E cannot launch Electron | Med | Task 1 checks `node_modules/electron/dist` in the copy before the E2E run |
+| The sweep's search misses entries worded differently | Med | Search by subject as well as by word (Task 6's list); read each hit |
+
+## 3. Implementation Plan
+
+### Files Affected
+
+| File | Action | Purpose |
+|---|---|---|
+| `tests/ipc-guard.test.js` | Modify | M18, M19 (Task 1) |
+| `tests/path-grants.test.js` | Modify | M08, M09 (Task 2) |
+| `tests/atomic-write.test.js` | Modify | M05 (Task 3) |
+| `tests/feature-cache-store.test.js` | Modify | M07, and M13 if real (Task 4) |
+| `docs/planning/BACKLOG.md` | Modify | Notes, filing (Task 5); tags (Task 6) |
+| `docs/planning/plans/2026-12-20_g1-security-test-gaps.md` | Modify | Rulings and runner results, every task |
+
+### The proof loop (used by Tasks 1–4)
+
+For bug `<M>` with target file `<file>`, test file `<test>` and hub export `<round>` (`2026-12-19-media_viewer-mutants` for round 1, `2026-12-19-media_viewer-mutants-3` for round 3):
+
+```bash
+cp <test> "$S/g1-copy/<test>"
+cd /c/ai-pro-runs/mutants && python -I run_hub_mutants.py --clone "$S/g1-copy" \
+  --export /c/ai-pro-runs/<round> --mutants "$S/g1-mutants/<M>.md" --allow <file> \
+  --test 'npx vitest run <test>' --timeout 300 --out "$S/g1-runs/<M>"
+cat "$S/g1-runs/<M>/results.md"
+```
+
+Expected: the run completes (so the baseline on unchanged code passed), `Counts: killed 1`, and `<M>`'s row reads `killed`. Then copy the counts and `<M>`'s row into § 4.
+
+---
+
+### Task 1: The IPC check (M18, M19), and the copy
+
+**Files:**
+- Modify: `tests/ipc-guard.test.js` (a new `describe` after "createIpcGuard argument kinds")
+- Test: same
+
+**Interfaces:**
+- Consumes: `makeGuard()`, `trusted()`, `GRANTED`, `DEFAULT_REJECT` (already in the file); `guard.shape`, `guard.handle`, `guard.kinds`.
+- Produces: `$S/g1-copy` (the copy), `$S/g1-mutants/<M>.md` for all seven, `$S/g1-runs/` — used by Tasks 2–4 and removed by Task 7.
+
+- [ ] **Step 1: Check the targets are unchanged since the hub's export**
+
+Run: `git diff --quiet 9a8d70f HEAD -- ipc-guard.js path-grants.js atomic-write.js feature-cache-store.js && echo SAME`
+Expected: `SAME`. Anything else: stop; the runner would refuse the bugs as `masked`.
+
+- [ ] **Step 2: Make the copy**
+
+```bash
+mkdir -p "$S/g1-copy" "$S/g1-mutants" "$S/g1-runs"
+git archive HEAD | tar -x -C "$S/g1-copy"
+```
+Then in PowerShell: `robocopy node_modules "<scratchpad>\g1-copy\node_modules" /E /XJ /NFL /NDL /NP /NJH /NJS` (an exit code below 8 is success), and
+`(Get-ChildItem "<scratchpad>\g1-copy" -Recurse -Force -Attributes ReparsePoint | Measure-Object).Count`
+Expected: `0`, and `ls "$S/g1-copy/node_modules/electron/dist/electron.exe"` exists.
+
+- [ ] **Step 3: Cut the seven mutant files**
+
+```bash
+R=/c/ai-pro-runs
+for m in M05 M08 M09 M18 M19; do sed -n "/^## $m:/,/^>>>>>>> MUTANT/p" $R/2026-12-19-media_viewer-mutants/MUTANTS.md > "$S/g1-mutants/$m.md"; done
+for m in M07 M13; do sed -n "/^## $m:/,/^>>>>>>> MUTANT/p" $R/2026-12-19-media_viewer-mutants-3/MUTANTS.md > "$S/g1-mutants/$m.md"; done
+grep -c '^File:' "$S"/g1-mutants/*.md
+```
+Expected: each file counts `1`, and each block matches the diff in its round's `results.md`.
+
+- [ ] **Step 4: M18's E2E run** (spec D1)
+
+Run the proof loop for M18 with `--allow ipc-guard.js`, `--test 'npx playwright test tests/e2e/security-ipc.test.js'`, `--timeout 900`, `--out "$S/g1-runs/M18-e2e"`.
+Expected: completes; record M18's row (`killed` expected: `move-file`'s handler checks no grant itself, so the move at `security-ipc.test.js:197` succeeds with the bug planted).
+
+- [ ] **Step 5: Rule M18 and M19; record both rulings in § 4**
+
+Read each planted bug against `ipc-guard.js:106-131` and the tests. Expected: both real gaps (spec § 4).
+
+- [ ] **Step 6: Write the tests**
+
+```js
+describe('async kinds and missing arguments (G1: hub row 61, M18 and M19)', () => {
+    it('shape awaits an async field kind: a field that resolves false refuses the call', async () => {
+        const { guard, ipcMain } = makeGuard();
+        const s = guard.shape({ folder: guard.kinds.grantedPath });
+        const outside = join(tmpdir(), 'elsewhere');
+        expect(await s({ folder: outside })).toBe(false);
+        expect(await s({ folder: join(GRANTED, 'a') })).toBe(true); // control
+        const handler = vi.fn(async () => 'ok');
+        guard.handle('ch', [s], handler);
+        expect(await ipcMain.handlers.get('ch')(trusted(), { folder: outside })).toEqual(DEFAULT_REJECT);
+        expect(handler).not.toHaveBeenCalled();
+    });
+
+    it('a call that leaves out a declared argument is refused before its handler runs', async () => {
+        const { guard, ipcMain } = makeGuard();
+        const handler = vi.fn(async () => 'ok');
+        guard.handle('ch', [guard.kinds.string, guard.kinds.string], handler);
+        expect(await ipcMain.handlers.get('ch')(trusted(), 'a')).toEqual(DEFAULT_REJECT);
+        expect(await ipcMain.handlers.get('ch')(trusted())).toEqual(DEFAULT_REJECT);
+        expect(handler).not.toHaveBeenCalled();
+        expect(await ipcMain.handlers.get('ch')(trusted(), 'a', 'b')).toBe('ok'); // control
+    });
+});
+```
+
+- [ ] **Step 7: Run them on unchanged code**
+
+Run: `npx vitest run tests/ipc-guard.test.js`
+Expected: PASS, the two new tests included.
+
+- [ ] **Step 8: Prove each against its bug**
+
+The proof loop for M18 and for M19 (`--allow ipc-guard.js`, `<test>` = `tests/ipc-guard.test.js`, round 1).
+Expected: `killed` in both; record in § 4.
+
+- [ ] **Step 9: Commit**
+
+```bash
+git add tests/ipc-guard.test.js docs/planning/plans/2026-12-20_g1-security-test-gaps.md
+git commit -m "test(g1): shape awaits async kinds; a call missing an argument is refused (M18, M19)" -- tests/ipc-guard.test.js docs/planning/plans/2026-12-20_g1-security-test-gaps.md
+```
+
+---
+
+### Task 2: The folder checks (M08, M09)
+
+**Files:**
+- Modify: `tests/path-grants.test.js` (inside `describe('grant store, deep review fix pass')`, after the junction test)
+- Test: same
+
+**Interfaces:**
+- Consumes: `createGrantStore({ storePath, fs })`, `store.grant`, `store.load`, `store.canonicalize`, `store.resolveAllowed`, `store.list`; `makeDir`, `storePath`, `tmp` from the file; Task 1's copy and mutant files.
+- Produces: nothing later tasks use.
+
+- [ ] **Step 1: Rule M08 and M09; record both in § 4.** Expected: both real gaps; for M09, record why the existing junction test does not reach the line (§ 2, call 2).
+
+- [ ] **Step 2: Write the tests**
+
+```js
+// M08 (G1: hub row 61): canonicalize fails closed on a realpath error other than a missing entry.
+for (const code of ['EACCES', 'ELOOP']) {
+    it(`refuses an entry in a granted folder whose realpath fails with ${code}`, async () => {
+        const fsp = require('fs/promises');
+        const photos = await makeDir('photos');
+        const plain = createGrantStore({ storePath });
+        await plain.grant(photos);
+        const root = await plain.canonicalize(photos);
+        const entry = join(root, 'locked.png');
+        const fs = {
+            ...fsp,
+            realpath: async (p) => {
+                if (p === entry) {
+                    throw Object.assign(new Error(code), { code });
+                }
+                return fsp.realpath(p);
+            },
+        };
+        const store = createGrantStore({ storePath, fs });
+        await store.load();
+        expect(await store.resolveAllowed(entry)).toBeNull();
+        expect(await store.resolveAllowed(join(root, 'other.png'))).not.toBeNull(); // control
+    });
+}
+
+// M09 (G1: hub row 61): a root's new realpath is adopted only when it differs by ASCII case.
+it('does not adopt a root whose realpath now names a different folder', async () => {
+    const fsp = require('fs/promises');
+    const photos = await makeDir('photos');
+    const elsewhere = await makeDir('elsewhere');
+    const plain = createGrantStore({ storePath });
+    await plain.grant(photos);
+    const root = await plain.canonicalize(photos);
+    const other = await plain.canonicalize(elsewhere);
+    expect(await plain.resolveAllowed(join(root, 'x.png'))).not.toBeNull(); // control
+    // Folds inside the root without being exactly inside it: the only request refreshRootsFor re-resolves for.
+    const request = join(dirname(root), basename(root).toUpperCase(), 'x.png');
+    const fs = {
+        ...fsp,
+        realpath: async (p) => (p === request ? request : p === root ? other : fsp.realpath(p)),
+    };
+    const store = createGrantStore({ storePath, fs });
+    await store.load();
+    expect(await store.resolveAllowed(request)).toBeNull();
+    expect(store.list()).toEqual([root]);
+    expect(await store.resolveAllowed(join(other, 'y.png'))).toBeNull();
+});
+```
+Add `dirname` and `basename` to the file's `import { join, sep } from 'path'` (line 5).
+
+- [ ] **Step 3: Run them on unchanged code**
+
+Run: `npx vitest run tests/path-grants.test.js`
+Expected: PASS.
+
+- [ ] **Step 4: Prove each against its bug** — the proof loop for M08 and M09 (`--allow path-grants.js`, `tests/path-grants.test.js`, round 1). Expected: `killed` in both; record in § 4.
+
+- [ ] **Step 5: Commit** — `test(g1): canonicalize fails closed; a root never moves to another folder (M08, M09)`, with `-- tests/path-grants.test.js <this plan>`.
+
+---
+
+### Task 3: The safe writer's chain (M05)
+
+**Files:**
+- Modify: `tests/atomic-write.test.js` (after "two overlapping writes to one target land in call order")
+- Test: same
+
+**Interfaces:**
+- Consumes: `makeWriter`, `fsWithHandles`, `readTarget`, `delay`, `target` from the file; Task 1's copy.
+- Produces: nothing later tasks use.
+
+- [ ] **Step 1: Rule M05; record in § 4.** Expected: real gap. The chain entry matters only for a call made after an earlier write finished while a later one still runs.
+
+- [ ] **Step 2: Write the test**
+
+```js
+it('a write called after the first of two queued writes finished still waits for the second (G1: hub row 61, M05)', async () => {
+    let release;
+    const gate = new Promise((resolve) => {
+        release = resolve;
+    });
+    const fs = fsWithHandles((real) => ({
+        writeFile: async (d, enc) => {
+            if (d === 'second') {
+                await gate;
+            }
+            return real.writeFile(d, enc);
+        },
+    }));
+    const writer = makeWriter({ fs });
+    const first = writer.writeFileAtomic(target, 'first');
+    const second = writer.writeFileAtomic(target, 'second');
+    await first;
+    await delay(0); // the first write's chain clean-up has run
+    const third = writer.writeFileAtomic(target, 'third');
+    const state = await Promise.race([third.then(() => 'done'), delay(200).then(() => 'waiting')]);
+    expect(state).toBe('waiting'); // held behind the second
+    release();
+    await Promise.all([second, third]);
+    expect(await readTarget()).toBe('third'); // the last call's data lands
+});
+```
+
+- [ ] **Step 3: Run it on unchanged code** — `npx vitest run tests/atomic-write.test.js`. Expected: PASS.
+
+- [ ] **Step 4: Prove it against its bug** — the proof loop for M05 (`--allow atomic-write.js`, `tests/atomic-write.test.js`, round 1). Expected: `killed`; record in § 4.
+
+- [ ] **Step 5: Commit** — `test(g1): a third write waits for the second after the first finishes (M05)`, with `-- tests/atomic-write.test.js <this plan>`.
+
+---
+
+### Task 4: The feature cache (M07, M13)
+
+**Files:**
+- Modify: `tests/feature-cache-store.test.js` (a new `describe` at the end)
+- Test: same
+
+**Interfaces:**
+- Consumes: `makeStore`, `makeFiles`, `vec`, `clipVec`, `main` (`FakeMain`: `seed`, `writesTo`, `entriesOf`, `api`); `store.beginVisit`, `store.ensureRead`, `store.putClip`, `store.putFeature`, `store.getState().dirty`, `store.flush`; Task 1's copy.
+- Produces: nothing later tasks use.
+
+- [ ] **Step 1: Rule M07; record in § 4.** Expected: real gap.
+
+- [ ] **Step 2: Rule M13 by § 2's criterion (call 3); record each path with its evidence in § 4.** If real, Step 3 includes its test; if equivalent, add § 6's comment note and skip M13 in Steps 3–5.
+
+- [ ] **Step 3: Write the tests**
+
+```js
+describe('saves a planted bug got past (G1: hub row 80)', () => {
+    it('a CLIP vector added to a cached file counts as a change, and the save writes it (M07)', async () => {
+        const files = makeFiles('/A', 'a', 3);
+        main.seed('/A', files);
+        const { store } = makeStore(main, { files });
+        const v = store.beginVisit('/A');
+        await store.ensureRead();
+        expect(store.getState().dirty).toBe(false);
+        const before = main.writesTo('/A').length;
+        expect(store.putClip(v, files[0].path, clipVec())).toBe(true);
+        expect(store.getState().dirty).toBe(true);
+        await store.flush();
+        expect(main.writesTo('/A')).toHaveLength(before + 1);
+        expect(main.entriesOf('/A').get(files[0].name).clipVector).toHaveLength(512);
+    });
+
+    // Only if Step 2 ruled M13 a real gap.
+    it('a failed write-chunk stops the save before write-close (M13)', async () => {
+        const files = makeFiles('/A', 'a', 3);
+        main.seed('/A', files);
+        const { store } = makeStore(main, { files });
+        const v = store.beginVisit('/A');
+        await store.ensureRead();
+        store.putFeature(v, files[0].path, vec(0.9));
+        main.api.featureCacheWriteChunk = async () => ({ success: false, error: 'disk full' });
+        const close = vi.spyOn(main.api, 'featureCacheWriteClose');
+        await store.flush();
+        expect(close).not.toHaveBeenCalled();
+        expect(main.entriesOf('/A').size).toBe(3); // the cache file is as it was
+    });
+});
+```
+The positive control for both is M07's test: a healthy save writes.
+
+- [ ] **Step 4: Run them on unchanged code** — `npx vitest run tests/feature-cache-store.test.js`. Expected: PASS.
+
+- [ ] **Step 5: Prove each against its bug** — the proof loop for M07 (and M13 if tested): `--allow feature-cache-store.js`, `tests/feature-cache-store.test.js`, round 3. Expected: `killed`; record in § 4.
+
+- [ ] **Step 6: Commit** — `test(g1): a CLIP vector on a cached file is saved (M07)` (plus `; a failed chunk stops the save (M13)` if tested), with `-- tests/feature-cache-store.test.js <this plan>`.
+
+---
+
+### Task 5: The file-reads review, and the filing
+
+**Files:**
+- Modify: `docs/planning/BACKLOG.md`
+
+**Interfaces:**
+- Consumes: `C:\ai-pro-runs\2026-12-18-media_viewer-file-reads\findings-gemini.md`; the rounds' `results.md` (round 1 `2026-12-19-media_viewer-mutants`, round 2 `…-mutants-2`, round 3 `…-mutants-3`, round 4 `2026-12-20-media_viewer-mutants-4`); `C:\ai-pro-runs\2026-12-18-media_viewer-compare-mode\findings-gemini.md` (row 42), `…-both-bad-plateau\findings-gemini.md` (row 43).
+- Produces: the new 🟤 group, which Task 6's report lists.
+
+- [ ] **Step 1: Check row 49 against the two entries.** For each finding that touches 🟤 "The atomic writer's in-place fallback checks the target for a link, then opens it" or 🟤 "`readBulkRatedFile` and its recovery read have no size cap", read the code it cites and decide: holds, partly holds, or does not hold, with the evidence. A finding that is a live High or Critical hole: stop and ask (Global Constraints).
+
+- [ ] **Step 2: Add a dated note to each of the two entries**: `↳ **<date> (G1)**: the hub's file-reads review (row 49) checked against today's code: <what holds, what does not>.` Stub level if the disclosure rule applies.
+
+- [ ] **Step 3: File the group** at the top of 🟤:
+
+```markdown
+### [<date>] From: G1 (the AI Pro hub's planted-bug rounds 1–4 and reviews, rows 42, 43, 76, 80, 87)
+
+**Origin**: survivors of the hub's runner on `main` at `9a8d70f` that sit outside rule 3's class or are not yet verified, and two Gemini reviews. Unverified: each is the hub's first read. Ordinary debt that waits (rule 2).
+```
+One entry each for round 2's M02, M05, M21; round 3's M09, M19; round 4's M01, M08, M17: `- [ ] **<the gap, as a missing test>** — unverified. The hub's runner planted "<fault>" and the unit suite passed. <What a test would pin.> Source: \`<results.md path>\` (<M>). Affected: <file>, <test file>.` One entry each for rows 42 and 43: `- [ ] **<the review's subject>: Gemini's review, unchecked** — <count of findings, their headline>. Source: \`<findings-gemini.md path>\`. Affected: <files>.`
+
+- [ ] **Step 4: AI Pro copies.** If `~/.claude/skills/ai-pro/SKILL.md` has the step for results the hub wrote itself, write the `docs/ai-pro/` copies it describes for rows 42, 43, 49, 61, 76, 80 and 87. If not, record "skill step not live" in § 4.
+
+- [ ] **Step 5: Disclosure check.** Run: `git diff -- docs/planning/BACKLOG.md | grep -n -i -E 'C:\\\\Users|AppData|payload|onerror'`. Expected: no output. Re-read each new line against the stub rule.
+
+- [ ] **Step 6: Commit** — `docs(g1): the file-reads review checked; the hub's other survivors and two reviews filed`, with `-- docs/planning/BACKLOG.md <this plan>` (and any `docs/ai-pro/` copies).
+
+---
+
+### Task 6: Tag the open data-loss and security entries
+
+**Files:**
+- Modify: `docs/planning/BACKLOG.md`
+
+**Interfaces:**
+- Consumes: BACKLOG § Process Rules, rule 3 (the tags `[exempt: data-loss]`, `[exempt: security]`).
+- Produces: § 5's report, for the Dec 27 re-plan.
+
+- [ ] **Step 1: Search** every open (`- [ ]`) entry in 🔵, 🟡 and 🟤 by word and by subject: grant, link, junction, symlink, realpath, IPC, preload, guard, sender, CSP, path, ratings, bulk, `.bulk_rated`, cache, write, atomic, tmp, torn, move, rename, undo, lost, wipe, overwrite, delete. Read each hit.
+
+- [ ] **Step 2: Tag each entry truly in the class**, right after its bold title: `**<title>** [exempt: data-loss] — …` or `[exempt: security]`. In the class means: a live bug that can lose user data or open a hole, or a verified missing test on such a check (rule 3). Not tagged: the unverified entries Task 5 filed (§ 2, call 5).
+
+- [ ] **Step 3: Write § 5's report**: a table of every tagged entry (title, section, tag, live bug or missing test, SP from its Effort line: S = 1, M = 3, L = 5, or "unsized"), the totals split into live bugs and missing tests, and the "in the class, unverified" list.
+
+- [ ] **Step 4: Check the tags count**: `grep -c '\[exempt: ' docs/planning/BACKLOG.md` equals the table's rows plus rule 3's own mentions (count those first, before tagging).
+
+- [ ] **Step 5: Commit** — `docs(g1): tag the open data-loss and security entries`, with `-- docs/planning/BACKLOG.md <this plan>`.
+
+---
+
+### Task 7: Verification, clean-up, hand-off
+
+**Files:**
+- Modify: this plan (§ 4, § 6, § 7, Status)
+
+- [ ] **Step 1: Run the checks.** `npx vitest run`, `npm run lint`, `npm run format:check`. Expected: all pass; record the unit count in § 7.
+
+- [ ] **Step 2: Remove the copy.** Count reparse points as in Task 1, Step 2 (expected `0`), then in PowerShell `Remove-Item -Recurse -Force "<scratchpad>\g1-copy", "<scratchpad>\g1-mutants", "<scratchpad>\g1-runs"`. Expected: gone. Every runner result is already in § 4.
+
+- [ ] **Step 3: Fill § 6** (Future Improvements: items, or "None found") and § 7; set Status.
+
+- [ ] **Step 4: Commit** — `docs(g1): verification and hand-off`, with `-- <this plan>`.
+
+- [ ] **Step 5: Hand off.** Tell the user the diff's size and ask for the review level (thorough `high` by default; `xhigh` only if a fix was added), and whether to push and open the PR on `GoodAlex223/media-viewer-public`. Run no review in this chat unless asked.
+
+---
+
+## 4. Implementation Log
+
+### 2026-12-20 — PHASE: Planning
+
+- Brainstormed with the user: D1 (M18's E2E in our own copy, option A) and D2 (prove each test as written, option 1), both "Agree with your pick". The short design approved ("looks right").
+- Found while planning: the hub's clone has no Electron binary; the hub has run rounds 5–7 since WEEKLY was written (left for the Dec 27 re-plan); the existing junction test never reaches M09's line (§ 2, call 2); `node_modules` is 1.3 GB, longest relative path 139 characters, so the copy fits under the scratchpad.
+
+## 5. Key Discoveries
+
+_(Task 6's report goes here.)_
+
+## 6. Future Improvements
+
+_(Items found during the work and not acted on, or "None found", before closeout.)_
+
+## 7. Testing
+
+### Test Plan
+
+Each new test: passes on unchanged code (`npx vitest run <test>`), and its runner run reads `killed`. Then the full unit suite, lint and the format check. E2E: only M18's run in the copy; the push gate is expected to print `SKIP` (tests and docs only).
+
+### Test Results
+
+_(Filled at Task 7.)_
