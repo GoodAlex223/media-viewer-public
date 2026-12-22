@@ -47,7 +47,7 @@
 - [x] M18's E2E run in the copy is recorded (`killed` or `survived`).
 - [x] Row 49's findings are checked against the two named entries, with a dated note on each.
 - [x] The 8 other survivors and rows 42 and 43 are filed as 🟤, unverified.
-- [ ] The open data-loss and security entries are tagged; count and SP reported, split into live bugs and missing tests.
+- [x] The open data-loss and security entries are tagged; count and SP reported, split into live bugs and missing tests.
 - [ ] The unit suite, lint and format check pass; the copy is removed.
 
 ## 2. Analysis
@@ -423,15 +423,15 @@ One entry each for round 2's M02, M05, M21; round 3's M09, M19; round 4's M01, M
 - Consumes: BACKLOG § Process Rules, rule 3 (the tags `[exempt: data-loss]`, `[exempt: security]`).
 - Produces: § 5's report, for the Dec 27 re-plan.
 
-- [ ] **Step 1: Search** every open (`- [ ]`) entry in 🔵, 🟡 and 🟤 by word and by subject: grant, link, junction, symlink, realpath, IPC, preload, guard, sender, CSP, path, ratings, bulk, `.bulk_rated`, cache, write, atomic, tmp, torn, move, rename, undo, lost, wipe, overwrite, delete. Read each hit.
+- [x] **Step 1: Search** every open (`- [x]`) entry in 🔵, 🟡 and 🟤 by word and by subject: grant, link, junction, symlink, realpath, IPC, preload, guard, sender, CSP, path, ratings, bulk, `.bulk_rated`, cache, write, atomic, tmp, torn, move, rename, undo, lost, wipe, overwrite, delete. Read each hit.
 
-- [ ] **Step 2: Tag each entry truly in the class**, right after its bold title: `**<title>** [exempt: data-loss] — …` or `[exempt: security]`. In the class means: a live bug that can lose user data or open a hole, or a verified missing test on such a check (rule 3). Not tagged: the unverified entries Task 5 filed (§ 2, call 5).
+- [x] **Step 2: Tag each entry truly in the class**, right after its bold title: `**<title>** [exempt: data-loss] — …` or `[exempt: security]`. In the class means: a live bug that can lose user data or open a hole, or a verified missing test on such a check (rule 3). Not tagged: the unverified entries Task 5 filed (§ 2, call 5).
 
-- [ ] **Step 3: Write § 5's report**: a table of every tagged entry (title, section, tag, live bug or missing test, SP from its Effort line: S = 1, M = 3, L = 5, or "unsized"), the totals split into live bugs and missing tests, and the "in the class, unverified" list.
+- [x] **Step 3: Write § 5's report**: a table of every tagged entry (title, section, tag, live bug or missing test, SP from its Effort line: S = 1, M = 3, L = 5, or "unsized"), the totals split into live bugs and missing tests, and the "in the class, unverified" list.
 
-- [ ] **Step 4: Check the tags count**: `grep -c '\[exempt: ' docs/planning/BACKLOG.md` equals the table's rows plus rule 3's own mentions (count those first, before tagging).
+- [x] **Step 4: Check the tags count**: `grep -c '\[exempt: ' docs/planning/BACKLOG.md` equals the table's rows plus rule 3's own mentions (count those first, before tagging).
 
-- [ ] **Step 5: Commit** — `docs(g1): tag the open data-loss and security entries`, with `-- docs/planning/BACKLOG.md <this plan>`.
+- [x] **Step 5: Commit** — `docs(g1): tag the open data-loss and security entries`, with `-- docs/planning/BACKLOG.md <this plan>`.
 
 ---
 
@@ -495,7 +495,64 @@ With the bug planted the store therefore still ends in the same `throw`, from wr
 
 ## 5. Key Discoveries
 
-_(Task 6's report goes here.)_
+### Task 6's report: open entries exempt under rule 3 (2026-12-22)
+
+All 504 open entries were read by title, and about 95 in full. **Tagged: 16** (14 live bugs, 2 verified missing tests).
+
+| Entry | Section | Tag | Kind | SP | Note |
+|---|---|---|---|---|---|
+| The atomic writer's in-place fallback checks the target for a link, then opens it | 🟤 [2026-11-22] | security | live bug | unsized | Low; the hard-link case added today |
+| `readBulkRatedFile` and its recovery read have no size cap | 🟤 [2026-11-14] | security | live bug | 1 | Medium; wider than first filed |
+| Content reads: hand the canonical target to the handler | 🟤 [2026-10-19] | security | live bug | 1 | the accepted check-then-read race |
+| `canonicalize`: refuse a dangling link leaf | 🟤 [2026-10-19] | security | live bug | 1 |  |
+| Deny device permission requests by default | 🟤 [2026-10-11] | security | live bug | 1 | needs code already running in the page |
+| Size cap on per-folder cache reads | 🟤 [2026-10-11] | security | live bug | 1 | its ratings half is the ratings-read entry above: size them together |
+| Don't `realpath` an arbitrary renderer string before containment | 🟤 [2026-10-11] | security | live bug | 1 | needs code already running in the page |
+| A failed `releaseEngine` write is only logged | 🟤 [2026-11-22] | data-loss | live bug | unsized | tournament picks |
+| Two spellings of one folder get two tournament write chains | 🟤 [2026-11-22] | data-loss | live bug | unsized | the last tournament pick |
+| The quit's wait reads `_fileOpInFlight`, which misses work and over-reports | 🟤 [2026-11-03] | data-loss | live bug | unsized | rating labels; the unheld flag confirmed in the code, the loss not reproduced |
+| File actions are not refused during the save at quit | 🟤 [2026-11-03] | data-loss | live bug | unsized | a rating made while the app closes; confirmed by reading |
+| A ratings save fails while another program blocks writing to `.bulk_rated.json` | 🟤 [2026-10-25] | data-loss | live bug | 1 | ratings; 1 for the retry, 3 for the fallback copy |
+| A `stale` refusal of a flush on leave is logged only, and so is an explained refusal right before a folder switch | 🟤 [2026-10-22] | data-loss | live bug | 3 | cached features, which can be rebuilt |
+| Training writes send no basis, so main does not check them for staleness | 🟤 [2026-10-22] | data-loss | live bug | 1 | cached features, which can be rebuilt |
+| Strengthen weak grant and cache tests | 🟤 [2026-10-11] | security | missing test | 1 | verified today: grant saves with no queue pass the tests, 3 runs of 3 |
+| `atomic-write.js`'s sweep and close paths are unpinned | 🟤 [2026-10-25] | data-loss | missing test | 1 | XS; verified today: two planted faults in the sweep pass all 25 tests; a control fails 19 |
+
+SP comes from each entry's Effort line (S = 1, M = 3, L = 5; XS counted as 1).
+
+| | Entries | Sized SP | Unsized |
+|---|---|---|---|
+| Live bugs, security | 7 | 6 | 1 |
+| Live bugs, data loss | 7 | 5 | 4 |
+| Missing tests | 2 | 2 | 0 |
+| **Total** | **16** | **13** | **5** |
+
+None is graded High. Most need another program holding a file, a planted link, or a close at the wrong moment.
+
+**In the class if real, but unverified, so not tagged:**
+- 🟤 [2026-12-22] "No test that a module's write for an ended visit is refused while another visit is live" (data loss)
+- 🟤 [2026-12-22] "No test that a cached entry is stale when only its size or only its mtime differs" (data loss: stale features)
+- 🟤 [2026-12-22] "No test that the migration dump's size cap counts all entries together" (security)
+- 🟤 [2026-12-22] "No test that the module manifest's cap counts bytes, not characters" (security)
+- 🟤 [2026-12-22] "Main's file reads and writes: the rest of Gemini's review, unchecked" (both)
+- "An OS shutdown (`session-end`) was not checked against the quit's saves" (data loss, unmeasured)
+- "The write inversion's root is main's guard order" (data loss, latent in other callers)
+
+**Close calls, left untagged:**
+- "Grant store robustness": an unreadable store is overwritten on the next grant. The cost is picking the folders again.
+- "Persist the like-or-skip set per folder…": skips are session-only by design, so this is a feature.
+- "Tournament engine re-key after a suffixed special-move undo": the file leaves the tournament, but is not lost.
+- "`ml-training.js` still reads a chunk without the binary buffers…": reachable only if two of the app's own files disagree.
+- The two `preload.js` guard gaps, the secret-scan and profile-path checks, and the lint-guard additions: they guard the development process, not the app's users.
+- "The owner-ruled refusal (`956388d`) merged without the reviewer's check…": an owed review, not a known bug.
+
+**Already fixed, still open in BACKLOG (reap or check off at the re-plan):**
+- "A failed secondary move in `moveComparePair` leaves the primary as a phantom": the first file now leaves the list with its undo entry.
+- "`removeFailedFile(index)` is unguarded and index-based": the toast now goes through `_removeFailedFileByPath`.
+- "Loading another folder while a file op holds the flag": `loadFolder` refuses.
+- "Handle partial failure in compare-pair undo": each file of a pair is restored on its own (`CompareQueue.planLoneUndo`).
+- "`handleCancel` Branch 3 (single-mode compare-pair undo) has no dedicated unit test": `tests/media-viewer-utils.test.js` has one.
+- "Broaden check-secrets unit coverage…": the match, multi-file and binary cases all have tests.
 
 ## 6. Future Improvements
 
