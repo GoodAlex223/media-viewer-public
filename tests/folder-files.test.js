@@ -257,6 +257,49 @@ describe('write', () => {
         expect(await Promise.all([write, remove])).toEqual([{ success: true }, { success: true }]);
         expect(await files.read('mod', dir, NAME)).toEqual({ status: 'absent' });
     });
+
+    // As above, but the delete is called after the first of two writes has finished (PR #10 review #3; the atomic
+    // writer's M05, in this service's queue).
+    it('keeps a delete called after the first of two writes finished behind the second', async () => {
+        const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+        let release;
+        const gate = new Promise((resolve) => (release = resolve));
+        let secondIsHeld;
+        const held = new Promise((resolve) => (secondIsHeld = resolve));
+        let firstTmp = null; // a write keeps its tmp name through the writer's retries of a locked rename
+        let targetChecks = 0; // a delete starts with one, so a delete that has started shows here at once
+        const files = service({
+            fs: {
+                ...fsp,
+                rename: async (from, to) => {
+                    firstTmp ??= from;
+                    if (from !== firstTmp) {
+                        secondIsHeld();
+                        await gate;
+                    }
+                    return fsp.rename(from, to);
+                },
+                lstat: (p, ...rest) => {
+                    targetChecks += p === target ? 1 : 0;
+                    return fsp.lstat(p, ...rest);
+                },
+            },
+        });
+        const first = files.write('mod', dir, NAME, { n: 1 });
+        const second = files.write('mod', dir, NAME, { n: 2 });
+        await first;
+        await held;
+        await tick(); // the first write's queue clean-up has run
+        const checksBefore = targetChecks;
+        const remove = files.remove('mod', dir, NAME);
+        await tick();
+        const checksWhileHeld = targetChecks - checksBefore;
+        release(); // before any assertion, so a failure leaves nothing running in the temp folder
+        expect(await Promise.all([second, remove])).toEqual([{ success: true }, { success: true }]);
+        expect(checksWhileHeld).toBe(0); // the delete has not started
+        expect(targetChecks).toBeGreaterThan(checksBefore); // control: a started delete does show
+        expect(await files.read('mod', dir, NAME)).toEqual({ status: 'absent' });
+    });
 });
 
 describe('remove', () => {

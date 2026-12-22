@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { createRequire } from 'module';
 import { mkdtemp, mkdir, writeFile, readFile, rm, symlink, access } from 'fs/promises';
 import { tmpdir } from 'os';
-import { join, sep } from 'path';
+import { basename, dirname, join, sep } from 'path';
 
 const require = createRequire(import.meta.url);
 const { createGrantStore, createTempDirRegistry, createMediaReadRule, GRANTS_VERSION } = require('../path-grants.js');
@@ -375,6 +375,54 @@ describe('grant store, deep review fix pass', () => {
         await symlink(elsewhere, join(tmp, 'photos'), process.platform === 'win32' ? 'junction' : 'dir');
         expect(await store.resolveAllowed(join(tmp, 'photos', 'x.png'))).toBeNull();
         expect(await store.resolveAllowed(join(elsewhere, 'x.png'))).toBeNull();
+    });
+
+    // M08 (G1: hub row 61): canonicalize fails closed on a realpath error other than a missing entry.
+    it.each(['EACCES', 'ELOOP'])('refuses an entry in a granted folder whose realpath fails with %s', async (code) => {
+        const fsp = require('fs/promises');
+        const photos = await makeDir('photos');
+        const plain = createGrantStore({ storePath });
+        await plain.grant(photos);
+        const root = await plain.canonicalize(photos);
+        const entry = join(root, 'locked.png');
+        const fs = {
+            ...fsp,
+            realpath: async (p) => {
+                if (p === entry) {
+                    throw Object.assign(new Error(code), { code });
+                }
+                return fsp.realpath(p);
+            },
+        };
+        const store = createGrantStore({ storePath, fs });
+        await store.load();
+        expect(await store.resolveAllowed(entry)).toBeNull();
+        expect(await store.resolveAllowed(join(root, 'other.png'))).not.toBeNull(); // control
+    });
+
+    // M09 (G1: hub row 61): a root's new realpath is adopted only when it differs by ASCII case. The junction test
+    // above never reaches that check: its paths resolve outside the root, so the root is not re-resolved at all.
+    it('does not adopt a root whose realpath now names a different folder', async () => {
+        const fsp = require('fs/promises');
+        const photos = await makeDir('photos');
+        const elsewhere = await makeDir('elsewhere');
+        await writeFile(join(photos, 'here.png'), 'x');
+        const plain = createGrantStore({ storePath });
+        await plain.grant(photos);
+        const root = await plain.canonicalize(photos);
+        const other = await plain.canonicalize(elsewhere);
+        // Inside the root by ASCII fold but not exactly: the only kind of request that re-resolves a root.
+        const request = join(dirname(root), basename(root).toUpperCase(), 'x.png');
+        const fs = {
+            ...fsp,
+            realpath: async (p) => (p === request ? request : p === root ? other : fsp.realpath(p)),
+        };
+        const store = createGrantStore({ storePath, fs });
+        await store.load();
+        expect(await store.resolveAllowed(request)).toBeNull();
+        expect(store.list()).toEqual([root]);
+        expect(await store.resolveAllowed(join(other, 'y.png'))).toBeNull();
+        expect(await store.resolveAllowed(join(root, 'here.png'))).not.toBeNull(); // control: the grant still stands
     });
 
     it.runIf(process.platform === 'win32')(

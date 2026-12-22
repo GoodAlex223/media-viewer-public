@@ -318,6 +318,7 @@ Central index for all project documentation.
 | [G1 E2E Side by Side][] | Approved 2026-12-09; implemented and merged 2026-12-10 (`4861a54`, public PR #5; [plan](archive/plans/2026-12-09_g1-e2e-side-by-side.md)). The push's E2E run gets shorter without losing protection: each launch runs on its own temp profile, five load flakes are reproduced (or recorded as not reproducing) before any fix, `closeApp` gets a time limit, and the suite runs side by side with the worker count sized to the memory free at each push (one worker always, more only above a reserve, never above a top count that passed three green runs under load and a planted failure). |
 | [G2 Gate and Tooling Fixes][] | Approved 2026-12-10; implemented and merged 2026-12-10 (`b80d758`, public PR #8; [plan](archive/plans/2026-12-10_g2-gate-tooling-fixes.md)); amended in review (two shared libraries counted: 13 names, ceiling 17,232). The combined line ceiling counts every root-level `.js` file not on a named list of non-renderer files, so moving renderer code into a root file no longer lowers it (re-set to the wider count, asked with the number); the secret scan learns the Hugging Face and Anthropic token shapes; the formatter test writes its probes in a temp root; `.prettierignore` skips the `CLAUDE-SECURITY-*` scan folders. |
 | [G4 Small App Fixes][] | Approved 2026-12-10; implemented and merged 2026-12-10 (`9a81b8e`, public PR #9; [plan](archive/plans/2026-12-10_g4-small-app-fixes.md)). Five small renderer and main fixes from the last four closeouts, each shown failing on `main` first where a test can show it: a failed pair move redraws instead of leaving both panes blank; a missing or undecodable file at the last pair no longer makes its partner wait a lap; a notice with a long unbroken path wraps instead of scrolling sideways; the Modules panel updates rows in place on a toggle's reply; the system-wide Alt+F4 registration is removed (the owner's pick, since another program holds the key on this machine). |
+| [G1 Security Test Gaps][] | Approved 2026-12-20. Tests for the seven planted bugs that got past the unit suite on security and data-loss checks (the IPC guard, folder grants, the safe writer, the feature cache), each ruled against today's code first and each new test shown failing with its bug planted and passing without; then the file-reads review, the other survivors filed as 🟤, and the open data-loss and security entries tagged for the Dec 27 re-plan. No product code. |
 | [TASK-018 UI Polish][] | Button press effects + `cleanupFullscreen()` guard design |
 | [Tournament Mode][] | Swiss-style tournament engine + `TournamentManager` + 3-way mode selector (Groups E + F) |
 | [CW-V Test & Tooling Backfill][] | Test-only backfill design: comment-aware `methodSource` brace guard + `src` seam; `extractAddedLines` real-git-diff coverage (Group CW-V) |
@@ -403,6 +404,7 @@ Central index for all project documentation.
 [G1 E2E Side by Side]: superpowers/specs/2026-12-09-g1-e2e-side-by-side-design.md
 [G2 Gate and Tooling Fixes]: superpowers/specs/2026-12-10-g2-gate-and-tooling-fixes-design.md
 [G4 Small App Fixes]: superpowers/specs/2026-12-10-g4-small-app-fixes-design.md
+[G1 Security Test Gaps]: superpowers/specs/2026-12-20-g1-security-test-gaps-design.md
 [TASK-018 UI Polish]: superpowers/specs/2026-03-20-task-018-ui-polish-design.md
 [Tournament Mode]: superpowers/specs/2026-05-25-tournament-mode-design.md
 [CW-V Test & Tooling Backfill]: superpowers/specs/2026-07-04-cw-v-test-tooling-backfill-design.md
@@ -423,6 +425,13 @@ Requests for the owner's weekly AI Pro sitting, read by the AI Pro hub; every fi
 |----------|---------|
 | [Fetch downloader research (2026-11-30)](ai-pro/2026-11-30-fetch-downloader-research.md) | Gemini Deep Research: bundling `media_parser`'s downloader stack into the Electron app, licences, and alternatives (BACKLOG 🔵 [2026-11-10] downloader research) |
 | [Near-duplicate threshold on Colab (2026-11-30)](ai-pro/2026-11-30-near-dup-threshold-colab.md) | A Colab notebook (`prototypes/ai-sorting/colab/`) that tunes DINOv2's copy threshold on public images, compares its fp32 and bnb4 files and exports them (research report step 2 and § 5) |
+| [Compare-mode bug hunt (2026-12-18)](ai-pro/2026-12-18-media_viewer-compare-mode.md) | Gemini review, written by the hub; picked up 2026-12-22 |
+| ["Both bad" plateau review (2026-12-18)](ai-pro/2026-12-18-media_viewer-both-bad-plateau.md) | Gemini review, written by the hub; picked up 2026-12-22 |
+| [File reads and writes, a security read (2026-12-18)](ai-pro/2026-12-18-media_viewer-file-reads.md) | Gemini review, written by the hub; picked up 2026-12-22 |
+| [Planted bugs, round 1 (2026-12-19)](ai-pro/2026-12-19-media_viewer-mutants.md) | Gemini-planted bugs, run against the unit suite, written by the hub; picked up 2026-12-22 |
+| [Planted bugs, round 2 (2026-12-19)](ai-pro/2026-12-19-media_viewer-mutants-2.md) | Gemini-planted bugs, run against the unit suite, written by the hub; picked up 2026-12-22 |
+| [Planted bugs, round 3 (2026-12-19)](ai-pro/2026-12-19-media_viewer-mutants-3.md) | Gemini-planted bugs, run against the unit suite, written by the hub; picked up 2026-12-22 |
+| [Planted bugs, round 4 (2026-12-20)](ai-pro/2026-12-20-media_viewer-mutants-4.md) | Gemini-planted bugs, run against the unit suite, written by the hub; picked up 2026-12-22 |
 
 ## Security Audits
 
