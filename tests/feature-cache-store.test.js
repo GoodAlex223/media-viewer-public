@@ -1465,3 +1465,20 @@ describe('acquireLock', () => {
         expect(order).toEqual(['first', 'second']);
     });
 });
+
+describe('a save a planted bug got past (G1: hub row 80, M07)', () => {
+    it('a CLIP vector added to a cached file counts as a change, and the save writes it', async () => {
+        const files = makeFiles('/A', 'a', 3);
+        main.seed('/A', files);
+        const { store } = makeStore(main, { files });
+        const v = store.beginVisit('/A');
+        await store.ensureRead();
+        expect(store.getState().dirty).toBe(false);
+        const before = main.writesTo('/A').length;
+        expect(store.putClip(v, files[0].path, clipVec())).toBe(true);
+        expect(store.getState().dirty).toBe(true);
+        await store.flush();
+        expect(main.writesTo('/A')).toHaveLength(before + 1);
+        expect(main.entriesOf('/A').get(files[0].name).clipVector).toHaveLength(512);
+    });
+});

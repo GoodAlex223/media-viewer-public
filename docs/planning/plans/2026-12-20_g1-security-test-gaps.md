@@ -4,8 +4,8 @@
 
 **Task Reference**: [WEEKLY.md § G1](../../planning/WEEKLY.md#g1-security-and-data-loss-test-gaps-batch----main-process-and-caches--7-sp) · BACKLOG § Process Rules, rule 3 · 🟤 "The atomic writer's in-place fallback checks the target for a link, then opens it" · 🟤 "`readBulkRatedFile` and its recovery read have no size cap"
 **Created**: 2026-12-20
-**Status**: 📋 Planned. Awaiting the user's review of this plan and the choice of execution method.
-**Last Updated**: 2026-12-20
+**Status**: 🔄 In progress. Execution: Native (the user, 2026-12-22). Tasks 1–4 done.
+**Last Updated**: 2026-12-22
 
 **Goal:** Tests for the planted bugs that got past the unit suite on security and data-loss checks, each shown failing with its bug planted and passing without; then the hub's other results filed and the open data-loss and security entries tagged.
 
@@ -42,9 +42,9 @@
 **Goal**: as above.
 **Context**: spec § 1. 15 of 99 planted bugs survived the unit suite; 7 sit on security or data-loss checks. They are missing tests, not open holes.
 **Success Criteria**:
-- [ ] Each of M18, M19, M08, M09, M05, M07 is ruled; each real gap has a test whose runner run reads `killed`, recorded in § 4.
-- [ ] M13 is ruled by § 2's criterion and recorded; tested only if real.
-- [ ] M18's E2E run in the copy is recorded (`killed` or `survived`).
+- [x] Each of M18, M19, M08, M09, M05, M07 is ruled; each real gap has a test whose runner run reads `killed`, recorded in § 4.
+- [x] M13 is ruled by § 2's criterion and recorded; tested only if real.
+- [x] M18's E2E run in the copy is recorded (`killed` or `survived`).
 - [ ] Row 49's findings are checked against the two named entries, with a dated note on each.
 - [ ] The 8 other survivors and rows 42 and 43 are filed as 🟤, unverified.
 - [ ] The open data-loss and security entries are tagged; count and SP reported, split into live bugs and missing tests.
@@ -118,12 +118,12 @@ Expected: the run completes (so the baseline on unchanged code passed), `Counts:
 - Consumes: `makeGuard()`, `trusted()`, `GRANTED`, `DEFAULT_REJECT` (already in the file); `guard.shape`, `guard.handle`, `guard.kinds`.
 - Produces: `$S/g1-copy` (the copy), `$S/g1-mutants/<M>.md` for all seven, `$S/g1-runs/` — used by Tasks 2–4 and removed by Task 7.
 
-- [ ] **Step 1: Check the targets are unchanged since the hub's export**
+- [x] **Step 1: Check the targets are unchanged since the hub's export**
 
 Run: `git diff --quiet 9a8d70f HEAD -- ipc-guard.js path-grants.js atomic-write.js feature-cache-store.js && echo SAME`
 Expected: `SAME`. Anything else: stop; the runner would refuse the bugs as `masked`.
 
-- [ ] **Step 2: Make the copy**
+- [x] **Step 2: Make the copy**
 
 ```bash
 mkdir -p "$S/g1-copy" "$S/g1-mutants" "$S/g1-runs"
@@ -133,7 +133,7 @@ Then in PowerShell: `robocopy node_modules "<scratchpad>\g1-copy\node_modules" /
 `(Get-ChildItem "<scratchpad>\g1-copy" -Recurse -Force -Attributes ReparsePoint | Measure-Object).Count`
 Expected: `0`, and `ls "$S/g1-copy/node_modules/electron/dist/electron.exe"` exists.
 
-- [ ] **Step 3: Cut the seven mutant files**
+- [x] **Step 3: Cut the seven mutant files**
 
 ```bash
 R=/c/ai-pro-runs
@@ -143,16 +143,16 @@ grep -c '^File:' "$S"/g1-mutants/*.md
 ```
 Expected: each file counts `1`, and each block matches the diff in its round's `results.md`.
 
-- [ ] **Step 4: M18's E2E run** (spec D1)
+- [x] **Step 4: M18's E2E run** (spec D1)
 
 Run the proof loop for M18 with `--allow ipc-guard.js`, `--test 'npx playwright test tests/e2e/security-ipc.test.js'`, `--timeout 900`, `--out "$S/g1-runs/M18-e2e"`.
 Expected: completes; record M18's row (`killed` expected: `move-file`'s handler checks no grant itself, so the move at `security-ipc.test.js:197` succeeds with the bug planted).
 
-- [ ] **Step 5: Rule M18 and M19; record both rulings in § 4**
+- [x] **Step 5: Rule M18 and M19; record both rulings in § 4**
 
 Read each planted bug against `ipc-guard.js:106-131` and the tests. Expected: both real gaps (spec § 4).
 
-- [ ] **Step 6: Write the tests**
+- [x] **Step 6: Write the tests**
 
 ```js
 describe('async kinds and missing arguments (G1: hub row 61, M18 and M19)', () => {
@@ -180,17 +180,17 @@ describe('async kinds and missing arguments (G1: hub row 61, M18 and M19)', () =
 });
 ```
 
-- [ ] **Step 7: Run them on unchanged code**
+- [x] **Step 7: Run them on unchanged code**
 
 Run: `npx vitest run tests/ipc-guard.test.js`
 Expected: PASS, the two new tests included.
 
-- [ ] **Step 8: Prove each against its bug**
+- [x] **Step 8: Prove each against its bug**
 
 The proof loop for M18 and for M19 (`--allow ipc-guard.js`, `<test>` = `tests/ipc-guard.test.js`, round 1).
 Expected: `killed` in both; record in § 4.
 
-- [ ] **Step 9: Commit**
+- [x] **Step 9: Commit**
 
 ```bash
 git add tests/ipc-guard.test.js docs/planning/plans/2026-12-20_g1-security-test-gaps.md
@@ -209,9 +209,9 @@ git commit -m "test(g1): shape awaits async kinds; a call missing an argument is
 - Consumes: `createGrantStore({ storePath, fs })`, `store.grant`, `store.load`, `store.canonicalize`, `store.resolveAllowed`, `store.list`; `makeDir`, `storePath`, `tmp` from the file; Task 1's copy and mutant files.
 - Produces: nothing later tasks use.
 
-- [ ] **Step 1: Rule M08 and M09; record both in § 4.** Expected: both real gaps; for M09, record why the existing junction test does not reach the line (§ 2, call 2).
+- [x] **Step 1: Rule M08 and M09; record both in § 4.** Expected: both real gaps; for M09, record why the existing junction test does not reach the line (§ 2, call 2).
 
-- [ ] **Step 2: Write the tests**
+- [x] **Step 2: Write the tests**
 
 ```js
 // M08 (G1: hub row 61): canonicalize fails closed on a realpath error other than a missing entry.
@@ -264,14 +264,14 @@ it('does not adopt a root whose realpath now names a different folder', async ()
 ```
 Add `dirname` and `basename` to the file's `import { join, sep } from 'path'` (line 5).
 
-- [ ] **Step 3: Run them on unchanged code**
+- [x] **Step 3: Run them on unchanged code**
 
 Run: `npx vitest run tests/path-grants.test.js`
 Expected: PASS.
 
-- [ ] **Step 4: Prove each against its bug** — the proof loop for M08 and M09 (`--allow path-grants.js`, `tests/path-grants.test.js`, round 1). Expected: `killed` in both; record in § 4.
+- [x] **Step 4: Prove each against its bug** — the proof loop for M08 and M09 (`--allow path-grants.js`, `tests/path-grants.test.js`, round 1). Expected: `killed` in both; record in § 4.
 
-- [ ] **Step 5: Commit** — `test(g1): canonicalize fails closed; a root never moves to another folder (M08, M09)`, with `-- tests/path-grants.test.js <this plan>`.
+- [x] **Step 5: Commit** — `test(g1): canonicalize fails closed; a root never moves to another folder (M08, M09)`, with `-- tests/path-grants.test.js <this plan>`.
 
 ---
 
@@ -285,9 +285,9 @@ Expected: PASS.
 - Consumes: `makeWriter`, `fsWithHandles`, `readTarget`, `delay`, `target` from the file; Task 1's copy.
 - Produces: nothing later tasks use.
 
-- [ ] **Step 1: Rule M05; record in § 4.** Expected: real gap. The chain entry matters only for a call made after an earlier write finished while a later one still runs.
+- [x] **Step 1: Rule M05; record in § 4.** Expected: real gap. The chain entry matters only for a call made after an earlier write finished while a later one still runs.
 
-- [ ] **Step 2: Write the test**
+- [x] **Step 2: Write the test**
 
 ```js
 it('a write called after the first of two queued writes finished still waits for the second (G1: hub row 61, M05)', async () => {
@@ -317,11 +317,11 @@ it('a write called after the first of two queued writes finished still waits for
 });
 ```
 
-- [ ] **Step 3: Run it on unchanged code** — `npx vitest run tests/atomic-write.test.js`. Expected: PASS.
+- [x] **Step 3: Run it on unchanged code** — `npx vitest run tests/atomic-write.test.js`. Expected: PASS.
 
-- [ ] **Step 4: Prove it against its bug** — the proof loop for M05 (`--allow atomic-write.js`, `tests/atomic-write.test.js`, round 1). Expected: `killed`; record in § 4.
+- [x] **Step 4: Prove it against its bug** — the proof loop for M05 (`--allow atomic-write.js`, `tests/atomic-write.test.js`, round 1). Expected: `killed`; record in § 4.
 
-- [ ] **Step 5: Commit** — `test(g1): a third write waits for the second after the first finishes (M05)`, with `-- tests/atomic-write.test.js <this plan>`.
+- [x] **Step 5: Commit** — `test(g1): a third write waits for the second after the first finishes (M05)`, with `-- tests/atomic-write.test.js <this plan>`.
 
 ---
 
@@ -335,11 +335,11 @@ it('a write called after the first of two queued writes finished still waits for
 - Consumes: `makeStore`, `makeFiles`, `vec`, `clipVec`, `main` (`FakeMain`: `seed`, `writesTo`, `entriesOf`, `api`); `store.beginVisit`, `store.ensureRead`, `store.putClip`, `store.putFeature`, `store.getState().dirty`, `store.flush`; Task 1's copy.
 - Produces: nothing later tasks use.
 
-- [ ] **Step 1: Rule M07; record in § 4.** Expected: real gap.
+- [x] **Step 1: Rule M07; record in § 4.** Expected: real gap.
 
-- [ ] **Step 2: Rule M13 by § 2's criterion (call 3); record each path with its evidence in § 4.** If real, Step 3 includes its test; if equivalent, add § 6's comment note and skip M13 in Steps 3–5.
+- [x] **Step 2: Rule M13 by § 2's criterion (call 3); record each path with its evidence in § 4.** If real, Step 3 includes its test; if equivalent, add § 6's comment note and skip M13 in Steps 3–5.
 
-- [ ] **Step 3: Write the tests**
+- [x] **Step 3: Write the tests**
 
 ```js
 describe('saves a planted bug got past (G1: hub row 80)', () => {
@@ -376,11 +376,11 @@ describe('saves a planted bug got past (G1: hub row 80)', () => {
 ```
 The positive control for both is M07's test: a healthy save writes.
 
-- [ ] **Step 4: Run them on unchanged code** — `npx vitest run tests/feature-cache-store.test.js`. Expected: PASS.
+- [x] **Step 4: Run them on unchanged code** — `npx vitest run tests/feature-cache-store.test.js`. Expected: PASS.
 
-- [ ] **Step 5: Prove each against its bug** — the proof loop for M07 (and M13 if tested): `--allow feature-cache-store.js`, `tests/feature-cache-store.test.js`, round 3. Expected: `killed`; record in § 4.
+- [x] **Step 5: Prove each against its bug** — the proof loop for M07 (and M13 if tested): `--allow feature-cache-store.js`, `tests/feature-cache-store.test.js`, round 3. Expected: `killed`; record in § 4.
 
-- [ ] **Step 6: Commit** — `test(g1): a CLIP vector on a cached file is saved (M07)` (plus `; a failed chunk stops the save (M13)` if tested), with `-- tests/feature-cache-store.test.js <this plan>`.
+- [x] **Step 6: Commit** — `test(g1): a CLIP vector on a cached file is saved (M07)` (plus `; a failed chunk stops the save (M13)` if tested), with `-- tests/feature-cache-store.test.js <this plan>`.
 
 ---
 
@@ -459,13 +459,40 @@ One entry each for round 2's M02, M05, M21; round 3's M09, M19; round 4's M01, M
 - Brainstormed with the user: D1 (M18's E2E in our own copy, option A) and D2 (prove each test as written, option 1), both "Agree with your pick". The short design approved ("looks right").
 - Found while planning: the hub's clone has no Electron binary; the hub has run rounds 5–7 since WEEKLY was written (left for the Dec 27 re-plan); the existing junction test never reaches M09's line (§ 2, call 2); `node_modules` is 1.3 GB, longest relative path 139 characters, so the copy fits under the scratchpad.
 
+### 2026-12-22 — PHASE: Implementation, Tasks 1–4
+
+The user chose Native ("Lets start, Native"), at Opus · `high`. The four target files are unchanged since `9a8d70f`; the copy has 0 reparse points and its own `electron.exe`; each cut mutant file holds one planted bug.
+
+| Bug | Ruling | Why it got past | Proof (runner, one bug per run, baseline passed first) |
+|---|---|---|---|
+| M18 | Real gap (unit) | The only `shape` test used synchronous kinds, so a missing `await` changed nothing | `killed` by the new `shape` test alone (1 failed, 69 passed) |
+| M19 | Real gap | No test left out a declared argument; only extra ones were tested | `killed` by the new missing-argument test alone (1 failed, 69 passed) |
+| M08 | Real gap | No test made `realpath` fail with anything but a missing entry on an entry inside a grant | `killed` by both new cases, `EACCES` and `ELOOP` (2 failed, 46 passed, 1 skipped) |
+| M09 | Real gap | The junction test beside it resolves outside the root, so the root is never re-resolved (§ 2, call 2) | `killed` by the new test alone (1 failed, 47 passed, 1 skipped): `list()` held a second root |
+| M05 | Real gap | The overlap test has two writes; the chain entry matters only for a third call made after the first finished | `killed` by the new test alone (1 failed, 24 passed): the third write was `done` while the second was held |
+| M07 | Real gap | No test looked at `dirty` or the disk after a `putClip` on an already-cached file | `killed` by the new test alone (1 failed, 90 passed) |
+| M13 | **Equivalent in outcome** (§ 2, call 3): no test | See below | Not run |
+
+**M18's E2E run** (spec D1), `tests/e2e/security-ipc.test.js` in the copy: `killed`, by exactly "moving a file into a folder that was never granted is refused" (1 failed, 22 passed). So the push gate caught M18 before this task; the unit test now catches it at commit.
+
+**M13, each non-success reply of `feature-cache-write-chunk`:**
+- *"no open writer"*: unreachable from the store. The source and training saves share one IO lock (`FeatureCacheStore.acquireLock`; `ml-training.js` takes the same one), so nothing opens or closes the writer between a save's own calls; and with no writer, write-close refuses with the same words.
+- *The `catch`, from `writeWithBackpressure`*: reachable (a full disk). It rejects only when the stream has failed or closed, and `endWriteStream` then rejects before the rename, so write-close deletes the tmp and answers `success: false`. Measured on the real stream functions with a write failing `ENOSPC` at the 1st, 2nd, 3rd and 4th file write: the close rejected every time, and resolved in the control run with no failure.
+- *The `catch`, from `JSON.stringify`*: unreachable. The store sends strings, finite-length number arrays and numbers, in batches far below the string limit.
+- *The guard's refusal* (`DEFAULT_REJECT`): unreachable alone. The argument's kind is `any`, and a refused sender is refused on write-close too (same frame, same check).
+
+With the bug planted the store therefore still ends in the same `throw`, from write-close instead of the chunk, and the cache file is untouched. The code's comment overstates today's main: § 6.
+
+**Changes from the plan's test code:** M09's control reads a real file in the root through the *stubbed* store, after the refusals (stronger than one through the plain store); M05 opens its gate before asserting, so a failure leaves no open handle in the temp folder; M08 uses `it.each`.
+
 ## 5. Key Discoveries
 
 _(Task 6's report goes here.)_
 
 ## 6. Future Improvements
 
-_(Items found during the work and not acted on, or "None found", before closeout.)_
+- **Two comments overstate what main does after a failed chunk** (found by M13's ruling). `feature-cache-store.js` (`_save`, above `writeClose`) and `ml-training.js` (the vector-cache save) say that closing after a failed `write-chunk` would commit a truncated file. Main's write-close refuses a failed stream and deletes the tmp, so it would not. Throwing early is still right; only the stated reason is stale. Comment-only.
+- **Housekeeping**: the untracked `docs/planning/plans/2026-12-09_g1-e2e-side-by-side.md` differs from its archived copy, and the local branch `g1-e2e-side-by-side` still exists after its merge. Left untouched; the user decides.
 
 ## 7. Testing
 
