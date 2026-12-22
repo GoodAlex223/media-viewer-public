@@ -72,4 +72,4 @@ Create MUTANTS.md in your first few minutes and add each area's mutants as soon 
 
 ## Picked up
 
-Kept (row 80): 25 planted bugs, 21 caught, 4 survived. G1 (2026-12-22, `docs/planning/plans/2026-12-20_g1-security-test-gaps.md`) wrote a test for M07, which catches it, and ruled M13 equivalent in outcome: main refuses the write anyway. M09 and M19 are filed in BACKLOG 🟤 [2026-12-22], not yet ruled.
+Kept (row 80): 25 planted bugs, 21 caught, 4 survived. G1 (2026-12-22, `docs/archive/plans/2026-12-20_g1-security-test-gaps.md`) wrote a test for M07, which catches it, and ruled M13 equivalent in outcome: main refuses the write anyway. M09 and M19 are filed in BACKLOG 🟤 [2026-12-22], not yet ruled.

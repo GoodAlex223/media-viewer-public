@@ -72,4 +72,4 @@ Create MUTANTS.md in your first few minutes and add each area's mutants as soon 
 
 ## Picked up
 
-Kept (row 87): 25 planted bugs, 22 caught, 3 survived (M01, M08, M17). G1 (2026-12-22, `docs/planning/plans/2026-12-20_g1-security-test-gaps.md`) filed in BACKLOG 🟤 [2026-12-22], one entry each, not yet ruled real or equivalent.
+Kept (row 87): 25 planted bugs, 22 caught, 3 survived (M01, M08, M17). G1 (2026-12-22, `docs/archive/plans/2026-12-20_g1-security-test-gaps.md`) filed in BACKLOG 🟤 [2026-12-22], one entry each, not yet ruled real or equivalent.

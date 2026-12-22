@@ -2,7 +2,8 @@
 
 Completed tasks with implementation details and learnings.
 
-**Last Updated**: 2026-12-20 <!-- The idea-first work format (TODO 🟠, settled at the Dec 21–25 planning): BACKLOG § Process Rules rewritten with seven user-approved rules; done without a PR, in the planning commit. -->
+**Last Updated**: 2026-12-22 <!-- Group G1: Security and data-loss test gaps (🟤 🏆, Dec 21–25, run Dec 22). MERGED 2026-12-22 via public PR #10 (merge bb3be1b) after four review rounds (7 → 1 → 1 → 0). -->
+<!-- Previous: 2026-12-20 — The idea-first work format (TODO 🟠, settled at the Dec 21–25 planning): BACKLOG § Process Rules rewritten with seven user-approved rules; done without a PR, in the planning commit. -->
 <!-- Previous: 2026-12-10 — Group G4: Small app fixes (🟤, Cleanup Week #7, Dec 14–18, run Dec 10). MERGED 2026-12-10 via public PR #9 (merge 9a81b8e) after one review round (0 findings). -->
 <!-- Previous: Group G2: Gate and tooling fixes (🟤, Cleanup Week #7, Dec 14–18, run Dec 10). MERGED 2026-12-10 via public PR #8 (merge b80d758) after four review rounds (9 → 3 → 0 → 0). -->
 <!-- Previous: Group G1: E2E, one profile per launch, then side by side (🟤 🔵 🏆, Cleanup Week #7, run Dec 9–10). MERGED 2026-12-10 via public PR #5 (merge 4861a54) after two review rounds (4 → 0); the REVIEW.md trial's first vehicle (the trial ended drop). -->
@@ -53,6 +54,34 @@ Completed tasks with implementation details and learnings.
 <!-- Organize by month, newest first. -->
 
 ## 2026-12 (December)
+
+### 2026-12-22 — Group G1: Security and data-loss test gaps 🟤 🏆 (Dec 21–25, run Dec 22) — **MERGED `bb3be1b`** (public PR #10)
+
+**Plan**: [archive/plans/2026-12-20_g1-security-test-gaps.md](../archive/plans/2026-12-20_g1-security-test-gaps.md) (§ 4 the log and the review rounds, § 5 the exempt-entry report, § 7 the test results). **Spec**: [G1 security test gaps design](../superpowers/specs/2026-12-20-g1-security-test-gaps-design.md) (approved 2026-12-20). Native execution, Opus 5.6 · `high`.
+**Branch**: `g1-security-test-gaps` (deleted).
+
+✅ **Status: MERGED 2026-12-22 via public PR #10** (merge `bb3be1b`, with `--merge`, head `a0378bc`), on the user's word. Four review rounds in a separate session: `/code-review high` found 7 nits, then the reviewer's own reads of the fixes found 1, 1 and 0. All nine were fixed; none was in the app.
+
+**Summary**: the AI Pro hub's blind planted-bug rounds left 15 of 99 faults that this repo's unit suite did not notice, 7 of them on security or data-loss checks. Each of the 7 was ruled against today's code. Six were real gaps and now have a test, shown failing with its bug planted. Tests and docs only: no app file changed, and no live bug was graded High or Critical (the hub's review rates the missing size limits below High; G1 grades them Medium).
+
+**Key changes**:
+- **The IPC guard**: `shape` waits for async kinds (M18), and a call that omits an argument is refused (M19). M18 was already caught by `tests/e2e/security-ipc.test.js`, not by the unit suite.
+- **Folder grants**: `canonicalize` fails closed on a path it cannot read (M08); a root never moves to a different folder (M09).
+- **Write order**: a write called after the first of two has finished still waits for the second (M05). Review found the same untested rule in two sibling queues, the IPC guard's and the folder-file service's; both have a test now.
+- **The feature cache**: a CLIP vector added to a cached file is saved (M07). M13 is equivalent in outcome, since main's write-close refuses the file anyway, so it has no test.
+- **BACKLOG**: 16 open entries tagged exempt under rule 3 (14 live bugs, 2 verified missing tests; 15 SP sized, 5 unsized); dated notes on the two file-read entries; 12 🟤 entries filed.
+- **`docs/ai-pro/`**: closed copies of the hub's seven requests, trimmed of how the hub runs the tool.
+
+**Numbers**: units 3,961 → 3,970 passed, 1 skipped (+9). E2E not run on the branch (no app file changed, and the push gate skipped it); one run in the throwaway copy with M18 planted. Line ceilings unchanged.
+
+**Found on the way**:
+- The in-place fallback's link check does not see a hard link (measured; noted on its entry).
+- Two more missing size limits, on the feature-cache read and the raw media read, hold by reading. They are on the tagged "Size cap on per-folder cache reads", graded Medium.
+- A test that reads "not done after 200 ms" as "waiting" also passes when the wrong start is only slow. Counting starts does not.
+- Six open BACKLOG entries are already fixed (plan § 5), for closing at the Dec 27 re-plan.
+
+**Closed**: none in BACKLOG; G1 came from the hub's results.
+**Not done**: the throwaway test copy (about 1.3 GB, in the system Temp folder) is not removed; raised with the user.
 
 ### 2026-12-20 — The idea-first work format for this repository (TODO 🟠, settled at the Dec 21–25 planning) — **Done, no PR** (the planning commit)
 

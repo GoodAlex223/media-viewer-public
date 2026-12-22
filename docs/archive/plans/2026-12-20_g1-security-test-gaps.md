@@ -4,7 +4,7 @@
 
 **Task Reference**: [WEEKLY.md § G1](../../planning/WEEKLY.md#g1-security-and-data-loss-test-gaps-batch----main-process-and-caches--7-sp) · BACKLOG § Process Rules, rule 3 · 🟤 "The atomic writer's in-place fallback checks the target for a link, then opens it" · 🟤 "`readBulkRatedFile` and its recovery read have no size cap"
 **Created**: 2026-12-20
-**Status**: 🔄 In progress. Execution: Native (the user, 2026-12-22). Tasks 1–6 done; Task 7 done except its clean-up (the throwaway copy, § 6). PR #10 open; review round 1 answered (§ 4).
+**Status**: ✅ Complete. Merged 2026-12-22 as public PR #10, merge `bb3be1b` (12 commits, head `a0378bc`), after four review rounds (7 → 1 → 1 → 0). Execution: Native (the user, 2026-12-22). Closed out the same day: § 6 says where each item went. One step was not done: Task 7, Step 2, the removal of the throwaway copy.
 **Last Updated**: 2026-12-22
 
 **Goal:** Tests for the planted bugs that got past the unit suite on security and data-loss checks, each shown failing with its bug planted and passing without; then the hub's other results filed and the open data-loss and security entries tagged.
@@ -48,7 +48,7 @@
 - [x] Row 49's findings are checked against the two named entries, with a dated note on each.
 - [x] The 8 other survivors and rows 42 and 43 are filed as 🟤, unverified.
 - [x] The open data-loss and security entries are tagged; count and SP reported, split into live bugs and missing tests.
-- [ ] The unit suite, lint and format check pass; the copy is removed.
+- [ ] The unit suite, lint and format check pass; the copy is removed. _(The checks pass; the copy is not removed, § 6.)_
 
 ## 2. Analysis
 
@@ -448,7 +448,7 @@ One entry each for round 2's M02, M05, M21; round 3's M09, M19; round 4's M01, M
 
 - [x] **Step 4: Commit** — `docs(g1): verification and hand-off`, with `-- <this plan>`.
 
-- [ ] **Step 5: Hand off.** Tell the user the diff's size and ask for the review level (thorough `high` by default; `xhigh` only if a fix was added), and whether to push and open the PR on `GoodAlex223/media-viewer-public`. Run no review in this chat unless asked.
+- [x] **Step 5: Hand off.** Tell the user the diff's size and ask for the review level (thorough `high` by default; `xhigh` only if a fix was added), and whether to push and open the PR on `GoodAlex223/media-viewer-public`. Run no review in this chat unless asked.
 
 ---
 
@@ -509,6 +509,10 @@ Round 1's answers all accepted; one new finding, a nit, fixed. The folder-files 
 ### 2026-12-22 — PHASE: Review, round 3 (PR #10, the reviewer's own read of round 2's fix)
 
 One finding, a nit, fixed: counting finished renames still hung when a lock outlasts all five of the writer's attempts, since the first write then goes in place with no finished rename. The test now tells the two writes apart by their tmp name, which a write keeps through its retries. Proof in a throwaway copy: with five `EPERM`s on the first write, the round 2 version times out; the new one passes with 0, 1 or 5 on the first write, 5 on the second, and 5 on both, and still fails with the queue's check dropped.
+
+### 2026-12-22 — PHASE: Review, round 4, and the merge
+
+No issues found, nothing held back; every response of round 3 confirmed or accepted. Merged with `--merge` as `bb3be1b` on the user's word; the branch is deleted, local and remote.
 
 ## 5. Key Discoveries
 
@@ -575,10 +579,12 @@ None is graded High by G1; the hub's review rates the missing size limits High. 
 
 ## 6. Future Improvements
 
-- **Two comments overstate what main does after a failed chunk** (found by M13's ruling). `feature-cache-store.js` (`_save`, above `writeClose`) and `ml-training.js` (the vector-cache save) say that closing after a failed `write-chunk` would commit a truncated file. Main's write-close refuses a failed stream and deletes the tmp, so it would not. Throwing early is still right; only the stated reason is stale. Comment-only.
-- **Housekeeping**: the untracked `docs/planning/plans/2026-12-09_g1-e2e-side-by-side.md` differs from its archived copy, and the local branch `g1-e2e-side-by-side` still exists after its merge. Left untouched; the user decides.
-- **Later hub rounds are waiting**: rows 88, 106, 107 and 111 (planted-bug rounds 5–8) are kept in the hub's 2026-12-18 top-up and not picked up here (a non-goal of the design). For the Dec 27 re-plan.
-- **Remove the throwaway test copy** (Task 7, Step 2; about 1.3 GB). `g1-copy`, `g1-mutants`, `g1-runs` and `probe` are still in that session's scratch folder under the system Temp folder. Count its junctions first (`Get-ChildItem <folder> -Recurse -Force -Attributes ReparsePoint`, expected 0), since a recursive delete can follow one into the real checkout.
+_Extracted at the closeout, 2026-12-22; each item ends with where it went._
+
+- **Two comments overstate what main does after a failed chunk** (found by M13's ruling). `feature-cache-store.js` (`_save`, above `writeClose`) and `ml-training.js` (the vector-cache save) say that closing after a failed `write-chunk` would commit a truncated file. Main's write-close refuses a failed stream and deletes the tmp, so it would not. Throwing early is still right; only the stated reason is stale. Comment-only. → BACKLOG 🟤 `### [2026-12-22] From: G1 closeout`.
+- **Housekeeping**: the untracked `docs/planning/plans/2026-12-09_g1-e2e-side-by-side.md` differs from its archived copy, and the local branch `g1-e2e-side-by-side` still exists after its merge. Left untouched; the user decides. → Not filed: it is on one machine, not in the repository. Raised with the user at the closeout.
+- **Later hub rounds are waiting**: rows 88, 106, 107 and 111 (planted-bug rounds 5–8) are kept in the hub's 2026-12-18 top-up and not picked up here (a non-goal of the design). For the Dec 27 re-plan. → WEEKLY.md, § Parallel Work, the Dec 27 re-plan bullet, with § 5's report.
+- **Remove the throwaway test copy** (Task 7, Step 2; about 1.3 GB). `g1-copy`, `g1-mutants`, `g1-runs` and `probe` are still in that session's scratch folder under the system Temp folder. Count its junctions first (`Get-ChildItem <folder> -Recurse -Force -Attributes ReparsePoint`, expected 0), since a recursive delete can follow one into the real checkout. → Not filed: it is on one machine, not in the repository. Raised with the user at the closeout.
 
 ## 7. Testing
 

@@ -59,4 +59,4 @@ that a stop loses nothing. First line: "Model: " and the model you run as, if yo
 
 ## Picked up
 
-Kept (row 43): 20 findings, `findings-gemini.md`. G1 (2026-12-22, `docs/planning/plans/2026-12-20_g1-security-test-gaps.md`) filed in BACKLOG 🟤 [2026-12-22] as one entry, "The 'Both bad' plateau: Gemini's review, unchecked". No finding has been checked yet; each ranked cause names a test that would settle it.
+Kept (row 43): 20 findings, `findings-gemini.md`. G1 (2026-12-22, `docs/archive/plans/2026-12-20_g1-security-test-gaps.md`) filed in BACKLOG 🟤 [2026-12-22] as one entry, "The 'Both bad' plateau: Gemini's review, unchecked". No finding has been checked yet; each ranked cause names a test that would settle it.

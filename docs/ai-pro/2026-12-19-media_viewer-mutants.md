@@ -74,4 +74,4 @@ Create MUTANTS.md in your first few minutes and add each area's mutants as soon 
 
 ## Picked up
 
-Kept (row 61): 25 planted bugs, 20 caught, 5 survived. G1 (2026-12-22, `docs/planning/plans/2026-12-20_g1-security-test-gaps.md`) ruled all five real gaps and wrote a test for each (M05, M08, M09, M18, M19); each test catches its planted bug. M18 was already caught by one end-to-end test.
+Kept (row 61): 25 planted bugs, 20 caught, 5 survived. G1 (2026-12-22, `docs/archive/plans/2026-12-20_g1-security-test-gaps.md`) ruled all five real gaps and wrote a test for each (M05, M08, M09, M18, M19); each test catches its planted bug. M18 was already caught by one end-to-end test.
