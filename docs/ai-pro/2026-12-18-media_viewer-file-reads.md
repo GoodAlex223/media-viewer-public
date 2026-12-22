@@ -62,4 +62,4 @@ that a stop loses nothing. First line: "Model: " and the model you run as, if yo
 
 ## Picked up
 
-Kept (row 49): 30 findings, `findings-gemini.md`. G1 (2026-12-22, `docs/planning/plans/2026-12-20_g1-security-test-gaps.md`) checked those on the two entries it serves. **Held**: both entries, and both are wider than written (dated notes there). **Did not hold on Windows**: two claims rated High outside them. The rest is unchecked, filed in BACKLOG 🟤 [2026-12-22] as one entry.
+Kept (row 49): 30 findings, `findings-gemini.md`. G1 (2026-12-22, `docs/planning/plans/2026-12-20_g1-security-test-gaps.md`) checked those on the two entries it serves. **Held**: both entries, and both are wider than written (dated notes there). **Did not hold on Windows**: two claims rated High outside them. **Hold by reading, not tried**: two more missing size limits it rates High (A1-2, and A1-4 under a condition), now on the tagged BACKLOG entry "Size cap on per-folder cache reads". The rest is unchecked, filed in BACKLOG 🟤 [2026-12-22] as one entry.

@@ -139,6 +139,34 @@ describe('registerModuleIpc', () => {
         expect(seen).toEqual(['write', 'delete', 'read']);
     });
 
+    // The test above makes every call at once. A call made after an earlier one has finished must still find the queue
+    // the later ones are in (PR #10 review #3; the atomic writer's M05, in the guard's queue).
+    it('keeps a call made after the first of two finished behind the second', async () => {
+        const { folderFiles, call } = setup();
+        const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+        let releaseSecond;
+        const seen = [];
+        folderFiles.write.mockImplementation(async (_owner, _folder, _name, value) => {
+            if (value.n === 2) {
+                await new Promise((resolve) => (releaseSecond = resolve));
+            }
+            seen.push(`write ${value.n}`);
+            return { success: true };
+        });
+        folderFiles.read.mockImplementation(async () => (seen.push('read'), { status: 'absent' }));
+        const first = call('folder-file-write', trusted, 'mod', GRANTED, NAME, { n: 1 });
+        const second = call('folder-file-write', trusted, 'mod', GRANTED, NAME, { n: 2 });
+        await first;
+        await tick(); // the first call's queue clean-up has run, and the second is held in the service
+        expect(folderFiles.write).toHaveBeenCalledTimes(2);
+        const read = call('folder-file-read', trusted, 'mod', GRANTED, NAME);
+        await tick();
+        expect(folderFiles.read).not.toHaveBeenCalled();
+        releaseSecond();
+        await Promise.all([second, read]);
+        expect(seen).toEqual(['write 1', 'write 2', 'read']);
+    });
+
     // A queue turns one hung call into a stall of every call behind it (memory: PR #87), so each turn is bounded.
     it('lets the next call on a file name start once a hung one has run for the turn bound', async () => {
         vi.useFakeTimers();

@@ -4,7 +4,7 @@
 
 **Task Reference**: [WEEKLY.md § G1](../../planning/WEEKLY.md#g1-security-and-data-loss-test-gaps-batch----main-process-and-caches--7-sp) · BACKLOG § Process Rules, rule 3 · 🟤 "The atomic writer's in-place fallback checks the target for a link, then opens it" · 🟤 "`readBulkRatedFile` and its recovery read have no size cap"
 **Created**: 2026-12-20
-**Status**: 🔄 In progress. Execution: Native (the user, 2026-12-22). All seven tasks done; waiting for the user on the review and the push.
+**Status**: 🔄 In progress. Execution: Native (the user, 2026-12-22). Tasks 1–6 done; Task 7 done except its clean-up (the throwaway copy, § 6). PR #10 open; review round 1 answered (§ 4).
 **Last Updated**: 2026-12-22
 
 **Goal:** Tests for the planted bugs that got past the unit suite on security and data-loss checks, each shown failing with its bug planted and passing without; then the hub's other results filed and the open data-loss and security entries tagged.
@@ -32,7 +32,7 @@
 1. **A test that passes for the wrong reason** — a stubbed `fs` or IPC reply that refuses everything. Each test asserts its positive control next to the refusal (Global Constraints); Tasks 1–4 include it.
 2. **The runner refusing to plant a bug** (`masked`, `no-apply`) because a target file changed since the hub's export at `9a8d70f`. Task 1, Step 1 checks the four target files are unchanged before anything else.
 3. **The copy following a link**: a junction copied or followed out of the copy, or 1.3 GB left behind. Task 1 copies with `/XJ` and counts reparse points; Task 7 removes the copy after the same count.
-4. **M05's timing assertion under load.** The "still waiting at 200 ms" check can only fail if the third write finishes while the second is held, which today's code forbids; a slower machine makes it hold more surely, not less. Task 3 keeps the gate closed across the whole check.
+4. **M05's timing assertion under load.** The "still waiting at 200 ms" check can only fail if the third write finishes while the second is held, which today's code forbids; a slower machine makes it hold more surely, not less. Task 3 keeps the gate closed across the whole check. _(Corrected in review round 1: true of false failures only. A third write that wrongly started and was itself slow also read as waiting, so the test now counts write starts instead of timing the third.)_
 5. **Disclosure in public text**: a row-49 finding, or a filed survivor, written with exploit-level detail. Task 5's last step greps the staged BACKLOG diff before its commit.
 
 ---
@@ -408,7 +408,7 @@ One entry each for round 2's M02, M05, M21; round 3's M09, M19; round 4's M01, M
 
 - [x] **Step 4: AI Pro copies.** If `~/.claude/skills/ai-pro/SKILL.md` has the step for results the hub wrote itself, write the `docs/ai-pro/` copies it describes for rows 42, 43, 49, 61, 76, 80 and 87. If not, record "skill step not live" in § 4.
 
-- [x] **Step 5: Disclosure check.** Run: `git diff -- docs/planning/BACKLOG.md | grep -n -i -E 'C:\\\\Users|AppData|payload|onerror'`. Expected: no output. Re-read each new line against the stub rule.
+- [x] **Step 5: Disclosure check.** Run: `git diff c71c66e HEAD | grep -n -i -E 'C:[\\/]+Users|AppData|payload|onerror'`. Expected: only the made-up fixture path in the file-reads copy, and this plan's own lines about the pattern. _(Corrected in review round 1: the first pattern could not match a Windows path, and read only BACKLOG.md.)_ Re-read each new line against the stub rule.
 
 - [x] **Step 6: Commit** — `docs(g1): the file-reads review checked; the hub's other survivors and two reviews filed`, with `-- docs/planning/BACKLOG.md <this plan>` (and any `docs/ai-pro/` copies).
 
@@ -423,7 +423,7 @@ One entry each for round 2's M02, M05, M21; round 3's M09, M19; round 4's M01, M
 - Consumes: BACKLOG § Process Rules, rule 3 (the tags `[exempt: data-loss]`, `[exempt: security]`).
 - Produces: § 5's report, for the Dec 27 re-plan.
 
-- [x] **Step 1: Search** every open (`- [x]`) entry in 🔵, 🟡 and 🟤 by word and by subject: grant, link, junction, symlink, realpath, IPC, preload, guard, sender, CSP, path, ratings, bulk, `.bulk_rated`, cache, write, atomic, tmp, torn, move, rename, undo, lost, wipe, overwrite, delete. Read each hit.
+- [x] **Step 1: Search** every open (`- [ ]`) entry in 🔵, 🟡 and 🟤 by word and by subject: grant, link, junction, symlink, realpath, IPC, preload, guard, sender, CSP, path, ratings, bulk, `.bulk_rated`, cache, write, atomic, tmp, torn, move, rename, undo, lost, wipe, overwrite, delete. Read each hit.
 
 - [x] **Step 2: Tag each entry truly in the class**, right after its bold title: `**<title>** [exempt: data-loss] — …` or `[exempt: security]`. In the class means: a live bug that can lose user data or open a hole, or a verified missing test on such a check (rule 3). Not tagged: the unverified entries Task 5 filed (§ 2, call 5).
 
@@ -488,10 +488,19 @@ With the bug planted the store therefore still ends in the same `throw`, from wr
 ### 2026-12-22 — PHASE: Implementation, Task 5
 
 - **Row 49 against the two entries**: both hold as written; each has a dated note in BACKLOG. Added by measurement on the real writer: a hard link at the target's name passes the link check, so an in-place write (target held open by a program that does not share delete) also changes the file's other name. With the rename succeeding, it does not. The ratings entry is wider than it says: the number of recovery tmps is uncapped too, and `readTournamentState` has the same two reads. No finding on the two entries is a live High or Critical hole: the in-place case needs a hard link planted on the same volume and a held-open target, and the size case is a crash that changes nothing on disk.
-- **Two High claims outside the two entries probed**, since a live one would stop the task: the tournament apply's collision check (`fs.access`) does see a file denied to everyone, a dangling symlink and a dangling junction on Windows, so it does not overwrite them; `.svg` is not in `media-formats.js`. Neither holds.
+- **Two High claims outside the two entries probed**, since a live one would stop the task: the tournament apply's collision check (`fs.access`) does see a file denied to everyone, a dangling symlink and a dangling junction on Windows, so it does not overwrite them; `.svg` is not in `media-formats.js`. Neither holds. _(Review round 1: two more High claims, both missing size limits, were left unchecked and the entry did not say so. Both hold by reading: now on the tagged "Size cap on per-folder cache reads", graded Medium.)_
 - **Filed**: 11 entries, not the plan's 10: the 8 survivors, rows 42 and 43, and one for the rest of row 49, whose other findings had no home.
 - **AI Pro copies**: at Task 5 the skill's step was not live. It went live later the same day, before this group closed, so the seven copies (rows 42, 43, 49, 61, 76, 80, 87) were written then, trimmed of how the hub runs the tool because this repo is public.
-- **Disclosure check**: no match; the new lines name classes and components, no steps.
+- **Disclosure check**: the check as first written could not match a Windows path (review round 1). Corrected and run over the whole branch diff, with a planted path as the control: only the made-up fixture path in the file-reads copy and this plan's own lines about the pattern. The new lines name classes and components, no steps.
+
+### 2026-12-22 — PHASE: Review, round 1 (PR #10, `/code-review high`)
+
+Seven findings, all nits, each checked first-hand; all seven fixed.
+
+- **Two more tests, for the same slip in two sibling queues** (finding 3): `ipc-guard.js`'s `inArrivalOrder` (`tests/module-ipc.test.js`) and `main/folder-files.js`'s `inOrder` (`tests/folder-files.test.js`). A call made after the first of two finished must stay behind the second.
+- **M05's test no longer times the third write** (finding 5): it counts write starts while the second is held.
+- **Proof**, in a fresh throwaway copy (`git archive`, inside the git-ignored plan workspace, removed after): with each queue's "still the tail" check dropped, one at a time, exactly the matching new test fails (1 of 138). With M05 planted and only the third write slowed by 600 ms, the old test passes and the new one fails.
+- Records corrected: findings 1, 2, 4, 6 and 7, in this plan, BACKLOG and two `docs/ai-pro/` copies.
 
 ## 5. Key Discoveries
 
@@ -506,7 +515,7 @@ All 504 open entries were read by title, and about 95 in full. **Tagged: 16** (1
 | Content reads: hand the canonical target to the handler | 🟤 [2026-10-19] | security | live bug | 1 | the accepted check-then-read race |
 | `canonicalize`: refuse a dangling link leaf | 🟤 [2026-10-19] | security | live bug | 1 |  |
 | Deny device permission requests by default | 🟤 [2026-10-11] | security | live bug | 1 | needs code already running in the page |
-| Size cap on per-folder cache reads | 🟤 [2026-10-11] | security | live bug | 1 | its ratings half is the ratings-read entry above: size them together |
+| Size cap on per-folder cache reads | 🟤 [2026-10-11] | security | live bug | 3 | widened in review round 1 to the feature-cache and raw media reads; its ratings half is the ratings-read entry above: size them together |
 | Don't `realpath` an arbitrary renderer string before containment | 🟤 [2026-10-11] | security | live bug | 1 | needs code already running in the page |
 | A failed `releaseEngine` write is only logged | 🟤 [2026-11-22] | data-loss | live bug | unsized | tournament picks |
 | Two spellings of one folder get two tournament write chains | 🟤 [2026-11-22] | data-loss | live bug | unsized | the last tournament pick |
@@ -522,12 +531,12 @@ SP comes from each entry's Effort line (S = 1, M = 3, L = 5; XS counted as 1).
 
 | | Entries | Sized SP | Unsized |
 |---|---|---|---|
-| Live bugs, security | 7 | 6 | 1 |
+| Live bugs, security | 7 | 8 | 1 |
 | Live bugs, data loss | 7 | 5 | 4 |
 | Missing tests | 2 | 2 | 0 |
-| **Total** | **16** | **13** | **5** |
+| **Total** | **16** | **15** | **5** |
 
-None is graded High. Most need another program holding a file, a planted link, or a close at the wrong moment.
+None is graded High by G1; the hub's review rates the missing size limits High. Most of the others need another program holding a file, a planted link, or a close at the wrong moment.
 
 **In the class if real, but unverified, so not tagged:**
 - 🟤 [2026-12-22] "No test that a module's write for an ended visit is refused while another visit is live" (data loss)
@@ -535,10 +544,12 @@ None is graded High. Most need another program holding a file, a planted link, o
 - 🟤 [2026-12-22] "No test that the migration dump's size cap counts all entries together" (security)
 - 🟤 [2026-12-22] "No test that the module manifest's cap counts bytes, not characters" (security)
 - 🟤 [2026-12-22] "Main's file reads and writes: the rest of Gemini's review, unchecked" (both)
+- 🟤 [2026-12-22] "Compare mode moves and rendering: Gemini's review, unchecked" (data loss; 8 findings rated High, among them a move acting on a file not yet shown, and undo history lost or blocked)
 - "An OS shutdown (`session-end`) was not checked against the quit's saves" (data loss, unmeasured)
 - "The write inversion's root is main's guard order" (data loss, latent in other callers)
 
 **Close calls, left untagged:**
+- "An undo entry whose restore keeps failing blocks everything beneath it": undo is lost, but the files stay where they were moved.
 - "Grant store robustness": an unreadable store is overwritten on the next grant. The cost is picking the folders again.
 - "Persist the like-or-skip set per folder…": skips are session-only by design, so this is a feature.
 - "Tournament engine re-key after a suffixed special-move undo": the file leaves the tournament, but is not lost.
@@ -558,8 +569,8 @@ None is graded High. Most need another program holding a file, a planted link, o
 
 - **Two comments overstate what main does after a failed chunk** (found by M13's ruling). `feature-cache-store.js` (`_save`, above `writeClose`) and `ml-training.js` (the vector-cache save) say that closing after a failed `write-chunk` would commit a truncated file. Main's write-close refuses a failed stream and deletes the tmp, so it would not. Throwing early is still right; only the stated reason is stale. Comment-only.
 - **Housekeeping**: the untracked `docs/planning/plans/2026-12-09_g1-e2e-side-by-side.md` differs from its archived copy, and the local branch `g1-e2e-side-by-side` still exists after its merge. Left untouched; the user decides.
-
 - **Later hub rounds are waiting**: rows 88, 106, 107 and 111 (planted-bug rounds 5–8) are kept in the hub's 2026-12-18 top-up and not picked up here (a non-goal of the design). For the Dec 27 re-plan.
+- **Remove the throwaway test copy** (Task 7, Step 2; about 1.3 GB). `g1-copy`, `g1-mutants`, `g1-runs` and `probe` are still in that session's scratch folder under the system Temp folder. Count its junctions first (`Get-ChildItem <folder> -Recurse -Force -Attributes ReparsePoint`, expected 0), since a recursive delete can follow one into the real checkout.
 
 ## 7. Testing
 
@@ -575,3 +586,5 @@ Each new test: passes on unchanged code (`npx vitest run <test>`), and its runne
 - Runner: M18, M19, M08, M09, M05 and M07 each caught by their new test and by nothing else in the unit suite; M13 ruled equivalent (§ 4).
 - E2E: one run in the copy with M18 planted (1 failed, 22 passed: the catch). Not run on the branch: no app file changed, and the push gate prints `SKIP` for the range.
 - Clean-up: the kept E2E test profile is removed. **Not removed**: the throwaway copy and its runner folders, because the session's scratch folder was closed to further use before this step. They sit in the system Temp folder.
+
+Review round 1 (2026-12-22): 92 files, 3,970 passed, 1 skipped (+2 tests); lint, format and docs-index checks as above. E2E again not run: no app file changed.

@@ -57,4 +57,4 @@ that a stop loses nothing. First line: "Model: " and the model you run as, if yo
 
 ## Picked up
 
-Kept (row 42): 29 findings, `findings-gemini.md`. G1 (2026-12-22, `docs/planning/plans/2026-12-20_g1-security-test-gaps.md`) filed in BACKLOG 🟤 [2026-12-22] as one entry, "Compare mode moves and rendering: Gemini's review, unchecked". No finding has been checked against the code yet, so none is recorded as holding.
+Kept (row 42): 29 findings, 8 rated High, `findings-gemini.md`. G1 (2026-12-22, `docs/planning/plans/2026-12-20_g1-security-test-gaps.md`) filed in BACKLOG 🟤 [2026-12-22] as one entry, "Compare mode moves and rendering: Gemini's review, unchecked". No finding has been checked against the code yet, so none is recorded as holding.

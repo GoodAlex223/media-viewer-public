@@ -144,24 +144,34 @@ describe('createAtomicWriter', () => {
         const gate = new Promise((resolve) => {
             release = resolve;
         });
+        let secondIsHeld;
+        const held = new Promise((resolve) => {
+            secondIsHeld = resolve;
+        });
         const fs = fsWithHandles((real) => ({
             writeFile: async (d, enc) => {
                 if (d === 'second') {
+                    secondIsHeld();
                     await gate;
                 }
                 return real.writeFile(d, enc);
             },
         }));
-        const writer = makeWriter({ fs });
+        let pathChecks = 0; // a write starts with one, so a write that has started shows here however slow the disk is
+        const writer = makeWriter({ fs, assertPath: async () => void pathChecks++ });
         const first = writer.writeFileAtomic(target, 'first');
         const second = writer.writeFileAtomic(target, 'second');
         await first;
+        await held;
         await delay(0); // the first write's chain clean-up has run
+        const checksBefore = pathChecks;
         const third = writer.writeFileAtomic(target, 'third');
-        const whileSecondHeld = await Promise.race([third.then(() => 'done'), delay(200).then(() => 'waiting')]);
+        await delay(0);
+        const checksWhileHeld = pathChecks - checksBefore;
         release(); // before any assertion, so a failure leaves no open handle in the temp folder
         await Promise.all([second, third]);
-        expect(whileSecondHeld).toBe('waiting');
+        expect(checksWhileHeld).toBe(0); // the third has not started
+        expect(pathChecks).toBeGreaterThan(checksBefore); // control: a started write does show
         expect(await readTarget()).toBe('third'); // the last call's data lands
     });
 
