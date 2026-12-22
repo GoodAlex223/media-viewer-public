@@ -548,6 +548,8 @@ SP comes from each entry's Effort line (S = 1, M = 3, L = 5; XS counted as 1).
 | Missing tests | 2 | 2 | 0 |
 | **Total** | **16** | **15** | **5** |
 
+_Sized later (2026-12-22, after the closeout): the five unsized entries come to 11 SP, so the total is 26 SP; see the dated notes on them in BACKLOG, and WEEKLY.md's re-plan bullet._
+
 None is graded High by G1; the hub's review rates the missing size limits High. Most of the others need another program holding a file, a planted link, or a close at the wrong moment.
 
 **In the class if real, but unverified, so not tagged:**
