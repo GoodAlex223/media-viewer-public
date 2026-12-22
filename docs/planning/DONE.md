@@ -62,7 +62,7 @@ Completed tasks with implementation details and learnings.
 
 ✅ **Status: MERGED 2026-12-22 via public PR #10** (merge `bb3be1b`, with `--merge`, head `a0378bc`), on the user's word. Four review rounds in a separate session: `/code-review high` found 7 nits, then the reviewer's own reads of the fixes found 1, 1 and 0. All nine were fixed; none was in the app.
 
-**Summary**: the AI Pro hub's blind planted-bug rounds left 15 of 99 faults that this repo's unit suite did not notice, 7 of them on security or data-loss checks. Each of the 7 was ruled against today's code. Six were real gaps and now have a test, shown failing with its bug planted. Tests and docs only: no app file changed, and no live bug was graded High or Critical (the hub's review rates the missing size limits below High; G1 grades them Medium).
+**Summary**: the AI Pro hub's blind planted-bug rounds left 15 of 99 faults that this repo's unit suite did not notice, 7 of them on security or data-loss checks. Each of the 7 was ruled against today's code. Six were real gaps and now have a test, shown failing with its bug planted. Tests and docs only: no app file changed, and no live bug was graded High or Critical (the hub's review rates the missing size limits High; G1 grades them Medium).
 
 **Key changes**:
 - **The IPC guard**: `shape` waits for async kinds (M18), and a call that omits an argument is refused (M19). M18 was already caught by `tests/e2e/security-ipc.test.js`, not by the unit suite.
