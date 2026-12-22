@@ -502,6 +502,10 @@ Seven findings, all nits, each checked first-hand; all seven fixed.
 - **Proof**, in a fresh throwaway copy (`git archive`, inside the git-ignored plan workspace, removed after): with each queue's "still the tail" check dropped, one at a time, exactly the matching new test fails (1 of 138). With M05 planted and only the third write slowed by 600 ms, the old test passes and the new one fails.
 - Records corrected: findings 1, 2, 4, 6 and 7, in this plan, BACKLOG and two `docs/ai-pro/` copies.
 
+### 2026-12-22 — PHASE: Review, round 2 (PR #10, the reviewer's own read of the round 1 changes)
+
+Round 1's answers all accepted; one new finding, a nit, fixed. The folder-files queue test held the second *call* to `rename`, so a brief lock on the first write's rename, which the writer retries, hung the test. It now counts finished renames. Proof in a throwaway copy: with one `EPERM` on the first rename, the round 1 version times out and the new one passes; with the queue's check dropped, it still fails.
+
 ## 5. Key Discoveries
 
 ### Task 6's report: open entries exempt under rule 3 (2026-12-22)
@@ -544,7 +548,7 @@ None is graded High by G1; the hub's review rates the missing size limits High. 
 - 🟤 [2026-12-22] "No test that the migration dump's size cap counts all entries together" (security)
 - 🟤 [2026-12-22] "No test that the module manifest's cap counts bytes, not characters" (security)
 - 🟤 [2026-12-22] "Main's file reads and writes: the rest of Gemini's review, unchecked" (both)
-- 🟤 [2026-12-22] "Compare mode moves and rendering: Gemini's review, unchecked" (data loss; 8 findings rated High, among them a move acting on a file not yet shown, and undo history lost or blocked)
+- 🟤 [2026-12-22] "Compare mode moves and rendering: Gemini's review, unchecked" (data loss; 8 findings rated High, among them a move or rating acting on a file not yet shown)
 - "An OS shutdown (`session-end`) was not checked against the quit's saves" (data loss, unmeasured)
 - "The write inversion's root is main's guard order" (data loss, latent in other callers)
 

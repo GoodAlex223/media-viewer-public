@@ -272,11 +272,12 @@ describe('write', () => {
             fs: {
                 ...fsp,
                 rename: async (from, to) => {
-                    if (++renames === 2) {
+                    if (renames === 1) {
                         secondIsHeld();
                         await gate;
                     }
-                    return fsp.rename(from, to);
+                    await fsp.rename(from, to);
+                    renames++; // finished ones only: the writer retries a locked rename, which is not a second write
                 },
                 lstat: (p, ...rest) => {
                     targetChecks += p === target ? 1 : 0;
