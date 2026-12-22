@@ -45,8 +45,8 @@
 - [x] Each of M18, M19, M08, M09, M05, M07 is ruled; each real gap has a test whose runner run reads `killed`, recorded in § 4.
 - [x] M13 is ruled by § 2's criterion and recorded; tested only if real.
 - [x] M18's E2E run in the copy is recorded (`killed` or `survived`).
-- [ ] Row 49's findings are checked against the two named entries, with a dated note on each.
-- [ ] The 8 other survivors and rows 42 and 43 are filed as 🟤, unverified.
+- [x] Row 49's findings are checked against the two named entries, with a dated note on each.
+- [x] The 8 other survivors and rows 42 and 43 are filed as 🟤, unverified.
 - [ ] The open data-loss and security entries are tagged; count and SP reported, split into live bugs and missing tests.
 - [ ] The unit suite, lint and format check pass; the copy is removed.
 
@@ -393,11 +393,11 @@ The positive control for both is M07's test: a healthy save writes.
 - Consumes: `C:\ai-pro-runs\2026-12-18-media_viewer-file-reads\findings-gemini.md`; the rounds' `results.md` (round 1 `2026-12-19-media_viewer-mutants`, round 2 `…-mutants-2`, round 3 `…-mutants-3`, round 4 `2026-12-20-media_viewer-mutants-4`); `C:\ai-pro-runs\2026-12-18-media_viewer-compare-mode\findings-gemini.md` (row 42), `…-both-bad-plateau\findings-gemini.md` (row 43).
 - Produces: the new 🟤 group, which Task 6's report lists.
 
-- [ ] **Step 1: Check row 49 against the two entries.** For each finding that touches 🟤 "The atomic writer's in-place fallback checks the target for a link, then opens it" or 🟤 "`readBulkRatedFile` and its recovery read have no size cap", read the code it cites and decide: holds, partly holds, or does not hold, with the evidence. A finding that is a live High or Critical hole: stop and ask (Global Constraints).
+- [x] **Step 1: Check row 49 against the two entries.** For each finding that touches 🟤 "The atomic writer's in-place fallback checks the target for a link, then opens it" or 🟤 "`readBulkRatedFile` and its recovery read have no size cap", read the code it cites and decide: holds, partly holds, or does not hold, with the evidence. A finding that is a live High or Critical hole: stop and ask (Global Constraints).
 
-- [ ] **Step 2: Add a dated note to each of the two entries**: `↳ **<date> (G1)**: the hub's file-reads review (row 49) checked against today's code: <what holds, what does not>.` Stub level if the disclosure rule applies.
+- [x] **Step 2: Add a dated note to each of the two entries**: `↳ **<date> (G1)**: the hub's file-reads review (row 49) checked against today's code: <what holds, what does not>.` Stub level if the disclosure rule applies.
 
-- [ ] **Step 3: File the group** at the top of 🟤:
+- [x] **Step 3: File the group** at the top of 🟤:
 
 ```markdown
 ### [<date>] From: G1 (the AI Pro hub's planted-bug rounds 1–4 and reviews, rows 42, 43, 76, 80, 87)
@@ -406,11 +406,11 @@ The positive control for both is M07's test: a healthy save writes.
 ```
 One entry each for round 2's M02, M05, M21; round 3's M09, M19; round 4's M01, M08, M17: `- [ ] **<the gap, as a missing test>** — unverified. The hub's runner planted "<fault>" and the unit suite passed. <What a test would pin.> Source: \`<results.md path>\` (<M>). Affected: <file>, <test file>.` One entry each for rows 42 and 43: `- [ ] **<the review's subject>: Gemini's review, unchecked** — <count of findings, their headline>. Source: \`<findings-gemini.md path>\`. Affected: <files>.`
 
-- [ ] **Step 4: AI Pro copies.** If `~/.claude/skills/ai-pro/SKILL.md` has the step for results the hub wrote itself, write the `docs/ai-pro/` copies it describes for rows 42, 43, 49, 61, 76, 80 and 87. If not, record "skill step not live" in § 4.
+- [x] **Step 4: AI Pro copies.** If `~/.claude/skills/ai-pro/SKILL.md` has the step for results the hub wrote itself, write the `docs/ai-pro/` copies it describes for rows 42, 43, 49, 61, 76, 80 and 87. If not, record "skill step not live" in § 4.
 
-- [ ] **Step 5: Disclosure check.** Run: `git diff -- docs/planning/BACKLOG.md | grep -n -i -E 'C:\\\\Users|AppData|payload|onerror'`. Expected: no output. Re-read each new line against the stub rule.
+- [x] **Step 5: Disclosure check.** Run: `git diff -- docs/planning/BACKLOG.md | grep -n -i -E 'C:\\\\Users|AppData|payload|onerror'`. Expected: no output. Re-read each new line against the stub rule.
 
-- [ ] **Step 6: Commit** — `docs(g1): the file-reads review checked; the hub's other survivors and two reviews filed`, with `-- docs/planning/BACKLOG.md <this plan>` (and any `docs/ai-pro/` copies).
+- [x] **Step 6: Commit** — `docs(g1): the file-reads review checked; the hub's other survivors and two reviews filed`, with `-- docs/planning/BACKLOG.md <this plan>` (and any `docs/ai-pro/` copies).
 
 ---
 
@@ -484,6 +484,14 @@ The user chose Native ("Lets start, Native"), at Opus · `high`. The four target
 With the bug planted the store therefore still ends in the same `throw`, from write-close instead of the chunk, and the cache file is untouched. The code's comment overstates today's main: § 6.
 
 **Changes from the plan's test code:** M09's control reads a real file in the root through the *stubbed* store, after the refusals (stronger than one through the plain store); M05 opens its gate before asserting, so a failure leaves no open handle in the temp folder; M08 uses `it.each`.
+
+### 2026-12-22 — PHASE: Implementation, Task 5
+
+- **Row 49 against the two entries**: both hold as written; each has a dated note in BACKLOG. Added by measurement on the real writer: a hard link at the target's name passes the link check, so an in-place write (target held open by a program that does not share delete) also changes the file's other name. With the rename succeeding, it does not. The ratings entry is wider than it says: the number of recovery tmps is uncapped too, and `readTournamentState` has the same two reads. No finding on the two entries is a live High or Critical hole: the in-place case needs a hard link planted on the same volume and a held-open target, and the size case is a crash that changes nothing on disk.
+- **Two High claims outside the two entries probed**, since a live one would stop the task: the tournament apply's collision check (`fs.access`) does see a file denied to everyone, a dangling symlink and a dangling junction on Windows, so it does not overwrite them; `.svg` is not in `media-formats.js`. Neither holds.
+- **Filed**: 11 entries, not the plan's 10: the 8 survivors, rows 42 and 43, and one for the rest of row 49, whose other findings had no home.
+- **AI Pro copies**: skill step not live (`~/.claude/skills/ai-pro/SKILL.md` covers the project's own requests only). None written.
+- **Disclosure check**: no match; the new lines name classes and components, no steps.
 
 ## 5. Key Discoveries
 
