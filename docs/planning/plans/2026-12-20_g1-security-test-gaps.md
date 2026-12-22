@@ -4,7 +4,7 @@
 
 **Task Reference**: [WEEKLY.md § G1](../../planning/WEEKLY.md#g1-security-and-data-loss-test-gaps-batch----main-process-and-caches--7-sp) · BACKLOG § Process Rules, rule 3 · 🟤 "The atomic writer's in-place fallback checks the target for a link, then opens it" · 🟤 "`readBulkRatedFile` and its recovery read have no size cap"
 **Created**: 2026-12-20
-**Status**: 🔄 In progress. Execution: Native (the user, 2026-12-22). Tasks 1–4 done.
+**Status**: 🔄 In progress. Execution: Native (the user, 2026-12-22). All seven tasks done; waiting for the user on the review and the push.
 **Last Updated**: 2026-12-22
 
 **Goal:** Tests for the planted bugs that got past the unit suite on security and data-loss checks, each shown failing with its bug planted and passing without; then the hub's other results filed and the open data-loss and security entries tagged.
@@ -440,13 +440,13 @@ One entry each for round 2's M02, M05, M21; round 3's M09, M19; round 4's M01, M
 **Files:**
 - Modify: this plan (§ 4, § 6, § 7, Status)
 
-- [ ] **Step 1: Run the checks.** `npx vitest run`, `npm run lint`, `npm run format:check`. Expected: all pass; record the unit count in § 7.
+- [x] **Step 1: Run the checks.** `npx vitest run`, `npm run lint`, `npm run format:check`. Expected: all pass; record the unit count in § 7.
 
 - [ ] **Step 2: Remove the copy.** Count reparse points as in Task 1, Step 2 (expected `0`), then in PowerShell `Remove-Item -Recurse -Force "<scratchpad>\g1-copy", "<scratchpad>\g1-mutants", "<scratchpad>\g1-runs"`. Expected: gone. Every runner result is already in § 4.
 
-- [ ] **Step 3: Fill § 6** (Future Improvements: items, or "None found") and § 7; set Status.
+- [x] **Step 3: Fill § 6** (Future Improvements: items, or "None found") and § 7; set Status.
 
-- [ ] **Step 4: Commit** — `docs(g1): verification and hand-off`, with `-- <this plan>`.
+- [x] **Step 4: Commit** — `docs(g1): verification and hand-off`, with `-- <this plan>`.
 
 - [ ] **Step 5: Hand off.** Tell the user the diff's size and ask for the review level (thorough `high` by default; `xhigh` only if a fix was added), and whether to push and open the PR on `GoodAlex223/media-viewer-public`. Run no review in this chat unless asked.
 
@@ -569,4 +569,9 @@ Each new test: passes on unchanged code (`npx vitest run <test>`), and its runne
 
 ### Test Results
 
-_(Filled at Task 7.)_
+2026-12-22, on `0644be3`:
+
+- Unit suite: 92 files, 3,968 passed, 1 skipped. Lint: 0 errors, 2 warnings, none in a file this branch changes. Format check: clean.
+- Runner: M18, M19, M08, M09, M05 and M07 each caught by their new test and by nothing else in the unit suite; M13 ruled equivalent (§ 4).
+- E2E: one run in the copy with M18 planted (1 failed, 22 passed: the catch). Not run on the branch: no app file changed, and the push gate prints `SKIP` for the range.
+- Clean-up: the kept E2E test profile is removed. **Not removed**: the throwaway copy and its runner folders, because the session's scratch folder was closed to further use before this step. They sit in the system Temp folder.
