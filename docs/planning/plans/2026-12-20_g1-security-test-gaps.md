@@ -506,6 +506,10 @@ Seven findings, all nits, each checked first-hand; all seven fixed.
 
 Round 1's answers all accepted; one new finding, a nit, fixed. The folder-files queue test held the second *call* to `rename`, so a brief lock on the first write's rename, which the writer retries, hung the test. It now counts finished renames. Proof in a throwaway copy: with one `EPERM` on the first rename, the round 1 version times out and the new one passes; with the queue's check dropped, it still fails.
 
+### 2026-12-22 — PHASE: Review, round 3 (PR #10, the reviewer's own read of round 2's fix)
+
+One finding, a nit, fixed: counting finished renames still hung when a lock outlasts all five of the writer's attempts, since the first write then goes in place with no finished rename. The test now tells the two writes apart by their tmp name, which a write keeps through its retries. Proof in a throwaway copy: with five `EPERM`s on the first write, the round 2 version times out; the new one passes with 0, 1 or 5 on the first write, 5 on the second, and 5 on both, and still fails with the queue's check dropped.
+
 ## 5. Key Discoveries
 
 ### Task 6's report: open entries exempt under rule 3 (2026-12-22)

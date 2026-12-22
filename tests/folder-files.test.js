@@ -266,18 +266,18 @@ describe('write', () => {
         const gate = new Promise((resolve) => (release = resolve));
         let secondIsHeld;
         const held = new Promise((resolve) => (secondIsHeld = resolve));
-        let renames = 0;
+        let firstTmp = null; // a write keeps its tmp name through the writer's retries of a locked rename
         let targetChecks = 0; // a delete starts with one, so a delete that has started shows here at once
         const files = service({
             fs: {
                 ...fsp,
                 rename: async (from, to) => {
-                    if (renames === 1) {
+                    firstTmp ??= from;
+                    if (from !== firstTmp) {
                         secondIsHeld();
                         await gate;
                     }
-                    await fsp.rename(from, to);
-                    renames++; // finished ones only: the writer retries a locked rename, which is not a second write
+                    return fsp.rename(from, to);
                 },
                 lstat: (p, ...rest) => {
                     targetChecks += p === target ? 1 : 0;
