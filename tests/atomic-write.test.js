@@ -139,6 +139,32 @@ describe('createAtomicWriter', () => {
         expect(await readTarget()).toBe('second');
     });
 
+    it('a write called after the first of two queued writes finished still waits for the second (G1: hub row 61, M05)', async () => {
+        let release;
+        const gate = new Promise((resolve) => {
+            release = resolve;
+        });
+        const fs = fsWithHandles((real) => ({
+            writeFile: async (d, enc) => {
+                if (d === 'second') {
+                    await gate;
+                }
+                return real.writeFile(d, enc);
+            },
+        }));
+        const writer = makeWriter({ fs });
+        const first = writer.writeFileAtomic(target, 'first');
+        const second = writer.writeFileAtomic(target, 'second');
+        await first;
+        await delay(0); // the first write's chain clean-up has run
+        const third = writer.writeFileAtomic(target, 'third');
+        const whileSecondHeld = await Promise.race([third.then(() => 'done'), delay(200).then(() => 'waiting')]);
+        release(); // before any assertion, so a failure leaves no open handle in the temp folder
+        await Promise.all([second, third]);
+        expect(whileSecondHeld).toBe('waiting');
+        expect(await readTarget()).toBe('third'); // the last call's data lands
+    });
+
     it('a write after a failed write still runs', async () => {
         let renames = 0;
         const fs = {
