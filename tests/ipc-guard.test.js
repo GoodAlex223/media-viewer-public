@@ -160,6 +160,30 @@ describe('createIpcGuard argument kinds', () => {
     });
 });
 
+describe('async kinds and missing arguments (G1: hub row 61, M18 and M19)', () => {
+    it('shape awaits an async field kind: a field that resolves false refuses the call', async () => {
+        const { guard, ipcMain } = makeGuard();
+        const s = guard.shape({ folder: guard.kinds.grantedPath });
+        const outside = join(tmpdir(), 'elsewhere');
+        expect(await s({ folder: outside })).toBe(false);
+        expect(await s({ folder: join(GRANTED, 'a') })).toBe(true); // control
+        const handler = vi.fn(async () => 'ok');
+        guard.handle('ch', [s], handler);
+        expect(await ipcMain.handlers.get('ch')(trusted(), { folder: outside })).toEqual(DEFAULT_REJECT);
+        expect(handler).not.toHaveBeenCalled();
+    });
+
+    it('a call that leaves out a declared argument is refused before its handler runs', async () => {
+        const { guard, ipcMain } = makeGuard();
+        const handler = vi.fn(async () => 'ok');
+        guard.handle('ch', [guard.kinds.string, guard.kinds.string], handler);
+        expect(await ipcMain.handlers.get('ch')(trusted(), 'a')).toEqual(DEFAULT_REJECT);
+        expect(await ipcMain.handlers.get('ch')(trusted())).toEqual(DEFAULT_REJECT);
+        expect(handler).not.toHaveBeenCalled();
+        expect(await ipcMain.handlers.get('ch')(trusted(), 'a', 'b')).toBe('ok'); // control
+    });
+});
+
 describe('isPlainBasename', () => {
     it.each([
         ['a.jpg', 'linux', true],
