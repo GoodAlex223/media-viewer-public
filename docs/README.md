@@ -425,6 +425,13 @@ Requests for the owner's weekly AI Pro sitting, read by the AI Pro hub; every fi
 |----------|---------|
 | [Fetch downloader research (2026-11-30)](ai-pro/2026-11-30-fetch-downloader-research.md) | Gemini Deep Research: bundling `media_parser`'s downloader stack into the Electron app, licences, and alternatives (BACKLOG 🔵 [2026-11-10] downloader research) |
 | [Near-duplicate threshold on Colab (2026-11-30)](ai-pro/2026-11-30-near-dup-threshold-colab.md) | A Colab notebook (`prototypes/ai-sorting/colab/`) that tunes DINOv2's copy threshold on public images, compares its fp32 and bnb4 files and exports them (research report step 2 and § 5) |
+| [Compare-mode bug hunt (2026-12-18)](ai-pro/2026-12-18-media_viewer-compare-mode.md) | Gemini review, written by the hub; picked up 2026-12-22 |
+| ["Both bad" plateau review (2026-12-18)](ai-pro/2026-12-18-media_viewer-both-bad-plateau.md) | Gemini review, written by the hub; picked up 2026-12-22 |
+| [File reads and writes, a security read (2026-12-18)](ai-pro/2026-12-18-media_viewer-file-reads.md) | Gemini review, written by the hub; picked up 2026-12-22 |
+| [Planted bugs, round 1 (2026-12-19)](ai-pro/2026-12-19-media_viewer-mutants.md) | Gemini-planted bugs, run against the unit suite, written by the hub; picked up 2026-12-22 |
+| [Planted bugs, round 2 (2026-12-19)](ai-pro/2026-12-19-media_viewer-mutants-2.md) | Gemini-planted bugs, run against the unit suite, written by the hub; picked up 2026-12-22 |
+| [Planted bugs, round 3 (2026-12-19)](ai-pro/2026-12-19-media_viewer-mutants-3.md) | Gemini-planted bugs, run against the unit suite, written by the hub; picked up 2026-12-22 |
+| [Planted bugs, round 4 (2026-12-20)](ai-pro/2026-12-20-media_viewer-mutants-4.md) | Gemini-planted bugs, run against the unit suite, written by the hub; picked up 2026-12-22 |
 
 ## Security Audits
 

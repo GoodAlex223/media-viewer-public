@@ -490,7 +490,7 @@ With the bug planted the store therefore still ends in the same `throw`, from wr
 - **Row 49 against the two entries**: both hold as written; each has a dated note in BACKLOG. Added by measurement on the real writer: a hard link at the target's name passes the link check, so an in-place write (target held open by a program that does not share delete) also changes the file's other name. With the rename succeeding, it does not. The ratings entry is wider than it says: the number of recovery tmps is uncapped too, and `readTournamentState` has the same two reads. No finding on the two entries is a live High or Critical hole: the in-place case needs a hard link planted on the same volume and a held-open target, and the size case is a crash that changes nothing on disk.
 - **Two High claims outside the two entries probed**, since a live one would stop the task: the tournament apply's collision check (`fs.access`) does see a file denied to everyone, a dangling symlink and a dangling junction on Windows, so it does not overwrite them; `.svg` is not in `media-formats.js`. Neither holds.
 - **Filed**: 11 entries, not the plan's 10: the 8 survivors, rows 42 and 43, and one for the rest of row 49, whose other findings had no home.
-- **AI Pro copies**: skill step not live (`~/.claude/skills/ai-pro/SKILL.md` covers the project's own requests only). None written.
+- **AI Pro copies**: at Task 5 the skill's step was not live. It went live later the same day, before this group closed, so the seven copies (rows 42, 43, 49, 61, 76, 80, 87) were written then, trimmed of how the hub runs the tool because this repo is public.
 - **Disclosure check**: no match; the new lines name classes and components, no steps.
 
 ## 5. Key Discoveries
@@ -558,6 +558,8 @@ None is graded High. Most need another program holding a file, a planted link, o
 
 - **Two comments overstate what main does after a failed chunk** (found by M13's ruling). `feature-cache-store.js` (`_save`, above `writeClose`) and `ml-training.js` (the vector-cache save) say that closing after a failed `write-chunk` would commit a truncated file. Main's write-close refuses a failed stream and deletes the tmp, so it would not. Throwing early is still right; only the stated reason is stale. Comment-only.
 - **Housekeeping**: the untracked `docs/planning/plans/2026-12-09_g1-e2e-side-by-side.md` differs from its archived copy, and the local branch `g1-e2e-side-by-side` still exists after its merge. Left untouched; the user decides.
+
+- **Later hub rounds are waiting**: rows 88, 106, 107 and 111 (planted-bug rounds 5–8) are kept in the hub's 2026-12-18 top-up and not picked up here (a non-goal of the design). For the Dec 27 re-plan.
 
 ## 7. Testing
 
