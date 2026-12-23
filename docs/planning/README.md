@@ -12,7 +12,7 @@ This directory contains documents for planning **what** to build and **why**, at
 | -------------- | ------------ | ----------------------------------------------- |
 | **Strategic**  | Months/Years | ROADMAP.md, GOALS.md, MILESTONES.md             |
 | **Tactical**   | Days/Weeks   | WEEKLY.md, TODO.md, BACKLOG.md, REVIEW-QUEUE.md |
-| **Historical** | Past         | DONE.md                                         |
+| **Historical** | Past         | DONE.md, YEAR-2026.md                           |
 
 ---
 
@@ -35,6 +35,7 @@ This directory contains documents for planning **what** to build and **why**, at
 | [ROADMAP.md](ROADMAP.md)       | Long-term vision, major releases |
 | [GOALS.md](GOALS.md)           | Objectives and success metrics   |
 | [MILESTONES.md](MILESTONES.md) | Key targets with dates           |
+| [YEAR-2026.md](YEAR-2026.md)   | Review of 2026: what shipped, what slipped, both views |
 
 ---
 

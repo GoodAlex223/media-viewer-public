@@ -16,6 +16,7 @@ Central index for all project documentation.
 | [ROADMAP.md](planning/ROADMAP.md)        | Long-term vision and releases                |
 | [GOALS.md](planning/GOALS.md)            | Objectives and success metrics               |
 | [MILESTONES.md](planning/MILESTONES.md)  | Key targets with dates                       |
+| [YEAR-2026.md](planning/YEAR-2026.md)    | Review of 2026: what shipped, what slipped, both views |
 | [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) | Project decisions, patterns, history         |
 | [ARCHITECTURE.md](ARCHITECTURE.md)       | System architecture, component relationships |
 | [MANUAL_TESTING.md](MANUAL_TESTING.md)   | Manual testing scenarios and checklists      |
