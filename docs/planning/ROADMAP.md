@@ -54,6 +54,8 @@ About 143 SP in all. Why this order:
 - **The pile goes to a holding folder.** Nothing is deleted by itself, and the pile stays out of training until the user confirms it. Below 25% it does not ship: the better sort does, the pile waits, and the plan moves on to Fetch.
 - **Where the numbers come from**: clearance is computed on held-out files from the folders the user has already sorted, since a few hundred ratings are too few to show a limit of 1 in 100. The user's part is a few hundred neutral ratings, files rated in an order no model picked. They check the clearance and decide between models.
 
+**A stop after the ranking test (user, 2026-12-23).** In January, once the test has measured clearance, the user sees the number before P4a starts and decides: go on with block 1, or start Fetch first. P4a and P4b, 27 of the block's 38 SP, are needed by Telegram and compression in any case, so what the number decides is mainly their place in the order and whether A1 and the safe pile are worth their 8 SP.
+
 The user asked for a strict limit; the 1 in 100 and the 25% are Claude's figures, open to correction.
 
 **Telegram (block 3).** Each user creates and runs their own bot, for their own data, with one owner and no other users. The main use is sorting media from a phone in the order the AI sort made, from one of the user's folders or from Fetch's Inbox. Like, Dislike, Skip and Undo act on the real files on the PC, through the same guard as the desktop. The PC must be on, and every file viewed passes through Telegram's servers. The bot gets its own spec, which settles who may command it and where its token is kept. This lifts two recorded non-goals, GOALS' "Mobile support" and v2 spec § 3's Telegram bot (user, 2026-12-23). There is still no mobile app.
@@ -82,7 +84,7 @@ Work flows each planning session from [BACKLOG.md](BACKLOG.md) → [WEEKLY.md](W
 
 **Block 1, an AI sort to trust:**
 
-- **The ranking test**: how well the AI sort puts would-be likes at the top and unwanted files at the bottom ([TODO.md](TODO.md) 🟠). Clearance comes from the folders already sorted; the user's neutral ratings check it and decide between models. It comes first, so that every later step has a baseline.
+- **The ranking test**: how well the AI sort puts would-be likes at the top and unwanted files at the bottom ([TODO.md](TODO.md) 🟠). Clearance comes from the folders already sorted; the user's neutral ratings check it and decide between models. It comes first, so that every later step has a baseline, and the user decides on the rest of the block from its number.
 - **v2 P4a — `features`**: CLIP in a utility process, with the fp32 file.
 - **A1 — the like-model learner fix**, with the metadata gap closed (spec § 12.3), shipped only if it passes its gate.
 - **v2 P4b — `ai-sort`**: the AI sort as a module, which absorbs MLManager's sort half.

@@ -29,6 +29,7 @@ One milestone for each block of the [2027 plan](ROADMAP.md#2027-plan). Every dat
 
 - [ ] Clearance at 1% is measured before and after: of the files the user would not have kept, the share that can leave unseen while at most 1 in 100 would-be likes goes with them
 - [ ] The user's neutral ratings are collected
+- [ ] After the ranking test, before P4a starts, the user has seen the measured clearance and decided whether to go on or start Fetch first (user, 2026-12-23)
 - [ ] The combined learner change (A1 with the metadata gap closed) has shipped, or its gate has ruled it out
 - [ ] P4a and P4b meet spec § 14
 - [ ] The safe pile has shipped, or its wait is recorded with the number
@@ -39,6 +40,7 @@ One milestone for each block of the [2027 plan](ROADMAP.md#2027-plan). Every dat
 
 - **Clearance may not reach the 25% target.** It has not been measured. The estimates are about 7% today and 11% for the best variant tried so far, and what the fp32 file adds on the user's folders is unknown. Then the better sort ships, the safe pile waits, and the plan moves on to Fetch
 - **The block waits on the user's ratings.** Without them the ranking test cannot decide between models
+- **The January stop can reorder the plan.** If the user starts Fetch first, this date and the ones after it are re-dated then
 - 8 of its 38 SP are guesses (the ranking test and the safe pile)
 
 ### 🎯 Fetch (block 2)
