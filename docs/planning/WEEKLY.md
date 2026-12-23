@@ -4,14 +4,14 @@
 **Created**: 2026-12-20
 **Sources**: MILESTONES.md, ROADMAP.md and GOALS.md (`Last Updated` 2026-12-06, 2026-12-06 and 2026-12-10; the 2-month clock from 2026-10-27 falls due about 2026-12-27, so G2 carries the refresh), BACKLOG.md (📌 Process Rules, **rewritten this pass** with the user's idea-first work format; before this pass's four reaps 62 🔵, 5 🟡 and 430 🟤 entries are open), TODO.md (five open 🟠: the two from the 2026-12-20 intake, "Review 2026 and plan 2027" and "Change how lower-priority projects are run…", and the three AI-sort entries; § Spawned Tasks), git log (`9a81b8e` and its closeout `9a8d70f` on 12-10, then no commit until the 12-20 intake `1fe11f2`), previous WEEKLY.md (Dec 14–18, Cleanup Week #7: three of five groups merged Dec 9–10, archived below), REVIEW-QUEUE.md (§§1–5; last run 2026-12-08; one trial outstanding, the bloat pass), `docs/ai-pro/` (two requests, both kept at the 2026-12-14 sitting) and the AI Pro hub's first top-up (`~/Projects/ai-pro-hub/sittings/2026-12-18-top-up.md`: media_viewer rows 42, 43, 49, 61, 76, 80 and 87 kept, 64, 67, 88 and 98 pending). Live-config drift check: N/A — this repo keeps no live-config sync. OWNER-QUEUE.md: absent.
 **Cleanup Week?**: **No — retired for this repository** by the new work format (BACKLOG § Process Rules, rule 2; user rulings 2026-12-15 and 12-20): no Cleanup Weeks, on cadence or on 🟤 size. The old cadence would have put #8 at about Jan 4–8, and the 🟤-size trigger (430 open) fires every week.
-**Context**: Roadmap phase _v2 — modules and redesign_; the next milestone is _v2 complete_, about May 2027 (soft). The agreed theme is **"Close 2026, set up 2027"**: first the security and data-loss test gaps the AI Pro hub's planted-bug rounds found (🏆 G1, exempt under rule 3), then the 2026 review and the 2027 plan with the strategic-doc refresh (G2), our own AI Pro results for Fetch and group copies (G3), and v2 P2 if there is room (G4). **Sized by priority, not capacity** (user ruling 2026-12-20): as much as fits, re-planned on Sunday Dec 27. Written Sunday 2026-12-20, the day before the header Monday.
+**Context**: Roadmap phase _v2 — modules and redesign_; the next milestone is _An AI sort to trust_, end of March 2027 (soft), block 1 of the [2027 plan](ROADMAP.md#2027-plan) that G2 wrote on 2026-12-23 (this line named _v2 complete_ until then, which moved to mid-November). The agreed theme is **"Close 2026, set up 2027"**: first the security and data-loss test gaps the AI Pro hub's planted-bug rounds found (🏆 G1, exempt under rule 3), then the 2026 review and the 2027 plan with the strategic-doc refresh (G2), our own AI Pro results for Fetch and group copies (G3), and the AI sort's ranking test if there is room (G4; v2's P2 until 2026-12-23). **Sized by priority, not capacity** (user ruling 2026-12-20): as much as fits, re-planned on Sunday Dec 27. Written Sunday 2026-12-20, the day before the header Monday.
 
 ---
 
 ## Parallel Work
 
 - **Auto-deploy: no** (Electron desktop app; a single `main` trunk with no production branch; no `.github/` directory and no deploy step — GOALS § Constraints "No CI service"). No Deploy Window group.
-- **Order on the shared files**: G1 changes unit tests and BACKLOG; G2 the strategic docs and DONE.md; G3 BACKLOG entries and `docs/ai-pro/`; G4 the renderer and `core/`. No two groups change the same code. G2 and G3 both touch BACKLOG lines only through dated notes. G4 ends under both line ceilings (`media-viewer.js` 9,935; combined 17,295), or each raise is asked first, with the number.
+- **Order on the shared files**: G1 changes unit tests and BACKLOG; G2 the strategic docs and DONE.md; G3 BACKLOG entries and `docs/ai-pro/`; G4, this week, only its own spec and plan. No two groups change the same code. G2 and G3 both touch BACKLOG lines only through dated notes.
 - **The hub's runner**: G1 proves each new test against its planted bug with the hub's runner (`C:\ai-pro-runs\mutants\run_hub_mutants.py`; its README gives the commands), which applies the mutant to a throwaway copy outside this checkout. Never apply a mutant in this checkout. The hub ran only the unit suite (`npx vitest run`, two tooling test files excluded); an E2E run with a mutant applied is new, and runs in the same throwaway copy.
 - **AI Pro pick-up of hub-written requests**: the `ai-pro` skill's step for results the hub wrote itself (a closed copy of the hub's request in this repo's `docs/ai-pro/`) is in the hub's 2026-12-20 hand-off to `claude-code-universal-config`, not yet in the live skill. If it is live when G1 closes, G1 writes the copies for rows 42, 43, 49, 61, 76, 80 and 87. If not, the BACKLOG entries G1 files cite the hub's request files, and the copies wait for the skill. **Done by G1 (2026-12-22)**: the step went live that day, and the seven copies are in `docs/ai-pro/`. Never edit anything in `~/Projects/ai-pro-hub`.
 - **Still running at the hub** (picked up when kept, at a later planning or when you say the results are in): a fifth planted-bug round (row 88), the downloaders and native-JXL reports (rows 64 and 67, Claude Duet) and the lossy-compression research (row 98, Deep Research).
@@ -19,8 +19,8 @@
 - **User-in-the-loop steps** (part of their groups; listed here so they are visible in one place):
   - **G1**: a stop-and-ask if any survivor is a bug in today's code rather than a missing test; the review level, asked with the diff's size.
   - **G2**: the year review and the 2027 plan are yours to steer: where the review lives, what 2027 aims at, and the v2 date under a lower-priority budget.
-  - **G4**: its plan's approval; any line-ceiling raise, asked with the number.
-  - **Sunday Dec 27**: the re-plan (rule 7). **From G1** (2026-12-22): rank the 16 tagged exempt entries (14 live bugs, 24 SP; 2 missing tests, 2 SP; the five without a size were sized on 2026-12-22, 11 SP) from the report in the [G1 plan § 5](../archive/plans/2026-12-20_g1-security-test-gaps.md#5-key-discoveries), which also lists the unverified entries to check first and **six open entries already fixed**, for closing. Pick up the hub's later planted-bug rounds, kept since this plan was written: rows 88, 106, 107 and 111.
+  - **G4**: its spec's and plan's approval. The test itself then needs your neutral ratings of a few hundred files, in January.
+  - **Sunday Dec 27**: the re-plan (rule 7). **January starts from block 1** of the [2027 plan](ROADMAP.md#2027-plan) (G2, 2026-12-23): the ranking test, then P4a, beside rule 3's first bug group. **From G1** (2026-12-22): rank the 16 tagged exempt entries (14 live bugs, 24 SP; 2 missing tests, 2 SP; the five without a size were sized on 2026-12-22, 11 SP) from the report in the [G1 plan § 5](../archive/plans/2026-12-20_g1-security-test-gaps.md#5-key-discoveries), which also lists the unverified entries to check first and **six open entries already fixed**, for closing. Pick up the hub's later planted-bug rounds, kept since this plan was written: rows 88, 106, 107 and 111.
   - **Rule 3 is split by what a bug can lose, from the Dec 27 re-plan** (**user ruling 2026-12-22**, on Claude's proposal after a side agent's note that 14 "always first" bugs could crowd out ideas; BACKLOG § Process Rules, rule 3, is rewritten). Not by how unusual the trigger is: that reasoning is how the 126 MB feature cache was lost.
     - **Always first: can lose something that cannot be rebuilt, or reach files outside the granted folders** — 8 bugs, 14 SP, in two groups. _Ratings and picks_ (6 SP): "A ratings save fails while another program blocks writing to `.bulk_rated.json`" (1), "A failed `releaseEngine` write is only logged" (1), "The quit's wait reads `_fileOpInFlight`…" (3), "File actions are not refused during the save at quit" (1). _Main's writer and folder checks_ (8 SP): "Two spellings of one folder get two tournament write chains" (3), "The atomic writer's in-place fallback…" (3), "Content reads: hand the canonical target to the handler" (1), "`canonicalize`: refuse a dangling link leaf" (1).
     - **Capped with the missing tests (one group, ~25% of a week), and never reaped as stale** — 6 bugs, 10 SP: the two missing size limits (4; a crash or a stall at worst; the hub's review rates them High and G1 Medium, the user kept Medium, 2026-12-22), the two that need hostile code already running in the page (2), and the two that lose only cached features the app can rebuild (4).
@@ -58,12 +58,13 @@
 - [ ] **The Fetch downloader research** — per 🔵 [2026-11-10] "Run the downloader research for the Fetch module: the 2026-10-22 session never ran". `docs/ai-pro/2026-11-30-fetch-downloader-research.md`, `docs/planning/BACKLOG.md` (2) — 🔵 [2026-11-10] manual testing, the user
 - [ ] **The near-duplicate threshold run** — per 🟤 [2026-10-27] "Group copies: find near-duplicates with DINOv2-small fp32, as a `similarity` grouper (v2 P4c)". `docs/ai-pro/2026-11-30-near-dup-threshold-colab.md`, `docs/planning/BACKLOG.md` (1.5) — 🟤 [2026-10-27], adopted by the user 2026-10-25 (🔵 under rule 1)
 
-### G4. v2 P2, shell part 1 🔵 — renderer shell — 6 SP
+### G4. The AI sort's ranking test 🔵 — research and tooling — 3 SP
 
-> **Fri Dec 25, only if there is room; otherwise the Sunday re-plan carries it.** The next v2 phase (ROADMAP "v2 P2 — shell part 1"): the side panel, the jobs tray (the progress card moves into it), and F1 tabs, straight from the v2 spec into this group, as P1a and P1b were. It is the first phase planned under a lower-priority budget, so its plan re-checks its ~6 SP. Both line ceilings stand (`media-viewer.js` 9,935; combined 17,295): a raise is asked first, with the number.
-> **Model:** start Opus · `medium` (the 5–7 SP row: real design in the shell's layout); `high` to write the spec and plan (edge cases likely: the progress card's owners move) → execute Sonnet · `medium` if the plan carries the design, `high` where verification matters; review thorough (`high`) — first guess; the plan confirms or revises it (WORKFLOW.md § 1.0)
+> **Fri Dec 25, only if there is room; otherwise the Sunday re-plan carries it.** Friday's part is the test's spec and plan. It opens block 1 of the [2027 plan](ROADMAP.md#2027-plan): every later step of the AI sort is judged by it. The test scores the models being compared on neutral ratings, files the user rates in an order neither model picked, and it adds clearance at 1% on held-out files from the folders already sorted.
+> **Withdrawn 2026-12-23**: this group was "v2 P2, shell part 1" (6 SP). By the user's order for 2027, the ideas come first, and P2 is now in block 2.
+> **Model:** start Opus · `medium` (the 3–4 SP row, Opus by design uncertainty: the sample's size and the training snapshot decide what the test can show); `high` to write the spec and plan → execute Sonnet · `medium` if the plan carries the design, `high` for checking the script against known answers (verification matters); review standard (`high`) — first guess; the plan confirms or revises it (WORKFLOW.md § 1.0)
 
-- [ ] **v2 P2, shell part 1** — per ROADMAP "v2 P2 — shell part 1" and the v2 spec. `media-viewer.js`, `core/`, `index.html`, `styles.css` (6) — 🔵 the v2 roadmap (user-adopted, PR #88)
+- [ ] **The ranking test** — per TODO 🟠 "Measure how well the AI sort puts would-be likes at the top, on the user's large collection". `prototypes/ai-sorting/real-folders.js` and its self-test; whether the app needs a shuffled order is for the spec (3, a guess) — 🔵 TODO 🟠 [2026-11-30], the user
 
 ---
 
@@ -96,10 +97,10 @@
 
 **Daily total**: ~4 SP
 
-### Friday, December 25 — Group copies, then P2 if there is room
+### Friday, December 25 — Group copies, then the ranking test if there is room
 
 - **[G3](#g3-our-own-ai-pro-results-fetch-and-group-copies-batch---research-pick-up--35-sp)** 🔵 — the near-duplicate threshold run; the PR (part 2 of 2).
-- **[G4](#g4-v2-p2-shell-part-1---renderer-shell--6-sp)** 🔵 — v2 P2's spec and plan, if there is room; otherwise the Sunday re-plan carries it.
+- **[G4](#g4-the-ai-sorts-ranking-test---research-and-tooling--3-sp)** 🔵 — the ranking test's spec and plan, if there is room; otherwise the Sunday re-plan carries it.
 - Closeout per group, **after its merge**: Summary-Table Status → `✅ <merge-SHA>`, the group's Daily-Schedule rows, and every BACKLOG/TODO entry it closed — in the closeout commit.
 
 **Daily total**: ~1.5 SP + G4 as far as it goes
@@ -113,9 +114,9 @@
 | G1  | Security and data-loss test gaps `[batch]` 🏆           | Main process and caches | 🟤 Auto (exempt, rule 3)    | 6      | 7        | Mon–Tue             | ✅ `bb3be1b` |
 | G2  | Close 2026, set up 2027 `[batch]`                      | Strategy and planning   | 🔵 User 3 · 🟡 Ops 2        | 2      | 5        | Wed–Thu             | ☐ Planned |
 | G3  | Our own AI Pro results: Fetch and group copies `[batch]` | Research pick-up      | 🔵 User                     | 2      | 3.5      | Thu–Fri             | ☐ Planned |
-| G4  | v2 P2, shell part 1 (if there is room)                 | Renderer shell          | 🔵 User                     | 1      | 6        | Fri → Sunday re-plan | ☐ Planned |
+| G4  | The AI sort's ranking test (if there is room)          | Research and tooling    | 🔵 User                     | 1      | 3        | Fri → Sunday re-plan | ☐ Planned |
 |     | **Total, G1–G3**                                       |                         |                             | **10** | **15.5** |                     |           |
-|     | **Total, with G4**                                     |                         |                             | **11** | **21.5** |                     |           |
+|     | **Total, with G4**                                     |                         |                             | **11** | **18.5** |                     |           |
 
 _Source legend: 🔵 User · 🟡 Ops · 🟤 Auto · ⚪ Overhead (exempt from the quota denominator; none this week). "Exempt, rule 3": data loss and security, outside the 🟤 caps (BACKLOG § Process Rules)._
 _Status cell on completion: `✅ <merge-SHA>`, the merge commit on `main` — never a bare `✅`, and no longer "PR #N": the public repository restarted PR numbers, which collide with the archive's #1–#104 ([PROJECT.md § Repository](../../PROJECT.md#repository)). Flip it in the closeout commit, which runs after the merge, together with the group's Daily-Schedule rows and every BACKLOG/TODO entry the group closed._
@@ -136,7 +137,7 @@ _Status cell on completion: `✅ <merge-SHA>`, the merge commit on `main` — ne
 - **Rule 3 split (superseded 2026-12-22 for the live bugs: see the Dec 27 re-plan bullet above; user, 2026-12-20, after a side agent's note that exempt work could crowd out ideas).** Live data-loss and security bugs stay first and uncapped; verified missing tests on such checks are capped at one group and ~25% of a week, from the Sunday Dec 27 re-plan, and what does not fit waits its turn, never reaped. This week's G1 stays as approved (7 of 15.5 SP, over that cap) and is the Weekly Challenge. Fewer planted-bug rounds for this repo is yours to raise in a hub session, if wanted.
 - **Overrun rule.** What slips first: G4 (to the Sunday re-plan), then G3's near-duplicate half. **Never trade away** G1's bar (each new test shown failing against its mutant, not only passing) to land it sooner, nor the refresh's date (about Dec 27).
 - **Risks.** (1) A survivor may be a bug in today's code, not only a missing test: G1 then grows, and a fix in `ipc-guard.js`, `path-grants.js` or `atomic-write.js` needs an `xhigh` review; G1 stops and asks first. (2) Gemini over-rates and can misquote code, and the hub's readings are first reads: each is checked before it is relied on. (3) G2 is a strategic pass; the last refresh took three review rounds (PR #91). (4) Two working days fall on Christmas Eve and Day; the Sunday re-plan absorbs a slower end of week.
-- **Not scheduled from TODO**: the three 🟠 AI-sort entries; G2's 2027 plan places them.
+- **Not scheduled from TODO**: two of the three 🟠 AI-sort entries, "Keep improving…" and "Close the train/score metadata gap…". G2's 2027 plan put all three in block 1 (2026-12-23), and the third, the ranking test, is G4.
 - **Branch / PR shape.** G1, G2 and G3 each through a PR on `GoodAlex223/media-viewer-public`; G4 with its own spec and plan when it starts. A merged PR is cited by its merge commit.
 - **Strategic docs.** No edits this pass; G2 runs the refresh, due about 2026-12-27.
 - **Reaps — nominated in the brainstorm, user-approved and executed 2026-12-20** (entry bodies deleted, tombstone rows in Rejected Ideas):
@@ -149,16 +150,16 @@ _Status cell on completion: `✅ <merge-SHA>`, the merge commit on `main` — ne
 
 ### Quota Check
 
-- 🔵 **User-Flagged SP**: 6.5 / 15.5 (**42%**) for G1–G3; 12.5 / 21.5 (**58%**) with G4. ⚠️ **Below the ≥50% floor unless G4 starts**: G1, exempt under rule 3, goes first and counts in the denominator. With G1 left out of it, 6.5 / 8.5 (76%). _Corrected at writing_: the approval message gave 8 of 16 (50%) and 14 of 22 (64%), a mis-sum (G1–G3 were 14.5); the sweep added to G1 afterwards (user, 2026-12-20) makes 15.5.
-- 🟡 **Operational SP**: 2 / 15.5 (**13%**); 2 / 21.5 (9%) with G4 — ✅ ≤25% (G2's refresh).
-- 🟤 **Auto-Generated SP**: 7 / 15.5 (**45%**) in **1 group**, all of it G1, which rule 3 puts outside the 🟤 caps (data loss and security). Capped 🟤 work: **0** — ✅ (rule 2: no debt rides along this week). Rule 3's cap on missing tests (one group, ~25%) starts at the Dec 27 re-plan; this week's G1 predates it.
+- 🔵 **User-Flagged SP**: 6.5 / 15.5 (**42%**) for G1–G3; 9.5 / 18.5 (**51%**) with G4 (G4 changed on 2026-12-23). ⚠️ **Below the ≥50% floor unless G4 starts**: G1, exempt under rule 3, goes first and counts in the denominator. With G1 left out of it, 6.5 / 8.5 (76%). _Corrected at writing_: the approval message gave 8 of 16 (50%) and 14 of 22 (64%), a mis-sum (G1–G3 were 14.5); the sweep added to G1 afterwards (user, 2026-12-20) makes 15.5.
+- 🟡 **Operational SP**: 2 / 15.5 (**13%**); 2 / 18.5 (11%) with G4 — ✅ ≤25% (G2's refresh).
+- 🟤 **Auto-Generated SP**: 7 / 15.5 (**45%**), or 7 / 18.5 (38%) with G4, in **1 group**, all of it G1, which rule 3 puts outside the 🟤 caps (data loss and security). Capped 🟤 work: **0** — ✅ (rule 2: no debt rides along this week). Rule 3's cap on missing tests (one group, ~25%) starts at the Dec 27 re-plan; this week's G1 predates it.
 - **Minimum group size**: ✅ every group is ≥2 SP.
-- **Daily capacity**: ~4–5 SP a day measured; 15.5 SP for G1–G3 over five days fits, 21.5 with G4 at the high end; G4 is what spills (rule 7).
+- **Daily capacity**: ~4–5 SP a day measured; 15.5 SP for G1–G3 over five days fits, and so does 18.5 with G4; G4 is what spills (rule 7).
 - **Cleanup Week status**: normal — Cleanup Weeks are retired for this repository (rule 2).
 - **Last Cleanup Week**: December 14–18, 2026 (the 7th; three of five groups, all merged Dec 9–10). No next one under rule 2.
 - **Weekly Reviews**: not this week (rule 6); next about January 4–8, 2027.
 - **Compliance**: ⚠️ deviation — 🔵 is 42% without G4, because rule 3 schedules the exempt G1 first; the floor is met once G4 starts. The planning prompt's every-week Weekly Reviews and its Cleanup-Week cadence are replaced for this repository by rules 6 and 2 (user rulings 2026-12-15 and 12-20).
-- _Denominator note_: Y = 15.5 SP (G1–G3), or 21.5 with G4; no ⚪ Overhead this week. No Deploy Window (auto-deploy: no). No owner queue (no OWNER-QUEUE.md). No night runner.
+- _Denominator note_: Y = 15.5 SP (G1–G3), or 18.5 with G4; no ⚪ Overhead this week. No Deploy Window (auto-deploy: no). No owner queue (no OWNER-QUEUE.md). No night runner.
 
 ---
 

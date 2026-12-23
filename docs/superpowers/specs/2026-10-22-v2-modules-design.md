@@ -124,7 +124,7 @@ G5 of Oct 19–23, still open on 2026-10-25); see §19.
 - **Embedded players or streaming remote content in the app window** (BACKLOG L259), and rating from links
   without downloading (L258's no-download variant). They conflict with the offline renderer (§9). L258's
   download-then-rate variant is covered by Fetch. **(C)**
-- **The Telegram bot / rating from a phone.** **(C)**
+- **The Telegram bot / rating from a phone.** **(C)** _Changed 2026-12-23, § 21._
 - **Auto-update and code signing.** Packaging itself is an optional last phase (P8); until then the app runs from
   source with `npm start`. **(C)**
 - **Tested macOS support.** It should run, but nobody tests it. **(C)** Windows and Linux are goals (G-8).
@@ -1131,7 +1131,7 @@ non-goal.
   for exact counts; modals capped at `min(520px, 90vw)`.
 - **UI zoom**: Ctrl + / − / 0 through `webFrame.setZoomFactor` (L261), persisted.
 - **Visual style**: unchanged. The existing token system (61 custom properties, dark glass) carries over. No light
-  theme in v2.
+  theme in v2. _Changed 2026-12-23, § 21._
 - **Command palette** (search every registered action): optional, last in the order (§14).
 
 ### 11.3 What does not change for the user
@@ -1450,7 +1450,7 @@ charters fix scope and the decisions those specs must honour.
   own browser-like identity. Nothing identifying (no email, account name or handle) is ever added to requests.
 - **Credentials**: optional per-site cookies through the tool's browser-cookie option or a cookies file the user
   picks. No passwords are stored (§9).
-- **Not in v2**: embedded players, scheduled feed watching, a Telegram bot, our own site scrapers.
+- **Not in v2**: embedded players, scheduled feed watching, a Telegram bot, our own site scrapers. _Changed 2026-12-23, § 21._
 - **`media_parser`'s code is not reused**: it is a generic `img`/`a` scraper with no timeouts, retries or safe
   writes, and its bot is Telegram-bound. Its loop and its session-file input carry over.
 - **Open to the downloader research**: engine choice per site class, the exact safe flag sets (ignore user
@@ -1595,6 +1595,8 @@ charters fix scope and the decisions those specs must honour.
 ## 14. Build order
 
 Rough story points; the project's estimates have run about 1.9× low (WEEKLY), so read the totals as a range.
+
+_The order and P4a's progress surface: changed 2026-12-23, § 21._
 
 | Phase | Scope | Host groups added | Exit criteria | SP |
 |---|---|---|---|---|
@@ -1796,13 +1798,13 @@ scripts), **D1** (v2 absorbs v2.0) and **D14** (fetch engines and the Inbox).
 | D11 | Existing per-folder file names, formats and settings keys are kept | §13 |
 | D12 | Tools are installed by the user and detected, never bundled or auto-updated; executables are granted only through main's dialog | §8.4 |
 | D13 | No secrets stored; cookies through the tools' own browser option or a user-picked file | §9 |
-| D14 | Fetch uses gallery-dl + yt-dlp (provisional) into one flat Inbox folder; no Telegram, no embedded players **(U)** for "use existing tools like gallery-dl" | §12.5 |
+| D14 | Fetch uses gallery-dl + yt-dlp (provisional) into one flat Inbox folder; no Telegram, no embedded players **(U)** for "use existing tools like gallery-dl". _Changed 2026-12-23, § 21._ | §12.5 |
 | D15 | Compression is re-implemented in the app (main + cjxl/djxl), not driven through the PowerShell scripts | §12.6 |
 | D16 | Compression swaps files in place, holding originals until "Finalize"; JPEG and PNG only; text-chunk PNGs skipped; each run opens with a measured preview of display time against space saved, because JPEG XL displays more slowly than JPEG and PNG | §12.6 |
 | D17 | Compression runs on the open folder only | §12.6 |
 | D18 | Similarity sort is the pilot module | §12.1 |
 | D19 | The build order in §14 | §14 |
-| D20 | The shell layout in §11.2: action bar, side panel, jobs tray, F1 tabs; style unchanged; dark theme only | §11.2 |
+| D20 | The shell layout in §11.2: action bar, side panel, jobs tray, F1 tabs; style unchanged; dark theme only. _Changed 2026-12-23, § 21._ | §11.2 |
 | D21 | ⛔ **Superseded 2026-11-11 (U): Windows only, from source; Linux and macOS untested (§ 21).** Was: Windows and Linux, from source, both tested at every phase exit **(U, 2026-10-22: the user may move to Linux, and others may use the public repo)**; macOS untested; packaging is an optional P8; no auto-update or code signing | §3, §4, §14, §15 |
 | D22 | End-to-end tests keep their assertions and reach moved state through `window.mediaViewer.modules[<id>]` (`testApi`); element IDs are kept when markup moves | §7.13, G-3 |
 | D23 | Every phase must show net renderer lines ≤ 0; a ratcheting blocking check is recommended to G5 | §11.1, §14 |
@@ -1940,3 +1942,4 @@ message. Folding that research in changed the following; everything else is as a
 | G-8, D21, §3, §14 (P1a), §15, §16, §19 item 5 | **Linux dropped (U, 2026-11-11, at weekly planning):** the user will not use the app on Linux in the near future, and a Linux run at every phase exit, with per-platform code in the later modules, made every phase longer. v2 is Windows only, from source; Linux and macOS are untested. P1a loses its Linux baseline (~2 SP; ~9 SP left, to be re-estimated by its plan). Where the text above still describes Linux runs, per-platform tool hints, Linux process-tree kill or trash, a Linux package for P8, or Linux README steps, it is superseded and kept as the record of the design. That design is parked in BACKLOG 🔵 [2026-11-11] "Linux support: parked until wanted". |
 | §5.1, §6.2, §6.4, §6.5, §7.1–7.3, §7.9, §7.13, §8.1, §8.2, §8.7, §10, §14 (P1a) | **v2 P1a plan (2026-11-11, [plan](../../archive/plans/2026-11-11_v2-p1a-module-host.md)), builder calls C1–C15:** <br>• C1: the `files` events and the history-entry stashes move to P1b; P1a's `files` group is `list()` only. <br>• C2: no existing folder file moves onto `folder-file-*` in P1a (reversed the same day with the user): the bulk ratings move once, in P4b, and core reserves today's five per-folder file names. <br>• C3: notifications move to `core/notifications.js`; `showNotification` delegates. <br>• C4: the Modules list is an F1 overlay section; P2 turns the sections into tabs. <br>• C5: the test modules live in `tests/e2e/fixtures/modules/`, a second root read only under both E2E variables; P1a ships no `modules/` folder. <br>• C6: manifests are strict: unknown keys are refused, and later-phase keys must be absent or empty until their phase widens the validator. Folder-file names are lower-case (NTFS folds case; security review). <br>• C7: one per-launch E2E state folder, `MV_E2E_STATE_DIR`. <br>• C8: `restart-app` is a send trusted by sender identity, sent only at the end of the renderer's close flow. <br>• C9: a store call checks its visit at the call: a write asked for while the visit is live, `onVisitEnd` included, reaches that folder (reconciles §7.9 with §6.3 rule 5), and the quit waits for it. <br>• C10: dependency prompts, badges and the first-launch notice wait for P1b+. <br>• C11: the extractor-helper BACKLOG entry moves to P1b. |
 | §7.6, §7.8, §7.14, §14 (P1b, P4b) | **v2 P1b design (2026-12-04, [design](2026-12-04-v2-p1b-similarity-module-design.md)):** <br>• the keyboard-shortcut group (§7.8) and BACKLOG "Extract ShortcutManager module" move to P4b (U): no shortcut starts a similarity sort, and the AI sort owns the real ones; <br>• the similarity module keeps its own run (press to commit, hashing, placement, caches, Cancel, Show), unlike §7.6's core-run sketch: its four sorters register with core by id and label (`host.sorting.registerSorter`) for P6a's menu, and `host.order.apply` returns its decline reason (`busy`, `acted`, …), which the module turns into its offer; P4b and P6b may still adopt core-run sorters; <br>• `features.onEmbeddingsToggled` and an order-change signal (`host.order.onWillChange`) are pulled forward from P4b, fired before the change's first await; <br>• a corrupt cache stays recomputable: for its two `cache`-kind files the module overwrites a read that does not parse, while any other `unreadable` read is never saved over (C). |
+| §3, §11.2, §12.2, §12.5, §14, D14, D19, D20 | **The 2027 plan (2026-12-23, [design](2026-12-23-g2-close-2026-plan-2027-design.md); dates in [ROADMAP](../../planning/ROADMAP.md#2027-plan)):** <br>• **the order (U)**: P4a, A1, P4b, P2, P3a, P3b, P4d, P5, P4c, P6a, P6b, P7, with the optional P8 after them. The user's ideas come first. A1 follows P4a because its gate is a re-check on fp32 vectors. <br>• **a new visual style (U)**, which reverses "unchanged" in §11.2 and D20: it is chosen with the user in a sketch of the whole app before P2, every screen built after it uses it, and the older screens are restyled by the end of P7. The dark theme stays the only one (C). <br>• **Telegram is no longer a non-goal (U)**: each user's own bot is built after P3b, beside v2 and not as part of it, so v2's scope and its "done when" do not grow by it. It has its own spec. Fetch still downloads without it (§12.5, D14). <br>• **P4a's background re-embedding shows in today's progress card (C)** and moves to the jobs tray in P2, which now comes later. <br>• **P4b runs before P3a's app-data store (C)**: the AI sort's model cache keeps today's own channels until the store exists, and A1's optional skip records wait for it. Checked by reading this spec (§8.3, §8.8), not the code; P4b's plan confirms it. |
