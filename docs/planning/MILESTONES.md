@@ -37,7 +37,7 @@ One milestone for each block of the [2027 plan](ROADMAP.md#2027-plan). Every dat
 
 **Risks**:
 
-- **Clearance may not reach the 25% target.** It is estimated at about 7% today and has not been measured. Then the better sort ships, the safe pile waits, and the plan moves on to Fetch
+- **Clearance may not reach the 25% target.** It has not been measured. The estimates are about 7% today and 11% for the best variant tried so far, and what the fp32 file adds on the user's folders is unknown. Then the better sort ships, the safe pile waits, and the plan moves on to Fetch
 - **The block waits on the user's ratings.** Without them the ranking test cannot decide between models
 - 8 of its 38 SP are guesses (the ranking test and the safe pile)
 
@@ -50,7 +50,7 @@ One milestone for each block of the [2027 plan](ROADMAP.md#2027-plan). Every dat
 
 - [ ] P2, P3a and P3b meet spec § 14: links → Inbox → rate
 
-**Dependencies**: the look of the whole app, sketched with the user before P2; the downloader research before P3b's plan (BACKLOG 🟤 [2026-10-25])
+**Dependencies**: the look of the whole app, sketched with the user before P2; the downloader research before P3b's plan (BACKLOG 🔵 [2026-11-10])
 
 **Risks**:
 

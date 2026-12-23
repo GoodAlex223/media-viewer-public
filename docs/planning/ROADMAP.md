@@ -44,15 +44,15 @@ About 143 SP in all. Why this order:
 - **The rest of the redesign comes last.** That is this order's price: the app keeps its weak look longest, and the user accepted it. Block 2's sketch limits it, since every screen built after it uses the new style.
 - **Fetch's date is provisional**: the downloader research (WEEKLY G3) can still move P3b.
 
-**The pace.** The dates assume about 6 SP a week on these blocks from 2027-01-04, with estimates about 1.9× too low: weeks from January 4 = SP so far × 1.9 ÷ 6. On top of the 6 SP come the always-first bugs of BACKLOG § Process Rules, rule 3 (8 bugs, 14 SP, at most one group a week), and small picks beside the blocks. When the plan slips, later blocks move and block 5 leaves the year first; no scope is cut to hold a date. The 2-month refresh re-dates the blocks from the pace measured since the last one.
+**The pace.** The dates assume about 6 SP a week on these blocks from 2027-01-04, with estimates about 1.9× too low: weeks from January 4 = SP so far × 1.9 ÷ 6. The 1.9 is the higher of the two overruns measured, in the weeks of October 12 and 19 (the other was 1.6). On top of the 6 SP come the always-first bugs of BACKLOG § Process Rules, rule 3 (8 bugs and 14 SP on 2026-12-23, at most one group a week), and small picks beside the blocks. When the plan slips, later blocks move and block 5 leaves the year first; no scope is cut to hold a date. The 2-month refresh re-dates the blocks from the pace measured since the last one.
 
 **The safe pile (block 1).** The user wants to filter a collection of 100,000 or more files without looking at each one, and calls losing a file they would have liked "real pain". So the target is a safe bottom as well as a strong top:
 
 - **The limit**: of the files the user would have liked, at most 1 in 100 lands in the pile they never look at.
 - **The measure, clearance at 1%**: with the cut at that limit, the share of the files the user would _not_ have kept that lie below it. It is measured per taste and never pooled.
-- **The target**: at least 25% on at least one real taste. Clearance has not been measured. If scores were bell-shaped, today's ranking would give an estimated 7%, and the ranking test replaces that estimate with a measured baseline.
+- **The target**: at least 25% on at least one real taste. Clearance has not been measured. If scores were bell-shaped, today's ranking (0.724 ROC AUC on the larger taste) would give an estimated 7%, the best variant tried so far (0.782) about 11%, and 25% would need about 0.88. The ranking test replaces these estimates with a measured baseline.
 - **The pile goes to a holding folder.** Nothing is deleted by itself, and the pile stays out of training until the user confirms it. Below 25% it does not ship: the better sort does, the pile waits, and the plan moves on to Fetch.
-- **It needs the user**: a few hundred neutral ratings, which decide between models.
+- **Where the numbers come from**: clearance is computed on held-out files from the folders the user has already sorted, since a few hundred ratings are too few to show a limit of 1 in 100. The user's part is a few hundred neutral ratings, files rated in an order no model picked. They check the clearance and decide between models.
 
 The user asked for a strict limit; the 1 in 100 and the 25% are Claude's figures, open to correction.
 
@@ -82,7 +82,7 @@ Work flows each planning session from [BACKLOG.md](BACKLOG.md) → [WEEKLY.md](W
 
 **Block 1, an AI sort to trust:**
 
-- **The ranking test**: how well the AI sort puts would-be likes at the top and unwanted files at the bottom, measured on the user's neutral ratings ([TODO.md](TODO.md) 🟠). It comes first, so that every later step has a baseline.
+- **The ranking test**: how well the AI sort puts would-be likes at the top and unwanted files at the bottom ([TODO.md](TODO.md) 🟠). Clearance comes from the folders already sorted; the user's neutral ratings check it and decide between models. It comes first, so that every later step has a baseline.
 - **v2 P4a — `features`**: CLIP in a utility process, with the fp32 file.
 - **A1 — the like-model learner fix**, with the metadata gap closed (spec § 12.3), shipped only if it passes its gate.
 - **v2 P4b — `ai-sort`**: the AI sort as a module, which absorbs MLManager's sort half.
@@ -90,7 +90,7 @@ Work flows each planning session from [BACKLOG.md](BACKLOG.md) → [WEEKLY.md](W
 
 ### Next
 
-- **Block 2, Fetch**: the sketch of the whole app's look with its new visual style, then **v2 P2** (the side panel, the jobs tray, F1 tabs), **P3a** (the job runner) and **P3b** (`fetch`: links → an Inbox folder → rate). P3b's plan waits for the downloader research (BACKLOG 🟤 [2026-10-25]).
+- **Block 2, Fetch**: the sketch of the whole app's look with its new visual style, then **v2 P2** (the side panel, the jobs tray, F1 tabs), **P3a** (the job runner) and **P3b** (`fetch`: links → an Inbox folder → rate). P3b's plan waits for the downloader research (BACKLOG 🔵 [2026-11-10]).
 - **Block 3, Telegram**: the user's own bot, to sort their files from a phone in the order the AI sort made.
 
 ### Later
@@ -158,7 +158,7 @@ The rows stand in the 2027 plan's order, not the spec's (v2 spec § 21, 2026-12-
 
 **Target**: mid-November 2027 (soft), the end of the 2027 plan's block 5, at the pace stated there.
 
-> **Superseded 2026-12-23**: the earlier target, about May 2027, assumed v2 would take ~12 SP of each normal week (user ruling 2026-10-28). Since 2026-12-15 this is a lower-priority project, planned at about 6 SP a week, and the user's ideas outside v2 share that pace.
+> **Superseded 2026-12-23**: the earlier target, about May 2027, assumed v2 would take ~12 SP of each normal week (user ruling 2026-10-28). Since 2026-12-15 this is a lower-priority project, with about 6 SP a week for the 2027 plan's blocks, which hold the user's ideas outside v2 as well.
 
 ### v2.0 — Modularization ↪ Absorbed into v2 (2026-10-27)
 

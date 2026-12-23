@@ -43,7 +43,7 @@ Provide the most efficient desktop tool for collecting, reviewing, rating and ke
 **Key Results**:
 | Key Result | Target | Current | Status |
 |------------|--------|---------|--------|
-| Clearance at 1%: of the files the user would not have kept, the share that can leave unseen while at most 1 in 100 would-be likes goes with them. Measured per taste, never pooled | At least 25% on at least one real taste (Claude's figures, open to correction) | Not measured; estimated at about 7% from today's ranking (0.724 ROC AUC on the larger taste) | 🔴 |
+| Clearance at 1%: of the files the user would not have kept, the share that can leave unseen while at most 1 in 100 would-be likes goes with them. Computed on held-out files from the folders already sorted, per taste, never pooled | At least 25% on at least one real taste (Claude's figures, open to correction) | Not measured; estimated at about 7% from today's ranking (0.724 ROC AUC on the larger taste) | 🔴 |
 | The ranking test run on the user's neutral ratings | Run, with today's model as the baseline | Not started | 🔴 |
 | The safe pile: files below the cut go to a holding folder | Shipped, or its wait recorded with the number | Not started | 🔴 |
 
