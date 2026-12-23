@@ -41,7 +41,7 @@ One milestone for each block of the [2027 plan](ROADMAP.md#2027-plan). Every dat
 - **Clearance may not reach the 25% target.** It has not been measured. The estimates are about 7% today and 11% for the best variant tried so far, and what the fp32 file adds on the user's folders is unknown. Then the better sort ships, the safe pile waits, and the plan moves on to Fetch
 - **The block waits on the user's ratings.** Without them the ranking test cannot decide between models
 - **The January stop can reorder the plan.** If the user starts Fetch first, this date and the ones after it are re-dated then
-- 8 of its 38 SP are guesses (the ranking test and the safe pile)
+- 11 of its 38 SP are guesses (the ranking test, A1 and the safe pile). A1's 3 is likely low: it counts the scaling and the solver, not the metadata fix, ranking by margin, a limit on the ~50 s fit or the gate's re-check. A1's plan re-sizes it
 
 ### 🎯 Fetch (block 2)
 
@@ -66,6 +66,8 @@ One milestone for each block of the [2027 plan](ROADMAP.md#2027-plan). Every dat
 **Definition of Done**:
 
 - [ ] From a phone, the user sorts one of their folders in AI order, and every action and undo matches what the desktop would do
+- [ ] Fetch's Inbox works as a source, beside the user's folders
+- [ ] Anyone but the bot's owner is refused, shown by a test
 
 **Dependencies**: P4b (scores, guarded file actions) and P3a (programs with network access); Fetch, for the Inbox as a source
 
@@ -98,7 +100,7 @@ One milestone for each block of the [2027 plan](ROADMAP.md#2027-plan). Every dat
 **Definition of Done**:
 
 - [ ] P1a–P7 meet their exit criteria (spec § 14); P8 packaging is optional
-- [ ] `media-viewer.js` below 6,000 lines by the end of P7, and the renderer plus `core/*.js` below 11,945 lines (§ 11.1)
+- [ ] `media-viewer.js` below 6,000 lines by the end of P7, and the combined count (the renderer, `core/*.js` and the root-level renderer files, 17,295 on 2026-12-23) below 11,945 lines (§ 11.1; GOALS G-7)
 - [ ] Unit and E2E suites green on Windows at every phase exit (Linux, G-8, dropped 2026-11-11 by user ruling)
 - [ ] `CLAUDE.md` rules for moved code live in path-scoped `.claude/rules/` files (§ 14, D24)
 - [ ] The older screens carry the new look

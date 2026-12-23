@@ -28,7 +28,7 @@ Every date is soft. Story points are the v2 spec's (§ 14), except those marked 
 
 | Block | What | SP | Soft date |
 | ----- | ---- | -- | --------- |
-| **1. An AI sort to trust** | The ranking test (3, guess) → P4a `features`, with CLIP fp32 (15) → A1, with the metadata gap closed (3) → P4b, the `ai-sort` module (12) → the safe pile (5, guess) | 38 | end of March |
+| **1. An AI sort to trust** | The ranking test (3, guess) → P4a `features`, with CLIP fp32 (15) → A1, with the metadata gap closed (3, guess) → P4b, the `ai-sort` module (12) → the safe pile (5, guess) | 38 | end of March |
 | **2. Fetch** | The look of the whole app, its new visual style included, sketched with the user (2, guess) → P2, side panel and jobs tray (6) → P3a, job runner (8) → P3b, `fetch` (9) | 25 | late May (provisional) |
 | **3. Telegram** | The user's own bot (13, guess) | 13 | late June |
 | **4. Compression** | P4d, JPEG XL decode pool (4) → P5, `compression` (16) | 20 | early August |
@@ -36,7 +36,7 @@ Every date is soft. Story points are the v2 spec's (§ 14), except those marked 
 
 About 143 SP in all. Why this order:
 
-- **A1 comes after P4a**: its recorded gate is a re-check on the fp32 vectors P4a brings (BACKLOG 🟤 [2026-11-06]).
+- **A1 comes after P4a**: its recorded gate is a re-check on the fp32 vectors P4a brings (BACKLOG 🟤 [2026-11-06]). Its 3 SP is a guess, and likely low: it counts the scaling and the solver, not the metadata fix, ranking by margin, a limit on the fit's time or the re-check. A1's plan re-sizes it.
 - **P4a runs before P2**: its background re-embedding shows in today's progress card, and moves to the jobs tray in P2.
 - **P4b runs before P3a**, which brings the per-module app-data store: until then the AI sort's model cache keeps today's own channels, and A1's optional skip records wait. P4b's plan confirms this against the code.
 - **Telegram needs P4b and P3a**: the AI sort's scores and guarded file actions, and a program with network access. Fetch comes first so that its Inbox can be one of the bot's sources.
@@ -54,7 +54,7 @@ About 143 SP in all. Why this order:
 - **The pile goes to a holding folder.** Nothing is deleted by itself, and the pile stays out of training until the user confirms it. Below 25% it does not ship: the better sort does, the pile waits, and the plan moves on to Fetch.
 - **Where the numbers come from**: clearance is computed on held-out files from the folders the user has already sorted, since a few hundred ratings are too few to show a limit of 1 in 100. The user's part is a few hundred neutral ratings, files rated in an order no model picked. They check the clearance and decide between models.
 
-**A stop after the ranking test (user, 2026-12-23).** In January, once the test has measured clearance, the user sees the number before P4a starts and decides: go on with block 1, or start Fetch first. P4a and P4b, 27 of the block's 38 SP, are needed by Telegram and compression in any case, so what the number decides is mainly their place in the order and whether A1 and the safe pile are worth their 8 SP.
+**A stop after the ranking test (user, 2026-12-23).** In January, once the test has measured clearance, the user sees the number before P4a starts and decides: go on with block 1, or start Fetch first. P4a and P4b, 27 of the block's 38 SP, are needed by Telegram and compression in any case, so what the number decides is mainly their place in the order and whether A1 and the safe pile are worth their 8 SP, both guesses.
 
 The user asked for a strict limit; the 1 in 100 and the 25% are Claude's figures, open to correction.
 

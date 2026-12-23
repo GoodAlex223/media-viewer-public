@@ -150,7 +150,7 @@ _Status cell on completion: `✅ <merge-SHA>`, the merge commit on `main` — ne
 
 ### Quota Check
 
-- 🔵 **User-Flagged SP**: 6.5 / 15.5 (**42%**) for G1–G3; 9.5 / 18.5 (**51%**) with G4 (G4 changed on 2026-12-23). ⚠️ **Below the ≥50% floor unless G4 starts**: G1, exempt under rule 3, goes first and counts in the denominator. With G1 left out of it, 6.5 / 8.5 (76%). _Corrected at writing_: the approval message gave 8 of 16 (50%) and 14 of 22 (64%), a mis-sum (G1–G3 were 14.5); the sweep added to G1 afterwards (user, 2026-12-20) makes 15.5.
+- 🔵 **User-Flagged SP**: 6.5 / 15.5 (**42%**) for G1–G3; 9.5 / 18.5 (**51%**) with all of G4 (G4 changed on 2026-12-23). ⚠️ **Below the ≥50% floor this week, even if Friday's part of G4 is done**: only its spec and plan are due, about 1 of its 3 SP (an estimate), which gives 7.5 / 16.5 (45%). G1, exempt under rule 3, goes first and counts in the denominator. With G1 left out of it, 6.5 / 8.5 (76%). _Corrected at writing_: the approval message gave 8 of 16 (50%) and 14 of 22 (64%), a mis-sum (G1–G3 were 14.5); the sweep added to G1 afterwards (user, 2026-12-20) makes 15.5.
 - 🟡 **Operational SP**: 2 / 15.5 (**13%**); 2 / 18.5 (11%) with G4 — ✅ ≤25% (G2's refresh).
 - 🟤 **Auto-Generated SP**: 7 / 15.5 (**45%**), or 7 / 18.5 (38%) with G4, in **1 group**, all of it G1, which rule 3 puts outside the 🟤 caps (data loss and security). Capped 🟤 work: **0** — ✅ (rule 2: no debt rides along this week). Rule 3's cap on missing tests (one group, ~25%) starts at the Dec 27 re-plan; this week's G1 predates it.
 - **Minimum group size**: ✅ every group is ≥2 SP.
@@ -158,7 +158,7 @@ _Status cell on completion: `✅ <merge-SHA>`, the merge commit on `main` — ne
 - **Cleanup Week status**: normal — Cleanup Weeks are retired for this repository (rule 2).
 - **Last Cleanup Week**: December 14–18, 2026 (the 7th; three of five groups, all merged Dec 9–10). No next one under rule 2.
 - **Weekly Reviews**: not this week (rule 6); next about January 4–8, 2027.
-- **Compliance**: ⚠️ deviation — 🔵 is 42% without G4, because rule 3 schedules the exempt G1 first; the floor is met once G4 starts. The planning prompt's every-week Weekly Reviews and its Cleanup-Week cadence are replaced for this repository by rules 6 and 2 (user rulings 2026-12-15 and 12-20).
+- **Compliance**: ⚠️ deviation — 🔵 is 42% without G4, because rule 3 schedules the exempt G1 first; Friday's part of G4 brings it to about 45%, still under the floor. The planning prompt's every-week Weekly Reviews and its Cleanup-Week cadence are replaced for this repository by rules 6 and 2 (user rulings 2026-12-15 and 12-20).
 - _Denominator note_: Y = 15.5 SP (G1–G3), or 18.5 with G4; no ⚪ Overhead this week. No Deploy Window (auto-deploy: no). No owner queue (no OWNER-QUEUE.md). No night runner.
 
 ---
