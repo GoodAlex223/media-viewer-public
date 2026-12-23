@@ -2,7 +2,7 @@
 
 Long-term vision, active themes, and releases.
 
-**Last Updated**: 2026-12-06 <!-- G1 closeout: v2 P1b done (public PR #2, merge `fa24bad`), ahead of its Dec 7–11 week; a status edit only. --> <!-- Prior (2026-12-03): Weekly planning (Dec 7–11, written 2026-12-03): a status edit only, not a refresh. P1b is scheduled for Dec 7–11 (WEEKLY G1), a week after its Nov 30 slot; the renderer count is re-measured (11,674); the small-tasks list records the research harness's outcome and A1's chain. The 2-month clock still runs from 2026-10-27. --> <!-- Prior (2026-11-14): G1 closeout: v2 P1a done (PR #100, merge `4008890`), ahead of its week; a status edit only. Before: 2026-11-11 — Weekly planning (Nov 16–20, written 2026-11-11): a status edit only, not a refresh. v2 P1a is scheduled for Nov 16–20 (WEEKLY G1), two weeks after its earliest slot: Cleanup Week #5 spilled through Nov 6, and Nov 9–13 had no plan. Later the same day, by user ruling, Linux was dropped from v2 (G-8, spec D21): v2 is Windows only, and the Linux design is parked in BACKLOG. The 2-month clock still runs from 2026-10-27. --> <!-- Prior (2026-10-30): G2 closeout (PR #94, merge 2b4f5e8): a status edit only. The blocking renderer line ratchet is built (lines 34 and 96), and the LICENSE file (G1, PR #93) is marked done beside it. --> <!-- Prior (2026-10-28): Weekly planning (Cleanup Week #5, Oct 26–30): a status edit only, not a refresh. v2's weekly 🔵 share is set to ~12 SP ("Most", user ruling 2026-10-28), so the v2 date moves to about May 2027. The 2-month clock still runs from 2026-10-27. --> <!-- G5 strategic-doc refresh (plan 2026-10-27_g5-strategic-doc-refresh.md): v2 replaces the v2.0 release (v2 spec D1), the board follows the spec's § 14 build order, and two drained notes are added, by the user's rulings of 2026-10-27. The 2-month clock restarts here. Earlier: 2026-10-09 was a status flip only, not a refresh. -->
+**Last Updated**: 2026-12-23 <!-- G2, close 2026 and set up 2027 (plan 2026-12-23_g2-close-2026-plan-2027.md): a refresh. The 2027 plan is new, the board and the v2 phases follow its order, and v2 complete moves from about May to mid-November 2027, by the user's rulings of 2026-12-23. The 2-month clock restarts here. --> <!-- Prior (2026-12-06): G1 closeout: v2 P1b done (public PR #2, merge `fa24bad`), ahead of its Dec 7–11 week; a status edit only. -->
 
 ---
 
@@ -15,38 +15,92 @@ Make Media Viewer the most efficient tool for collecting, reviewing, rating and 
 ## Current Phase
 
 **Phase**: v2 — modules and redesign ([v2 spec](../superpowers/specs/2026-10-22-v2-modules-design.md))
-**Focus**: Build v2 inside the working app, one shippable phase at a time (no rewrite), with the renderer shrinking in every phase and the 24k-folder gains held
-**Timeline**: Nov 2026 – about May 2027 (soft). The date assumes v2 takes ~12 SP of each normal week's 🔵 share (user ruling 2026-10-28; § Releases, the v2 Target note)
+**Focus**: Block 1 of the [2027 plan](#2027-plan), an AI sort to trust. v2 is still built inside the working app, one shippable phase at a time (no rewrite), with the renderer shrinking in every phase and the 24k-folder gains held
+**Timeline**: Nov 2026 to about mid-November 2027 (soft). The date assumes about 6 SP a week on the plan's blocks from 2027-01-04, and estimates about 1.9× too low (§ 2027 Plan, The pace)
+
+---
+
+## 2027 Plan
+
+The user's ideas lead 2027, four above all: a precise AI sort trained on the user's folders, fetching, compression and Telegram (user, 2026-12-23). They come first and the rest of v2 follows, an order the user chose over keeping v2's own and over starting with the redesign. The review of 2026 behind it is [YEAR-2026.md](YEAR-2026.md); the reasoning is in the [plan's design](../superpowers/specs/2026-12-23-g2-close-2026-plan-2027-design.md).
+
+Every date is soft. Story points are the v2 spec's (§ 14), except those marked "guess", which nobody has estimated properly yet.
+
+| Block | What | SP | Soft date |
+| ----- | ---- | -- | --------- |
+| **1. An AI sort to trust** | The ranking test (3, guess) → P4a `features`, with CLIP fp32 (15) → A1, with the metadata gap closed (3) → P4b, the `ai-sort` module (12) → the safe pile (5, guess) | 38 | end of March |
+| **2. Fetch** | The look of the whole app, its new visual style included, sketched with the user (2, guess) → P2, side panel and jobs tray (6) → P3a, job runner (8) → P3b, `fetch` (9) | 25 | late May (provisional) |
+| **3. Telegram** | The user's own bot (13, guess) | 13 | late June |
+| **4. Compression** | P4d, JPEG XL decode pool (4) → P5, `compression` (16) | 20 | early August |
+| **5. Finish v2** | P4c, Group copies (4); P6a, control registry (10); P6b, the `tournament` module (10); P7, finish (13–18); the older screens restyled (8, guess) | about 47.5 | mid-November |
+
+About 143 SP in all. Why this order:
+
+- **A1 comes after P4a**: its recorded gate is a re-check on the fp32 vectors P4a brings (BACKLOG 🟤 [2026-11-06]).
+- **P4a runs before P2**: its background re-embedding shows in today's progress card, and moves to the jobs tray in P2.
+- **P4b runs before P3a**, which brings the per-module app-data store: until then the AI sort's model cache keeps today's own channels, and A1's optional skip records wait. P4b's plan confirms this against the code.
+- **Telegram needs P4b and P3a**: the AI sort's scores and guarded file actions, and a program with network access. Fetch comes first so that its Inbox can be one of the bot's sources.
+- **Compression comes after `features` and `ai-sort` are modules**, as spec § 14 already requires.
+- **The rest of the redesign comes last.** That is this order's price: the app keeps its weak look longest, and the user accepted it. Block 2's sketch limits it, since every screen built after it uses the new style.
+- **Fetch's date is provisional**: the downloader research (WEEKLY G3) can still move P3b.
+
+**The pace.** The dates assume about 6 SP a week on these blocks from 2027-01-04, with estimates about 1.9× too low: weeks from January 4 = SP so far × 1.9 ÷ 6. On top of the 6 SP come the always-first bugs of BACKLOG § Process Rules, rule 3 (8 bugs, 14 SP, at most one group a week), and small picks beside the blocks. When the plan slips, later blocks move and block 5 leaves the year first; no scope is cut to hold a date. The 2-month refresh re-dates the blocks from the pace measured since the last one.
+
+**The safe pile (block 1).** The user wants to filter a collection of 100,000 or more files without looking at each one, and calls losing a file they would have liked "real pain". So the target is a safe bottom as well as a strong top:
+
+- **The limit**: of the files the user would have liked, at most 1 in 100 lands in the pile they never look at.
+- **The measure, clearance at 1%**: with the cut at that limit, the share of the files the user would _not_ have kept that lie below it. It is measured per taste and never pooled.
+- **The target**: at least 25% on at least one real taste. Clearance has not been measured. If scores were bell-shaped, today's ranking would give an estimated 7%, and the ranking test replaces that estimate with a measured baseline.
+- **The pile goes to a holding folder.** Nothing is deleted by itself, and the pile stays out of training until the user confirms it. Below 25% it does not ship: the better sort does, the pile waits, and the plan moves on to Fetch.
+- **It needs the user**: a few hundred neutral ratings, which decide between models.
+
+The user asked for a strict limit; the 1 in 100 and the 25% are Claude's figures, open to correction.
+
+**Telegram (block 3).** Each user creates and runs their own bot, for their own data, with one owner and no other users. The main use is sorting media from a phone in the order the AI sort made, from one of the user's folders or from Fetch's Inbox. Like, Dislike, Skip and Undo act on the real files on the PC, through the same guard as the desktop. The PC must be on, and every file viewed passes through Telegram's servers. The bot gets its own spec, which settles who may command it and where its token is kept. This lifts two recorded non-goals, GOALS' "Mobile support" and v2 spec § 3's Telegram bot (user, 2026-12-23). There is still no mobile app.
+
+**What counts as v2.** _v2 complete_ is still P1a–P7, plus the new look. The ranking test, the safe pile, the sketch and Telegram run beside the phases, as A1 already does.
+
+**What 2027 does not hold.** The largest ones, so that nobody reads "all my ideas" into the plan. Every open 🔵 entry that no block names stays in [BACKLOG.md](BACKLOG.md), and comes in only if the pace allows or as a small pick beside a block:
+
+- text search;
+- lossy compression, and compression driven by the AI score;
+- modules or models kept outside this repository;
+- custom rating layouts and thumbnails;
+- several ranked like and dislike folders;
+- saved, named models, and packaging the AI sort for other people;
+- a Delete button and the storage-triage queue;
+- showing media from links without downloading it;
+- a faster graph-build phase in the similarity sort.
 
 ---
 
 ## Theme Board
 
-Work flows each planning session from [BACKLOG.md](BACKLOG.md) → [WEEKLY.md](WEEKLY.md); this board is the strategic map of where the themes sit, not a duplicate task list. The v2 phase IDs (P1a, P1b, …) are the spec's § 14 rows.
+Work flows each planning session from [BACKLOG.md](BACKLOG.md) → [WEEKLY.md](WEEKLY.md); this board is the strategic map of where the themes sit, not a duplicate task list. The v2 phase IDs (P1a, P1b, …) are the spec's § 14 rows, and the blocks are the 2027 plan's above.
 
 ### Now
 
-- ✅ **v2 P1a — the module host**: done 2026-11-14 (PR #100, merge `4008890`), ahead of its week (Nov 16–20): the manifest, registry and loader; failure isolation; the Modules section in F1; checks M-1 and M-2; Windows only (Linux dropped 2026-11-11, user ruling). Then P1b.
-- ✅ **v2 P1b — the `similarity` module**: done 2026-12-06 (public PR #2, merge `fa24bad`; its PR 1, the host groups, `bbb91f4`), ahead of its week (Dec 7–11): the similarity sort runs as the first module, `modules/similarity/`, with the same orders, absorbing the planned SortingManager extraction; `media-viewer.js` 11,674 → 9,911. **Next: P2, shell part 1.**
-- **Small tasks, any week, before or beside P1a**:
-  - the AI research harness on the user's own like/dislike folders, with only overall numbers committed (✅ run 2026-11-06, the archive's PR #97: the outcome was _wait_);
-  - then **A1**, the like-model learner fix (spec § 12.3); since 2026-11-30 a chain in [TODO.md](TODO.md) 🟠: the ranking test on neutral ratings first, then A1 with the metadata gap closed, shipped only if it passes;
-  - the LICENSE file (✅ done 2026-10-30, Cleanup Week #5 G1, PR #93);
-  - the blocking renderer line ratchet (user ruling 2026-10-27, spec D23), in place before P1a's PR merges so P1a is its first measured phase (✅ built 2026-10-30, Cleanup Week #5 G2, PR #94: `scripts/check-line-ratchet.js`, ceiling 11,529, then 11,597 by G3's explicit raise on 2026-11-03, PR #95).
+**Block 1, an AI sort to trust:**
+
+- **The ranking test**: how well the AI sort puts would-be likes at the top and unwanted files at the bottom, measured on the user's neutral ratings ([TODO.md](TODO.md) 🟠). It comes first, so that every later step has a baseline.
+- **v2 P4a — `features`**: CLIP in a utility process, with the fp32 file.
+- **A1 — the like-model learner fix**, with the metadata gap closed (spec § 12.3), shipped only if it passes its gate.
+- **v2 P4b — `ai-sort`**: the AI sort as a module, which absorbs MLManager's sort half.
+- **The safe pile**: files the AI is sure the user would not keep, moved to a holding folder.
 
 ### Next
 
-- **v2 P2 — shell part 1**: the side panel, the jobs tray (the progress card moves into it), and F1 tabs.
-- **v2 P3a/P3b — the job runner, then `fetch`**: links → an Inbox folder → rate. Its plan waits for the downloader research (BACKLOG 🟤 [2026-10-25]).
-- **v2 P4a–P4d — `features`, `ai-sort`, Group copies and the JPEG XL decode pool**: CLIP in a utility process with fp32, then the AI sort as a module, which absorbs MLManager's sort half. P3 and P4 may swap if the AI work becomes more urgent (spec § 14).
+- **Block 2, Fetch**: the sketch of the whole app's look with its new visual style, then **v2 P2** (the side panel, the jobs tray, F1 tabs), **P3a** (the job runner) and **P3b** (`fetch`: links → an Inbox folder → rate). P3b's plan waits for the downloader research (BACKLOG 🟤 [2026-10-25]).
+- **Block 3, Telegram**: the user's own bot, to sort their files from a phone in the order the AI sort made.
 
 ### Later
 
-- **v2 P5 — `compression`**: lossless JPEG XL in place, revertible until Finalize. It ports the user's `media_compression` idea, re-implemented in the app.
-- **v2 P6a/P6b — the control registry, then `tournament`**: the [2026-05-25] UI-architecture overhaul (mode-aware controls, the z-index scale) lands here, then tournament mode moves out.
-- **v2 P7 — finish**: the responsive pass, UI zoom, the CompareManager core split, and installing renderer-only modules from a file. `media-viewer.js` ends below 6,000 lines.
+- **Block 4, compression**: **v2 P4d** (the JPEG XL decode pool), then **P5** (`compression`: lossless JPEG XL in place, revertible until Finalize). It ports the user's `media_compression` idea, re-implemented in the app.
+- **Block 5, finish v2**: **P4c** (Group copies); **P6a** and **P6b** (the control registry, which carries the [2026-05-25] UI-architecture overhaul, then `tournament`); **P7** (the responsive pass, UI zoom, the CompareManager core split, installing renderer-only modules from a file), with the older screens restyled. `media-viewer.js` ends below 6,000 lines.
 - **v2 P8 — packaging (optional)**: an installer for Windows (Linux dropped 2026-11-11).
 - **Progressive loading** — thumbnail / lowest-quality-first display while full media loads. BACKLOG [2026-04-08]. Not part of v2.
+
+> **Drained on 2026-12-23**: v2's pilot and the small tasks beside it. **P1a**, the module host, 2026-11-14 (PR #100, merge `4008890`). **P1b**, the `similarity` module, 2026-12-06 (public PR #2, merge `fa24bad`), which absorbed the planned SortingManager extraction. The AI research harness on the user's own folders, 2026-11-06 (PR #97; its outcome was _wait_). The LICENSE file, 2026-10-30 (PR #93). The blocking line ratchet, 2026-10-30 (PR #94). A1, listed beside them, is block 1's.
 
 > **Moved into v2 on 2026-10-27**: the _add-on / extension system_ (Later) was designed as v2 (PR #88, merge `dc92eae`), and its steps are v2's phases above. Platform integrations and link-based rating became `fetch` (P3b), and the compression port became `compression` (P5). The _UI architecture overhaul_ (Next) became P2, P6a and P7.
 
@@ -78,27 +132,33 @@ Shipped far beyond the v1.1 scope (Feb–Aug 2026): Tournament mode (Swiss engin
 
 **Theme**: A small core with first-party modules that can be switched on and off, a module host, and a redesigned shell, built incrementally inside the working app ([v2 spec](../superpowers/specs/2026-10-22-v2-modules-design.md) § 2)
 **Status**: 🔄 In Progress — P0 (the prerequisites) done 2026-10-27; P1a done 2026-11-14 (PR #100); P1b done 2026-12-06 (public PR #2)
-**Done when**: P1a–P7 meet their exit criteria (spec § 14; P8 is optional), with `media-viewer.js` below 6,000 lines and the unit and E2E suites green on Windows at every phase exit (Linux dropped 2026-11-11, user ruling).
+**Done when**: P1a–P7 meet their exit criteria (spec § 14; P8 is optional), with `media-viewer.js` below 6,000 lines, the older screens in the new look (user, 2026-12-23) and the unit and E2E suites green on Windows at every phase exit (Linux dropped 2026-11-11, user ruling).
 
 | Phase | Scope | Status |
 | ----- | ----- | ------ |
 | P0 Prerequisites | G2 PR 2 merged (PR #87); the spec approved (2026-10-22, merged in PR #88); the board change and the § 19 BACKLOG entries (G5) | ✅ Done 2026-10-27 |
 | P1a | Module host | ✅ Done 2026-11-14 (PR #100, merge `4008890`) |
 | P1b | `similarity` (the pilot) | ✅ Done 2026-12-06 (public PR #2, merge `fa24bad`) |
-| P2 | Shell part 1: side panel, jobs tray, F1 tabs | ⬜ Planned |
-| P3a / P3b | Job runner and tools / `fetch` | ⬜ Planned |
-| A1 | The like-model learner fix (any time, outside the phases) | ⬜ Planned |
-| P4a–P4d | `features` / `ai-sort` / Group copies / JPEG XL decode pool | ⬜ Planned |
-| P5 | `compression` | ⬜ Planned |
-| P6a / P6b | Control registry / `tournament` | ⬜ Planned |
-| P7 | Finish: responsive pass, UI zoom, CompareManager, install from a file | ⬜ Planned |
+| P4a | `features`, with CLIP fp32 | ⬜ Planned (block 1) |
+| A1 | The like-model learner fix (outside the phases; its gate needs P4a's fp32 vectors) | ⬜ Planned (block 1) |
+| P4b | `ai-sort` | ⬜ Planned (block 1) |
+| P2 | Shell part 1: side panel, jobs tray, F1 tabs | ⬜ Planned (block 2) |
+| P3a / P3b | Job runner and tools / `fetch` | ⬜ Planned (block 2) |
+| P4d | JPEG XL decode pool | ⬜ Planned (block 4) |
+| P5 | `compression` | ⬜ Planned (block 4) |
+| P4c | Group copies | ⬜ Planned (block 5) |
+| P6a | Control registry | ⬜ Planned (block 5) |
+| P6b | `tournament` | ⬜ Planned (block 5) |
+| P7 | Finish: responsive pass, UI zoom, CompareManager, install from a file; the older screens restyled in the new look | ⬜ Planned (block 5) |
 | P8 | Packaging (optional) | ⬜ Optional |
 
-**Every phase** shows net `wc -l media-viewer.js` ≤ 0 in its PR (spec § 11.1), enforced by the blocking line ratchet (in place since 2026-10-30, PR #94: a pre-push check on the merge into `origin/main`; since G2, 2026-12-06, a second ceiling counts the renderer plus `core/`, starting at 11,543). `media-viewer.js` was 11,529 lines at `1017a9a` (2026-10-27), 11,597 after G3 (2026-11-03), and 11,674 on 2026-12-03, after the rating-data tail's fixes (six approved raises).
+The rows stand in the 2027 plan's order, not the spec's (v2 spec § 21, 2026-12-23).
 
-**Target**: about May 2027 (soft) — about 131–136 SP nominal, with estimates historically ~1.9× low (spec § 14, whose end-of-Q1 date assumed the whole 🔵 share)
+**Every phase** shows net `wc -l media-viewer.js` ≤ 0 in its PR (spec § 11.1), enforced by the blocking line ratchet (in place since 2026-10-30, PR #94: a pre-push check on the merge into `origin/main`). A second ceiling counts the renderer plus `core/` (since 2026-12-06) and the root-level renderer files (since 2026-12-10). On 2026-12-23 `media-viewer.js` is 9,935 lines and the combined count 17,295 ([GOALS.md](GOALS.md) G-7); the renderer was 11,674 before P1b.
 
-> **The date assumes v2 takes ~12 SP of each normal week's ~17 user-flagged SP** (user ruling 2026-10-28, at Cleanup Week #5's planning: the "Most" option). The other ~5 SP stay for 🔵 picks outside v2, the drained follow-ups above included (the G5 ruling). The spec's end-of-Q1 date assumed the whole share (spec § 14: "At ~17 user-flagged SP per normal week, that is about 8 normal weeks"); at ~12 SP, the spec's own method (the ~1.9× slip, Cleanup Weeks included) gives about May 2027. A normal week that gives v2 less moves it later.
+**Target**: mid-November 2027 (soft), the end of the 2027 plan's block 5, at the pace stated there.
+
+> **Superseded 2026-12-23**: the earlier target, about May 2027, assumed v2 would take ~12 SP of each normal week (user ruling 2026-10-28). Since 2026-12-15 this is a lower-priority project, planned at about 6 SP a week, and the user's ideas outside v2 share that pace.
 
 ### v2.0 — Modularization ↪ Absorbed into v2 (2026-10-27)
 

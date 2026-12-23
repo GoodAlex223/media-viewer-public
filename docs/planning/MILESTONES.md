@@ -2,7 +2,7 @@
 
 Key targets with dates.
 
-**Last Updated**: 2026-12-06 <!-- G1 closeout: P1b done (public PR #2, merge `fa24bad`), ahead of its Dec 7–11 week. The v2 pilot is complete: the user ruled the same day that P1b's Task 13 run counts as the 24k smoke, and the section moved to Completed Milestones. --> <!-- Prior (2026-12-03): Weekly planning (Dec 7–11, written 2026-12-03): a status edit only, not a refresh. P1b did not start on Nov 30: Cleanup Week #6 delivered one group of four, and Nov 30 – Dec 4 had no plan. P1b is scheduled for Dec 7–11 (WEEKLY G1), and the Health Summary's pilot row now reads In Progress, as its status has since 2026-11-18. The 2-month clock still runs from 2026-10-27. --> <!-- Prior (2026-11-18): Weekly planning (Nov 23–27, Cleanup Week #6, written 2026-11-18): a status edit only, not a refresh. P1a is done (PR #100, merge `4008890`, 2026-11-14, ahead of its Nov 16–20 week), so the pilot moves to 🟡 In Progress and P1a's box is ticked; P1b is next, from Nov 30. The G1 closeout of 2026-11-14 flipped ROADMAP and GOALS but not this file. The 2-month clock still runs from 2026-10-27. --> <!-- Prior (2026-11-11): Weekly planning (Nov 16–20, written 2026-11-11): a status edit only, not a refresh. v2 P1a is scheduled for Nov 16–20 (WEEKLY G1), two weeks after its earliest slot: Cleanup Week #5 spilled through Nov 6, and Nov 9–13 had no plan. Later the same day, by user ruling, Linux was dropped from v2 (G-8, spec D21): v2 is Windows only, and the Linux design is parked in BACKLOG. The 2-month clock still runs from 2026-10-27. --> <!-- Prior (2026-10-30): G2 closeout (PR #94, merge 2b4f5e8): a status edit only; the blocking line ratchet is in place (Dependencies, v2 pilot). --> <!-- Prior (2026-10-28): Weekly planning (Cleanup Week #5, Oct 26–30): a status edit only, not a refresh. v2's weekly 🔵 share is set to ~12 SP ("Most", user ruling 2026-10-28): v2 complete moves to about May 2027, and the pilot, scaled the same way, to early January 2027 (the planner's call). The 2-month clock still runs from 2026-10-27. --> <!-- G5 strategic-doc refresh (plan 2026-10-27_g5-strategic-doc-refresh.md): the v2 pilot and v2-complete milestones replace "v2.0 modularization complete", which is retired as absorbed into v2 (spec D1); the 24k scope note closed; the Health Summary's Count column dropped (derived counts). The 2-month clock restarts here. Earlier: 2026-10-09 was a status flip only, not a refresh. -->
+**Last Updated**: 2026-12-23 <!-- G2, close 2026 and set up 2027 (plan 2026-12-23_g2-close-2026-plan-2027.md): a refresh. Five milestones, one for each block of the 2027 plan; v2 complete moves from about May to mid-November 2027, by the user's rulings of 2026-12-23. The 2-month clock restarts here. --> <!-- Prior (2026-12-06): G1 closeout: P1b done (public PR #2, merge `fa24bad`), ahead of its Dec 7–11 week. The v2 pilot is complete: the user ruled the same day that P1b's Task 13 run counts as the 24k smoke, and the section moved to Completed Milestones. -->
 
 ---
 
@@ -18,10 +18,80 @@ Milestones are significant checkpoints. They should be:
 
 ## Upcoming Milestones
 
-### 🎯 v2 complete
+One milestone for each block of the [2027 plan](ROADMAP.md#2027-plan). Every date is soft: it assumes about 6 SP a week on the blocks from 2027-01-04, with estimates about 1.9× too low. When one slips, the ones after it move.
 
-**Target Date**: about May 2027 (soft); the spec's end of Q1 assumed the whole 🔵 share (spec § 14)
-**Status**: 🟡 In Progress — P0 done 2026-10-27
+### 🎯 An AI sort to trust (block 1)
+
+**Target Date**: end of March 2027 (soft)
+**Status**: ⬜ Not started — the ranking test opens it
+
+**Definition of Done**:
+
+- [ ] Clearance at 1% is measured before and after: of the files the user would not have kept, the share that can leave unseen while at most 1 in 100 would-be likes goes with them
+- [ ] The user's neutral ratings are collected
+- [ ] The combined learner change (A1 with the metadata gap closed) has shipped, or its gate has ruled it out
+- [ ] P4a and P4b meet spec § 14
+- [ ] The safe pile has shipped, or its wait is recorded with the number
+
+**Dependencies**: a few hundred neutral ratings from the user; P4a before A1's gate
+
+**Risks**:
+
+- **Clearance may not reach the 25% target.** It is estimated at about 7% today and has not been measured. Then the better sort ships, the safe pile waits, and the plan moves on to Fetch
+- **The block waits on the user's ratings.** Without them the ranking test cannot decide between models
+- 8 of its 38 SP are guesses (the ranking test and the safe pile)
+
+### 🎯 Fetch (block 2)
+
+**Target Date**: late May 2027 (soft, provisional)
+**Status**: ⬜ Not started
+
+**Definition of Done**:
+
+- [ ] P2, P3a and P3b meet spec § 14: links → Inbox → rate
+
+**Dependencies**: the look of the whole app, sketched with the user before P2; the downloader research before P3b's plan (BACKLOG 🟤 [2026-10-25])
+
+**Risks**:
+
+- The research can change P3b's engines and its size
+
+### 🎯 Telegram (block 3)
+
+**Target Date**: late June 2027 (soft)
+**Status**: ⬜ Not started
+
+**Definition of Done**:
+
+- [ ] From a phone, the user sorts one of their folders in AI order, and every action and undo matches what the desktop would do
+
+**Dependencies**: P4b (scores, guarded file actions) and P3a (programs with network access); Fetch, for the Inbox as a source
+
+**Risks**:
+
+- 13 SP is a guess until the bot has its own spec
+- Every file viewed passes through Telegram's servers, and a large video needs a smaller preview
+- The bot is a new way into the user's files: who may command it and where its token is kept are settled before any code
+
+### 🎯 Compression (block 4)
+
+**Target Date**: early August 2027 (soft)
+**Status**: ⬜ Not started
+
+**Definition of Done**:
+
+- [ ] P4d and P5 meet spec § 14
+
+**Dependencies**: `features` and `ai-sort` as modules (P4a, P4b), P3a's job runner
+
+**Risks**:
+
+- It replaces files in place, so its recovery from a stop at any step is tested before the user's folders see it
+
+### 🎯 v2 complete (block 5)
+
+**Target Date**: mid-November 2027 (soft)
+**Status**: 🟡 In Progress — P0 done 2026-10-27, P1a 2026-11-14, P1b 2026-12-06
 
 **Definition of Done**:
 
@@ -29,34 +99,40 @@ Milestones are significant checkpoints. They should be:
 - [ ] `media-viewer.js` below 6,000 lines by the end of P7, and the renderer plus `core/*.js` below 11,945 lines (§ 11.1)
 - [ ] Unit and E2E suites green on Windows at every phase exit (Linux, G-8, dropped 2026-11-11 by user ruling)
 - [ ] `CLAUDE.md` rules for moved code live in path-scoped `.claude/rules/` files (§ 14, D24)
+- [ ] The older screens carry the new look
 
-**Dependencies**: the downloader research before P3b's plan (BACKLOG 🟤 [2026-10-25])
+**Dependencies**: blocks 1, 2 and 4; the look chosen in block 2
 
 **Risks**:
 
-- The date assumes v2 takes ~12 SP of each normal week's ~17 🔵 SP (user ruling 2026-10-28, "Most"), leaving ~5 SP for picks outside v2, such as the sorting-session follow-ups kept in BACKLOG. A normal week that gives v2 less moves the date later
-- About 131–136 SP nominal; at the historical slip, about 20 calendar weeks at the whole share (spec § 14), and about 28 at ~12 SP a week, with Cleanup Weeks included
+- It is last, so it takes every earlier slip, and it is the first to leave the year
+- About 47.5 SP, of which the restyle (8) is a guess
 
 ---
 
 ## Milestone Timeline
 
 ```
-2026                                  2027
-Q3                 Q4 / Q1            Q2
- │                  │                  │
- ▼                  ▼                  ▼
-[24k AI-sort] ✅   [v2 pilot] ✅      [v2 complete]
-2026-07-20         2026-12-06         ~May 2027 (soft)
-                   P1a + P1b          P1a–P7
+2026                      2027
+Q3            Q4          Q1            Q2                Q3             Q4
+ │             │           │             │                 │              │
+ ▼             ▼           ▼             ▼                 ▼              ▼
+[24k AI-sort] [v2 pilot]  [AI sort      [Fetch] [Telegram] [Compression] [v2 complete]
+ ✅ 07-20      ✅ 12-06     to trust]     late    late       early         mid-
+                           end of        May     June       August        November
+                           March
 ```
 
-| Milestone                     | Target Date                | Status                   |
-| ----------------------------- | -------------------------- | ------------------------ |
-| 24k AI-sort smooth end-to-end | July 2026                  | ✅ Complete (2026-07-20) |
-| v2 pilot (P1a + P1b)          | early January 2027 (soft)  | ✅ Complete (2026-12-06) |
-| v2 complete                   | about May 2027 (soft)      | 🟡 In Progress           |
-| v2.0 modularization complete  | Q4 2026 (soft)             | ↪ Retired 2026-10-27     |
+| Milestone                     | Target Date                      | Status                   |
+| ----------------------------- | -------------------------------- | ------------------------ |
+| 24k AI-sort smooth end-to-end | July 2026                        | ✅ Complete (2026-07-20) |
+| v2 pilot (P1a + P1b)          | early January 2027 (soft)        | ✅ Complete (2026-12-06) |
+| An AI sort to trust           | end of March 2027 (soft)         | ⬜ Not started           |
+| Fetch                         | late May 2027 (soft, provisional) | ⬜ Not started          |
+| Telegram                      | late June 2027 (soft)            | ⬜ Not started           |
+| Compression                   | early August 2027 (soft)         | ⬜ Not started           |
+| v2 complete                   | mid-November 2027 (soft)         | 🟡 In Progress           |
+| v2.0 modularization complete  | Q4 2026 (soft)                   | ↪ Retired 2026-10-27     |
 
 ---
 
@@ -143,7 +219,7 @@ Its Definition of Done named four extractions. ZoomManager shipped (PR #90, 2026
 | -------------- | ----------------------------------------------------------- |
 | ✅ Complete    | v1.0 Core Features, v1.1 Polish, 24k AI-sort smooth, v2 pilot |
 | 🟡 In Progress | v2 complete                                                 |
-| ⬜ Not started | —                                                           |
+| ⬜ Not started | An AI sort to trust, Fetch, Telegram, Compression           |
 | ↪ Retired      | v2.0 modularization complete                                |
 
 ---
