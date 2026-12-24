@@ -715,16 +715,117 @@ describe('a link whose target is missing', () => {
         expect(await store.resolveAllowed(join(link, 'a.jpg'))).not.toBeNull();
     });
 
-    it('a missing name that lstat cannot check is refused', async () => {
+    // A junction can name its target by volume ID (`mklink /J` needs no admin rights for it). Node's lstat follows such a
+    // junction and answers ENOENT for it, as for a missing name; only readlink shows that something is there.
+    describe.runIf(process.platform === 'win32')('written by volume ID', () => {
+        const { execFileSync } = require('child_process');
+        const { parse } = require('path');
+
+        // The recursive rm above misses these links, as lstat does, so each is removed by name (its target is not).
+        let planted;
+        beforeEach(() => {
+            planted = [];
+        });
+        afterEach(async () => {
+            for (const link of planted) {
+                await fsp.rmdir(link);
+            }
+        });
+
+        // `link` as a junction to `target`, or a skip where this disk has no volume ID to name.
+        const plantByVolume = async (ctx, target, link) => {
+            let volume;
+            try {
+                volume = execFileSync('mountvol.exe', [parse(target).root, '/L'], { encoding: 'utf8' }).trim();
+            } catch {
+                ctx.skip(); // a subst or network drive
+            }
+            await symlink(volume + target.slice(parse(target).root.length), link, 'junction');
+            planted.push(link);
+        };
+
+        it('is refused with every name under it, and stays refused once its target appears', async (ctx) => {
+            const album = join(photos, 'album');
+            const target = join(outside, 'album');
+            await plantByVolume(ctx, target, album);
+            await expect(fsp.lstat(album)).rejects.toMatchObject({ code: 'ENOENT' }); // the kind meant here
+            await expect(fsp.readlink(album)).rejects.toMatchObject({ code: 'EINVAL' });
+            const resolveMediaRead = createMediaReadRule({ grants: store, isMediaFile });
+            const refused = async () => {
+                for (const p of [album, join(album, 'a.png'), join(album, 'new', 'a.png')]) {
+                    expect(await store.resolveAllowed(p)).toBeNull();
+                    expect(await resolveMediaRead(p)).toBeNull();
+                }
+            };
+            await refused();
+            expect(await store.canonicalize(join(album, 'a.png'))).toBeNull();
+            await mkdir(target);
+            await writeFile(join(target, 'a.png'), 'x');
+            await refused();
+        });
+
+        it('reads unreachable while the target of a picked one is gone, and granted once it is back', async (ctx) => {
+            const link = join(tmp, 'by-volume');
+            const target = join(outside, 'liked');
+            await mkdir(target);
+            await plantByVolume(ctx, target, link);
+            await store.grant(link);
+            expect(await store.status(link)).toBe('granted');
+            await rm(target, { recursive: true });
+            expect(await store.status(link)).toBe('unreachable');
+            await mkdir(target);
+            expect(await store.status(link)).toBe('granted');
+        });
+
+        it('is refused when its target appears during the check', async (ctx) => {
+            const album = join(await store.canonicalize(photos), 'album');
+            const target = join(outside, 'album');
+            await plantByVolume(ctx, target, album);
+            const racing = await appearing(album, () => mkdir(target));
+            expect(await racing.resolveAllowed(join(album, 'a.png'))).toBeNull();
+            await expect(access(target)).resolves.toBeUndefined(); // control: it did appear
+        });
+    });
+
+    // A store whose realpath first misses `name`, which `appear` then creates: a file or folder made during the check.
+    const appearing = async (name, appear) => {
+        let missed = false;
+        const fs = {
+            ...fsp,
+            realpath: async (p) => {
+                if (p === name && !missed) {
+                    missed = true;
+                    await expect(fsp.realpath(p)).rejects.toMatchObject({ code: 'ENOENT' });
+                    await appear();
+                    throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+                }
+                return fsp.realpath(p);
+            },
+        };
+        const racing = createGrantStore({ storePath, fs });
+        await racing.load();
+        return racing;
+    };
+
+    it('does not cost a file or folder created during the check its place', async () => {
+        const root = await store.canonicalize(photos);
+        const file = join(root, 'new.png');
+        expect(await (await appearing(file, () => writeFile(file, 'x'))).resolveAllowed(file)).toBe(file);
+        const folder = join(root, 'Liked');
+        const inside = join(folder, 'a.png');
+        expect(await (await appearing(folder, () => mkdir(folder))).resolveAllowed(inside)).toBe(inside);
+    });
+
+    it('a missing name that readlink cannot check is refused', async () => {
         const root = await store.canonicalize(photos);
         const locked = join(root, 'locked.png');
         const fs = {
             ...fsp,
-            lstat: async (p) => {
+            readlink: async (p) => {
                 if (p === locked) {
                     throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
                 }
-                return fsp.lstat(p);
+                return fsp.readlink(p);
             },
         };
         const strict = createGrantStore({ storePath, fs });
@@ -734,7 +835,7 @@ describe('a link whose target is missing', () => {
     });
 
     // An offline network share holds each call for its timeout (~21 s), so an absent drive must cost no call more.
-    it('an absent drive is not asked about links: the same realpath calls as before, and no lstat', async () => {
+    it('an absent drive is not asked about links: the same realpath calls as before, and no other', async () => {
         const root = process.platform === 'win32' ? 'Q:\\Liked' : '/mnt/absent/Liked';
         const missing = async (p) => {
             calls.push(p);
@@ -745,6 +846,7 @@ describe('a link whose target is missing', () => {
             readFile: async () => JSON.stringify({ version: GRANTS_VERSION, roots: [{ path: root, grantedAt: 1 }] }),
             realpath: missing,
             lstat: async (p) => missing(`lstat ${p}`),
+            readlink: async (p) => missing(`readlink ${p}`),
         };
         const absent = createGrantStore({ storePath, fs });
         await absent.load();
@@ -791,7 +893,7 @@ describe.runIf(process.platform === 'win32')('a path on a server no granted fold
                 const from = sources.find((s) => p.toUpperCase().startsWith(s.toUpperCase()));
                 return from ? LEADS_TO[from] + p.slice(from.length) : enoent();
             },
-            lstat: enoent,
+            readlink: enoent,
             readFile: async (p) => (files.has(p) ? files.get(p) : enoent()),
             writeFile: async (p, text) => files.set(p, text),
             rename: async (a, b) => files.set(b, files.get(a)),

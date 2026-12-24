@@ -89,17 +89,20 @@ function createGrantStore({ storePath, fs = fsp, realpathFallback = jsRealpath }
         }
     }
 
-    // Whether a name realpath did not find is a link whose target is missing. It is not a missing name: a target that
-    // appears later is followed, out of the grant. An lstat that fails for another reason counts as one (fail closed).
-    async function isDanglingLink(p) {
+    // Whether nothing is at a name realpath did not find. A link whose target is missing is there: a target that appears
+    // later is followed, out of the grant. readlink tells, never lstat: Node's lstat follows a junction written by volume
+    // ID (`\\?\Volume{…}\…`) and answers ENOENT for it too, while readlink answers EINVAL (measured). Any other failure
+    // counts as something there (fail closed).
+    async function isMissing(p) {
         try {
-            return (await fs.lstat(p)).isSymbolicLink();
+            await fs.readlink(p);
+            return false;
         } catch (err) {
-            return err.code !== 'ENOENT' && err.code !== 'ENOTDIR';
+            return err.code === 'ENOENT' || err.code === 'ENOTDIR';
         }
     }
 
-    async function canonicalize(p) {
+    async function canonicalize(p, isSecondLook = false) {
         if (!isCleanAbsolute(p)) {
             return null;
         }
@@ -111,10 +114,14 @@ function createGrantStore({ storePath, fs = fsp, realpathFallback = jsRealpath }
                 if (tail.length === 0) {
                     return real;
                 }
-                // `current` is there, so the first name under it that did not resolve is either missing or a link with
-                // a missing target. The names below that one need no check: there is nothing for them to be in.
-                const isLink = await isDanglingLink(path.join(current, tail[tail.length - 1]));
-                return isLink ? null : path.join(real, ...tail.reverse());
+                // `current` is there, so the first name under it that did not resolve is the one to check. The names
+                // below that one need no check: there is nothing for them to be in.
+                if (await isMissing(path.join(current, tail[tail.length - 1]))) {
+                    return path.join(real, ...tail.reverse());
+                }
+                // Something is there: a file or folder created since realpath looked, which resolves now, or a link
+                // whose target is missing, which does not. A target that has just appeared resolves to where it is.
+                return isSecondLook ? null : await canonicalize(p, true);
             } catch (err) {
                 if (err.code !== 'ENOENT' && err.code !== 'ENOTDIR') {
                     return null; // EACCES and friends: fail closed
