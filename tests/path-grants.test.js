@@ -94,12 +94,15 @@ describe('createGrantStore', () => {
         expect(await store.resolveAllowed(join(real, 'a.jpg'))).not.toBeNull();
     });
 
-    it.runIf(process.platform === 'win32')('compares case-insensitively on Windows', async () => {
-        const photos = await makeDir('Photos');
-        const store = createGrantStore({ storePath });
-        await store.grant(photos);
-        expect(await store.resolveAllowed(join(photos.toUpperCase(), 'NEW-CHILD', 'x.jpg'))).not.toBeNull();
-    });
+    it.runIf(process.platform === 'win32')(
+        'finds a granted folder spelled in another letter case, by its name on disk',
+        async () => {
+            const photos = await makeDir('Photos');
+            const store = createGrantStore({ storePath });
+            await store.grant(photos);
+            expect(await store.resolveAllowed(join(photos.toUpperCase(), 'NEW-CHILD', 'x.jpg'))).not.toBeNull();
+        }
+    );
 
     it('persists grants atomically and reloads them in a new instance', async () => {
         const photos = await makeDir('photos');
@@ -154,14 +157,67 @@ describe('createGrantStore', () => {
         expect(await store.resolveAllowed(join(photos, 'a.jpg'))).not.toBeNull();
     });
 
-    it('serializes concurrent grants so both persist', async () => {
-        const a = await makeDir('a');
-        const b = await makeDir('b');
-        const store = createGrantStore({ storePath });
-        await Promise.all([store.grant(a), store.grant(b)]);
+    it('saves the next grant after a save that failed', async () => {
+        const [a, b] = [await makeDir('a'), await makeDir('b')];
+        const fsp = require('fs/promises');
+        let failures = 1;
+        const fs = {
+            ...fsp,
+            writeFile: async (...args) => {
+                if (failures-- > 0) {
+                    throw Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' });
+                }
+                return fsp.writeFile(...args);
+            },
+        };
+        const store = createGrantStore({ storePath, fs });
+        expect((await store.grant(a)).persisted).toBe(false);
+        expect((await store.grant(b)).persisted).toBe(true);
         const reloaded = createGrantStore({ storePath });
         await reloaded.load();
+        expect(reloaded.list()).toEqual(store.list()); // the first grant is in the second save
         expect(reloaded.list()).toHaveLength(2);
+    });
+
+    // The disk is in memory, so every step but the held write settles in microtasks: after one turn of the event loop a
+    // second save that nothing queued is at the disk too. On a real disk the two only sometimes met.
+    it('serializes concurrent grants: one save at a time, and both persist', async () => {
+        const [a, b] = [join(tmp, 'a'), join(tmp, 'b')];
+        const files = new Map();
+        const read = async (p) => {
+            if (!files.has(p)) {
+                throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+            }
+            return files.get(p);
+        };
+        let letGo;
+        const held = new Promise((resolve) => (letGo = resolve));
+        const started = []; // the folders each save wrote
+        const fs = {
+            realpath: async (p) => p,
+            readFile: read,
+            mkdir: async () => {},
+            writeFile: async (p, text) => {
+                started.push(JSON.parse(text).roots.map((r) => r.path));
+                await held;
+                files.set(p, text);
+            },
+            rename: async (from, to) => {
+                files.set(to, await read(from)); // a second rename of the one tmp file fails, as on a disk
+                files.delete(from);
+            },
+        };
+        const store = createGrantStore({ storePath, fs });
+        const grants = Promise.all([store.grant(a), store.grant(b)]);
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(store.list()).toEqual([a, b]); // control: both grants reached their save
+        expect(started).toHaveLength(1);
+        letGo();
+        expect((await grants).map((g) => g.persisted)).toEqual([true, true]);
+        expect(started).toHaveLength(2);
+        const reloaded = createGrantStore({ storePath, fs });
+        await reloaded.load();
+        expect(reloaded.list()).toEqual([a, b]);
     });
 });
 
@@ -606,5 +662,368 @@ describe('createMediaReadRule (G1 I1, spec § 4.3)', () => {
     it('refuses everything when no isMediaFile is supplied', async () => {
         const strict = createMediaReadRule({ grants, isMediaFile: null });
         expect(await strict(join(media, 'a.png'))).toBeNull();
+    });
+});
+
+// A link whose target is missing looked like a missing name, so canonicalize answered `<grant>/<name>` for it, which
+// passes containment; a target that appeared before the read was then followed out of the grant.
+describe('a link whose target is missing', () => {
+    const DIR_LINK = process.platform === 'win32' ? 'junction' : 'dir'; // junctions work without admin
+    const fsp = require('fs/promises');
+    let photos;
+    let outside;
+    let store;
+
+    // A link in `photos` to a folder outside every grant, whose target is then removed.
+    const plantDangling = async (name) => {
+        const target = join(outside, `target-of-${name}`);
+        await mkdir(target);
+        await symlink(target, join(photos, name), DIR_LINK);
+        await rm(target, { recursive: true });
+        return { link: join(photos, name), target };
+    };
+
+    beforeEach(async () => {
+        photos = await makeDir('photos');
+        outside = await makeDir('outside');
+        store = createGrantStore({ storePath });
+        await store.grant(photos);
+    });
+
+    it('is refused, and so is every name under it', async () => {
+        const { link } = await plantDangling('link');
+        for (const p of [link, join(link, 'a.jpg'), join(link, 'new', 'deeper', 'a.jpg')]) {
+            expect(await store.canonicalize(p)).toBeNull();
+            expect(await store.resolveAllowed(p)).toBeNull();
+        }
+    });
+
+    it('is refused when it leads to another link whose target is missing', async () => {
+        const { link } = await plantDangling('second');
+        await symlink(link, join(photos, 'first'), DIR_LINK);
+        expect(await store.resolveAllowed(join(photos, 'first'))).toBeNull();
+        expect(await store.resolveAllowed(join(photos, 'first', 'a.jpg'))).toBeNull();
+    });
+
+    it('is refused as a media read under a media file name', async () => {
+        const { link } = await plantDangling('pic.png');
+        const resolveMediaRead = createMediaReadRule({ grants: store, isMediaFile });
+        expect(await resolveMediaRead(link)).toBeNull();
+        expect(await resolveMediaRead(join(link, 'a.png'))).toBeNull();
+    });
+
+    it('stays a movable entry of its granted folder, since a move renames the link itself', async () => {
+        const { link } = await plantDangling('pic.png');
+        expect(await store.resolveEntry(link)).toBe(join(await store.canonicalize(photos), 'pic.png'));
+    });
+
+    it('does not cost a missing file or folder beside it its place: those are still allowed', async () => {
+        await plantDangling('link');
+        const root = await store.canonicalize(photos);
+        for (const parts of [['new.jpg'], ['Liked'], ['new', 'deeper', 'a.jpg']]) {
+            expect(await store.resolveAllowed(join(photos, ...parts))).toBe(join(root, ...parts));
+        }
+    });
+
+    it('a folder picked through a link reads unreachable while its target is gone, and granted once it is back', async () => {
+        const { link, target } = await plantDangling('liked');
+        await mkdir(target);
+        await store.grant(link);
+        expect(await store.status(link)).toBe('granted');
+        await rm(target, { recursive: true });
+        expect(await store.status(link)).toBe('unreachable');
+        await mkdir(target);
+        expect(await store.status(link)).toBe('granted');
+        expect(await store.resolveAllowed(join(link, 'a.jpg'))).not.toBeNull();
+    });
+
+    // A junction can name its target by volume ID (`mklink /J` needs no admin rights for it). Node's lstat follows such a
+    // junction and answers ENOENT for it, as for a missing name; only readlink shows that something is there.
+    describe.runIf(process.platform === 'win32')('written by volume ID', () => {
+        const { execFileSync } = require('child_process');
+        const { parse } = require('path');
+
+        // The recursive rm above misses these links, as lstat does, so each is removed by name (its target is not).
+        let planted;
+        beforeEach(() => {
+            planted = [];
+        });
+        afterEach(async () => {
+            for (const link of planted) {
+                await fsp.rmdir(link);
+            }
+        });
+
+        // `link` as a junction to `target`, or a skip where this disk has no volume ID to name.
+        const plantByVolume = async (ctx, target, link) => {
+            let volume;
+            try {
+                volume = execFileSync('mountvol.exe', [parse(target).root, '/L'], { encoding: 'utf8' }).trim();
+            } catch {
+                ctx.skip(); // a subst or network drive
+            }
+            await symlink(volume + target.slice(parse(target).root.length), link, 'junction');
+            planted.push(link);
+        };
+
+        it('is refused with every name under it, and stays refused once its target appears', async (ctx) => {
+            const album = join(photos, 'album');
+            const target = join(outside, 'album');
+            await plantByVolume(ctx, target, album);
+            await expect(fsp.lstat(album)).rejects.toMatchObject({ code: 'ENOENT' }); // the kind meant here
+            await expect(fsp.readlink(album)).rejects.toMatchObject({ code: 'EINVAL' });
+            const resolveMediaRead = createMediaReadRule({ grants: store, isMediaFile });
+            const refused = async () => {
+                for (const p of [album, join(album, 'a.png'), join(album, 'new', 'a.png')]) {
+                    expect(await store.resolveAllowed(p)).toBeNull();
+                    expect(await resolveMediaRead(p)).toBeNull();
+                }
+            };
+            await refused();
+            expect(await store.canonicalize(join(album, 'a.png'))).toBeNull();
+            await mkdir(target);
+            await writeFile(join(target, 'a.png'), 'x');
+            await refused();
+        });
+
+        it('reads unreachable while the target of a picked one is gone, and granted once it is back', async (ctx) => {
+            const link = join(tmp, 'by-volume');
+            const target = join(outside, 'liked');
+            await mkdir(target);
+            await plantByVolume(ctx, target, link);
+            await store.grant(link);
+            expect(await store.status(link)).toBe('granted');
+            await rm(target, { recursive: true });
+            expect(await store.status(link)).toBe('unreachable');
+            await mkdir(target);
+            expect(await store.status(link)).toBe('granted');
+        });
+
+        it('is refused when its target appears during the check', async (ctx) => {
+            const album = join(await store.canonicalize(photos), 'album');
+            const target = join(outside, 'album');
+            await plantByVolume(ctx, target, album);
+            const racing = await appearing(album, () => mkdir(target));
+            expect(await racing.resolveAllowed(join(album, 'a.png'))).toBeNull();
+            await expect(access(target)).resolves.toBeUndefined(); // control: it did appear
+        });
+    });
+
+    // A store whose realpath first misses `name`, which `appear` then creates: a file or folder made during the check.
+    const appearing = async (name, appear) => {
+        let missed = false;
+        const fs = {
+            ...fsp,
+            realpath: async (p) => {
+                if (p === name && !missed) {
+                    missed = true;
+                    await expect(fsp.realpath(p)).rejects.toMatchObject({ code: 'ENOENT' });
+                    await appear();
+                    throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+                }
+                return fsp.realpath(p);
+            },
+        };
+        const racing = createGrantStore({ storePath, fs });
+        await racing.load();
+        return racing;
+    };
+
+    it('does not cost a file or folder created during the check its place', async () => {
+        const root = await store.canonicalize(photos);
+        const file = join(root, 'new.png');
+        expect(await (await appearing(file, () => writeFile(file, 'x'))).resolveAllowed(file)).toBe(file);
+        const folder = join(root, 'Liked');
+        const inside = join(folder, 'a.png');
+        expect(await (await appearing(folder, () => mkdir(folder))).resolveAllowed(inside)).toBe(inside);
+    });
+
+    it('a missing name that readlink cannot check is refused', async () => {
+        const root = await store.canonicalize(photos);
+        const locked = join(root, 'locked.png');
+        const fs = {
+            ...fsp,
+            readlink: async (p) => {
+                if (p === locked) {
+                    throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
+                }
+                return fsp.readlink(p);
+            },
+        };
+        const strict = createGrantStore({ storePath, fs });
+        await strict.load();
+        expect(await strict.resolveAllowed(locked)).toBeNull();
+        expect(await strict.resolveAllowed(join(root, 'other.png'))).not.toBeNull(); // control
+    });
+
+    // An offline network share holds each call for its timeout (~21 s), so an absent drive must cost no call more.
+    it('an absent drive is not asked about links: the same realpath calls as before, and no other', async () => {
+        const root = process.platform === 'win32' ? 'Q:\\Liked' : '/mnt/absent/Liked';
+        const missing = async (p) => {
+            calls.push(p);
+            throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+        };
+        const calls = [];
+        const fs = {
+            readFile: async () => JSON.stringify({ version: GRANTS_VERSION, roots: [{ path: root, grantedAt: 1 }] }),
+            realpath: missing,
+            lstat: async (p) => missing(`lstat ${p}`),
+            readlink: async (p) => missing(`readlink ${p}`),
+        };
+        const absent = createGrantStore({ storePath, fs });
+        await absent.load();
+        expect(await absent.status(join(root, 'sub'))).toBe('unreachable');
+        const walk = [];
+        for (let p = join(root, 'sub'); walk.at(-1) !== p; p = dirname(p)) {
+            walk.push(p);
+        }
+        expect(calls).toEqual(walk);
+    });
+});
+
+// Resolving `\\server\share\…` contacts that server, which can hand it the user's NTLM hash, so a server no granted folder
+// names is refused unasked (M5). Everything else keeps its realpath. The fake disk answers as Windows does (measured over
+// loopback): a UNC path resolves to the server it names.
+describe.runIf(process.platform === 'win32')('a path on a server no granted folder names (M5)', () => {
+    const enoent = async () => {
+        throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+    };
+    const LEADS_TO = {
+        'C:\\': 'C:\\',
+        'C:\\junction\\': 'D:\\real\\',
+        'S:\\': 'C:\\data\\', // a subst drive
+        'Z:\\': '\\\\nas\\share\\', // a mapped drive
+        '\\\\nas\\share\\': '\\\\nas\\share\\',
+        '\\\\nas\\other\\': '\\\\nas\\other\\',
+        '\\\\front\\link\\': '\\\\nas\\share\\', // a server that answers with another one's name
+        '\\\\kelvin\\share\\': '\\\\kelvin\\share\\',
+        '\\\\pc\\share\\': '\\\\PC\\share\\', // Windows answered so for this computer's own name
+        '\\\\?\\C:\\': 'C:\\',
+        '\\\\?\\UNC\\nas\\share\\': '\\\\nas\\share\\',
+    };
+    const sources = Object.keys(LEADS_TO).sort((a, b) => b.length - a.length);
+    let asked; // every path realpath was given
+    let fs;
+    let store;
+
+    beforeEach(async () => {
+        asked = [];
+        const files = new Map();
+        fs = {
+            realpath: async (p) => {
+                asked.push(p);
+                const from = sources.find((s) => p.toUpperCase().startsWith(s.toUpperCase()));
+                return from ? LEADS_TO[from] + p.slice(from.length) : enoent();
+            },
+            readlink: enoent,
+            readFile: async (p) => (files.has(p) ? files.get(p) : enoent()),
+            writeFile: async (p, text) => files.set(p, text),
+            rename: async (a, b) => files.set(b, files.get(a)),
+            mkdir: async () => {},
+        };
+        store = createGrantStore({ storePath, fs });
+    });
+
+    const pick = async (...folders) => {
+        for (const f of folders) {
+            expect((await store.grant(f)).persisted).toBe(true);
+        }
+        asked.length = 0;
+    };
+
+    it.each([
+        ['a UNC path', '\\\\evil\\share\\x.jpg'],
+        ['forward slashes', '//evil/share/x.jpg'],
+        ['mixed slashes', '/\\evil/share\\x.jpg'],
+        ['a verbatim UNC path', '\\\\?\\UNC\\evil\\share\\x.jpg'],
+        ['a verbatim UNC path in lower case', '\\\\?\\unc\\evil\\share\\x.jpg'],
+        ['a device UNC path', '\\\\.\\UNC\\evil\\share\\x.jpg'],
+        ['a verbatim path to the redirector', '\\\\?\\GLOBALROOT\\Device\\Mup\\evil\\share\\x.jpg'],
+        ['a server whose name extends a granted one', '\\\\nas2\\share\\Photos\\x.jpg'],
+        ['a server whose name starts a granted one', '\\\\na\\share\\Photos\\x.jpg'],
+        ['a Unicode look-alike of a granted server', '\\\\\u212Aelvin\\share\\Photos\\x.jpg'],
+    ])('refuses %s without asking the disk', async (_label, p) => {
+        await pick('C:\\Photos', 'Z:\\Photos', '\\\\nas\\share\\Photos', '\\\\kelvin\\share\\Photos');
+        const resolveMediaRead = createMediaReadRule({ grants: store, isMediaFile });
+        expect(await store.resolveAllowed(p)).toBeNull();
+        expect(await store.resolveEntry(p)).toBeNull();
+        expect(await resolveMediaRead(p)).toBeNull();
+        expect(await store.status(p)).toBe('denied');
+        expect(asked).toEqual([]);
+    });
+
+    it('refuses every server while nothing is granted', async () => {
+        expect(await store.status('\\\\nas\\share\\Photos')).toBe('denied');
+        expect(asked).toEqual([]);
+    });
+
+    it.each([
+        ['a network folder', '\\\\nas\\share\\Photos', '\\\\nas\\share\\Photos\\a.jpg'],
+        ['a network folder, another letter case', '\\\\nas\\share\\Photos', '\\\\NAS\\Share\\Photos\\a.jpg'],
+        ['a network folder picked in capitals', '\\\\NAS\\SHARE\\Photos', '\\\\nas\\share\\Photos\\a.jpg'],
+        ['a network folder stored in capitals', '\\\\PC\\share\\Photos', '\\\\pc\\share\\Photos\\a.jpg'],
+        ['a network folder, forward slashes', '\\\\nas\\share\\Photos', '//nas/share/Photos/a.jpg'],
+        ['a network folder, verbatim', '\\\\nas\\share\\Photos', '\\\\?\\UNC\\nas\\share\\Photos\\a.jpg'],
+        ['a network folder, verbatim in lower case', '\\\\nas\\share\\Photos', '\\\\?\\unc\\nas\\share\\Photos\\a.jpg'],
+        ['a whole share', '\\\\nas\\share', '\\\\nas\\share\\Photos\\a.jpg'],
+        ['a mapped drive', 'Z:\\Photos', 'Z:\\Photos\\a.jpg'],
+        ['a mapped drive, by its network name', 'Z:\\Photos', '\\\\nas\\share\\Photos\\a.jpg'],
+        ['a network folder, by its mapped drive', '\\\\nas\\share\\Photos', 'z:\\Photos\\a.jpg'],
+        ['a server that answers with another name', '\\\\front\\link\\Photos', '\\\\front\\link\\Photos\\a.jpg'],
+        ['a subst drive', 'S:\\Photos', 'S:\\Photos\\a.jpg'],
+        ['a subst drive, by its target', 'S:\\Photos', 'C:\\data\\Photos\\a.jpg'],
+        ['a junction', 'C:\\junction\\Photos', 'C:\\junction\\Photos\\a.jpg'],
+        ['a local folder, another drive-letter case', 'C:\\Photos', 'c:\\Photos\\a.jpg'],
+        ['a local folder, verbatim', 'C:\\Photos', '\\\\?\\C:\\Photos\\a.jpg'],
+    ])('keeps %s working, after a restart too', async (_label, picked, used) => {
+        await pick(picked);
+        const reloaded = createGrantStore({ storePath, fs });
+        await reloaded.load();
+        for (const s of [store, reloaded]) {
+            expect(await s.resolveAllowed(used)).not.toBeNull();
+            expect(await s.resolveEntry(used)).not.toBeNull();
+            expect(await s.status(used)).toBe('granted');
+        }
+    });
+
+    it('knows the server of every granted folder, not only the first', async () => {
+        await pick('\\\\nas\\share\\Photos', '\\\\kelvin\\share\\Photos', '\\\\PC\\share\\Photos');
+        for (const server of ['nas', 'kelvin', 'pc']) {
+            expect(await store.status(`\\\\${server}\\share\\Photos\\a.jpg`)).toBe('granted');
+        }
+    });
+
+    it('a server refused before is allowed once a folder on it is picked', async () => {
+        const used = '\\\\nas\\share\\Photos\\a.jpg';
+        expect(await store.resolveAllowed(used)).toBeNull();
+        expect(await store.status(used)).toBe('denied');
+        await pick('\\\\nas\\share\\Photos');
+        expect(await store.resolveAllowed(used)).not.toBeNull();
+        expect(await store.status(used)).toBe('granted');
+    });
+
+    it('reads a store entry saved before picked spellings were kept', async () => {
+        const roots = [{ path: '\\\\nas\\share\\Photos', grantedAt: 1 }]; // no alias
+        await fs.writeFile(storePath, JSON.stringify({ version: GRANTS_VERSION, roots }));
+        expect(await store.load()).toEqual({ ok: true, count: 1 });
+        expect(await store.status('\\\\nas\\share\\Photos\\a.jpg')).toBe('granted');
+        asked.length = 0;
+        expect(await store.status('\\\\evil\\share\\x.jpg')).toBe('denied');
+        expect(asked).toEqual([]);
+    });
+
+    it('keeps the older spelling of a folder picked again through its mapped drive', async () => {
+        await pick('\\\\nas\\share\\Photos', 'Z:\\Photos');
+        expect(store.list()).toHaveLength(1); // one folder, remembered under the newest spelling only
+        expect(await store.status('\\\\nas\\share\\Photos')).toBe('granted');
+        expect(await store.status('Z:\\Photos')).toBe('granted');
+    });
+
+    it('a granted server that is offline still reads unreachable, and its other folders are still denied', async () => {
+        await pick('\\\\nas\\share\\Photos');
+        expect(await store.status('\\\\nas\\other\\Photos')).toBe('denied');
+        fs.realpath = enoent;
+        expect(await store.status('\\\\nas\\share\\Photos')).toBe('unreachable');
+        expect(await store.status('\\\\nas\\other\\Photos')).toBe('denied');
     });
 });

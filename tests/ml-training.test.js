@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
     DESCRIPTOR_KEYS,
     buildDescriptor,
@@ -7,7 +7,8 @@ import {
     formatTrainingPerfLine,
     MlTrainingManager,
 } from '../ml-training.js';
-import { refusalMessage, droppedWorkMessage } from '../feature-cache-store.js';
+import { FeatureCacheStore, refusalMessage, droppedWorkMessage } from '../feature-cache-store.js';
+import { FakeMain } from './feature-cache-harness.js';
 import { createRequire } from 'module';
 import * as MediaUrl from '../media-url.js';
 // The extracted computeFeatures reaches the namespace import through globalThis (like LikeOrSkip).
@@ -540,7 +541,7 @@ describe("training-vector cache and main's rules (feature-cache wipe fix)", () =
         { feature: new Float32Array(64).fill(0.5), clip: new Float32Array(512).fill(0.25), size, mtimeMs },
     ];
 
-    it('_saveVectorCache sends fileCount in the header, and no basis (it reads and writes in one call)', async () => {
+    it('_saveVectorCache sends fileCount in the header, and no basis when no read answered a generation', async () => {
         const io = makeCacheIo();
         const m = managerWith({ cacheIo: io });
         await m._saveVectorCache('/likes', new Map([built('a.jpg')]), 0, 7);
@@ -550,6 +551,19 @@ describe("training-vector cache and main's rules (feature-cache wipe fix)", () =
             clipDim: 512,
             fileCount: 7,
         });
+    });
+
+    it('both opens get the training FOLDER, never the cache file in it: main names the file (G1)', async () => {
+        const io = makeCacheIo([entry('a.png', 1, 1)]);
+        const m = managerWith({
+            cacheIo: io,
+            computeFeatures: vi.fn(async () => new Float32Array(64)),
+            extractClipEmbedding: vi.fn(async () => new Float32Array(512)),
+        });
+        const files = ['a.png', 'b.png'].map((name) => ({ name, path: `C:\\likes\\${name}`, size: 1, mtimeMs: 1 }));
+        await m._collectFolderVectors('C:\\likes', files, 'Processing likes', null, true, undefined);
+        expect(io.open.mock.calls).toEqual([['C:\\likes']]);
+        expect(io.writeOpen.mock.calls.map(([folder]) => folder)).toEqual(['C:\\likes']);
     });
 
     it('an unseen refusal after a failed read says the cache could not be read, not that it was never read (close-out R3)', async () => {
@@ -630,6 +644,267 @@ describe("training-vector cache and main's rules (feature-cache wipe fix)", () =
         expect(m.computeFeatures).toHaveBeenCalledTimes(2);
         expect(io.writeOpen).toHaveBeenCalledWith('/l', expect.objectContaining({ fileCount: 2 }));
         expect(io.written.map(([name]) => name)).toEqual(['a.png', 'b.png']);
+    });
+});
+// The source folder can also be a like folder: its visit and the training step then write one file. Training sends the
+// generation its read answered, so main refuses a write that lacks what the visit wrote since (`stale`); training reads
+// again, merges and saves once more. FakeMain runs main's real rules, and the visit is a real FeatureCacheStore.
+describe("a visit's write behind the training step", () => {
+    const FOLDER = '/L';
+    const vec = (v) => new Float32Array(64).fill(v);
+    const clipOf = (v) => new Float32Array(512).fill(v);
+    const VISIT = 0.75; // fills the visit's vectors; training's hold TRAINING
+    const TRAINING = 0.25;
+    const file = (name, size = 10, mtimeMs = 5) => ({ name, path: `${FOLDER}/${name}`, size, mtimeMs });
+    const collect = (m, files, clipOn = true) =>
+        m._collectFolderVectors(FOLDER, files, 'Processing likes', null, clipOn, undefined);
+    /** What a cache entry on disk holds: whose vector, whose CLIP vector, and the file size it is for. */
+    const held = (e) => e && [e.vector[0], e.clipVector ? e.clipVector[0] : null, e.size];
+
+    let main;
+    beforeEach(() => {
+        main = new FakeMain({ rules: true });
+    });
+
+    /** Training over `main`, and a visit to FOLDER that reads, extracts `files`, saves and ends clean. */
+    function setup({ failing = [], clip = TRAINING, during } = {}) {
+        const maps = { featureCache: new Map(), clipCache: new Map(), featureMetadata: new Map() };
+        let visited = [];
+        const io = {
+            open: (folder) => main.api.featureCacheOpen(folder),
+            chunk: (offset, limit) => main.api.featureCacheChunk(offset, limit),
+            close: () => main.api.featureCacheClose(),
+            writeOpen: (folder, header) => main.api.featureCacheWriteOpen(folder, header),
+            writeChunk: (batch) => main.api.featureCacheWriteChunk(batch),
+            writeClose: () => main.api.featureCacheWriteClose(),
+        };
+        const store = new FeatureCacheStore({
+            io,
+            getMaps: () => maps,
+            getMediaFiles: () => visited,
+            getConfig: () => ({ featureCacheVersion: 4 }),
+            basename: (p) => p.split('/').pop(),
+        });
+        const visitSaves = async (files, { withClip = true } = {}) => {
+            Object.values(maps).forEach((map) => map.clear());
+            visited = files;
+            const visit = store.beginVisit(FOLDER);
+            await store.ensureRead();
+            for (const f of files) {
+                store.putFeature(visit, f.path, vec(VISIT));
+                if (withClip) {
+                    store.putClip(visit, f.path, clipOf(VISIT));
+                } else {
+                    maps.clipCache.delete(f.path);
+                }
+            }
+            expect(await store.requestSave()).toMatchObject({ outcome: 'written' });
+            expect(store.endVisit()).toBeNull(); // clean: nothing of the visit is left to heal the file later
+        };
+        let ran = false;
+        const m = managerWith({
+            loadFolder: vi.fn((folder) => main.api.loadFolder(folder)),
+            cacheIo: { ...io, acquireLock: () => store.acquireLock() },
+            computeFeatures: vi.fn(async (path) => {
+                if (!ran) {
+                    ran = true;
+                    await during?.(visitSaves); // after training's read, before its save
+                }
+                if (failing.includes(path)) {
+                    throw new Error('decode failed');
+                }
+                return vec(TRAINING);
+            }),
+            extractClipEmbedding: vi.fn(async () => (clip === null ? null : clipOf(clip))),
+        });
+        return { m, visitSaves };
+    }
+
+    it('sends the generation its read answered, whatever the read found', async () => {
+        const files = [file('a.png')];
+        for (const reply of [
+            { success: true, version: 4, count: 0, gen: 3 },
+            { success: true, version: 3, count: 0, gen: 3 },
+            { success: false, notFound: true, gen: 3 },
+            { success: false, corrupt: true, error: 'bad json', gen: 3 },
+            { success: false, unreadable: true, error: 'EIO', gen: 3 },
+        ]) {
+            const io = makeCacheIo();
+            io.open = vi.fn().mockResolvedValue(reply);
+            const m = managerWith({
+                cacheIo: io,
+                computeFeatures: vi.fn(async () => vec(1)),
+                extractClipEmbedding: vi.fn(async () => clipOf(1)),
+            });
+            await collect(m, files);
+            expect(io.writeOpen.mock.calls.map(([, header]) => header.basisGen)).toEqual([3]);
+        }
+    });
+
+    it("keeps the visit's entries for a file training failed and for one added after its scan", async () => {
+        const [a, b, c, added, unseen] = ['a.png', 'b.png', 'c.png', 'added.png', 'unseen.png'].map((n) => file(n));
+        const { m } = setup({
+            failing: [c.path],
+            during: async (visitSaves) => {
+                main.list(FOLDER, [a, b, c, added, unseen]);
+                await visitSaves([c, added]);
+            },
+        });
+        const result = await collect(m, [a, b, c]);
+        expect(result.rows).toHaveLength(2);
+        expect(main.writesTo(FOLDER).map((w) => w.refused ?? 'written')).toEqual(['written', 'stale', 'written']);
+        // The count is the second listing's: not the first scan's 3, nor the 4 entries written.
+        expect(main.writesTo(FOLDER).at(-1).header).toMatchObject({ fileCount: 5, basisGen: 1 });
+        const disk = main.entriesOf(FOLDER);
+        expect([...disk.keys()].sort()).toEqual(['a.png', 'added.png', 'b.png', 'c.png']);
+        expect(held(disk.get('c.png'))).toEqual([VISIT, VISIT, 10]);
+        expect(held(disk.get('added.png'))).toEqual([VISIT, VISIT, 10]);
+        expect(held(disk.get('a.png'))).toEqual([TRAINING, TRAINING, 10]);
+        expect(m.notify).not.toHaveBeenCalled();
+    });
+
+    it('never trades a CLIP vector for an entry without one, whichever side holds it', async () => {
+        const [a, b] = [file('a.png'), file('b.png')];
+        main.list(FOLDER, [a, b]);
+        const withoutClip = setup({ clip: null, during: (visitSaves) => visitSaves([a, b]) });
+        await collect(withoutClip.m, [a, b], false); // CLIP off in training
+        expect(held(main.entriesOf(FOLDER).get('a.png'))).toEqual([VISIT, VISIT, 10]);
+
+        main = new FakeMain({ rules: true });
+        main.list(FOLDER, [a, b]);
+        const withClip = setup({ during: (visitSaves) => visitSaves([a, b], { withClip: false }) });
+        await collect(withClip.m, [a, b]);
+        expect(held(main.entriesOf(FOLDER).get('a.png'))).toEqual([TRAINING, TRAINING, 10]);
+    });
+
+    it.each([
+        ['size', file('a.png', 99)],
+        ['time only', file('a.png', 10, 6)],
+    ])("keeps the visit's entry for a file that changed after training's scan: %s", async (_label, edited) => {
+        const [a, b] = [file('a.png'), file('b.png')];
+        const { m } = setup({
+            during: async (visitSaves) => {
+                main.list(FOLDER, [edited, b]);
+                await visitSaves([edited], { withClip: false });
+            },
+        });
+        await collect(m, [a, b]);
+        expect(held(main.entriesOf(FOLDER).get('a.png'))).toEqual([VISIT, null, edited.size]);
+        expect(held(main.entriesOf(FOLDER).get('b.png'))).toEqual([TRAINING, TRAINING, 10]);
+    });
+
+    it('does not shrink the newer file when the second read keeps too few of its entries', async () => {
+        const [a, b] = [file('a.png'), file('b.png')];
+        const many = Array.from({ length: 10 }, (_, i) => file(`f${i}.png`));
+        const { m } = setup({
+            during: async (visitSaves) => {
+                await visitSaves(many);
+                // All ten changed since the visit saved them, so the read keeps none: 2 entries would replace 10.
+                main.list(FOLDER, [a, b, ...many.map((f) => ({ ...f, mtimeMs: 6 }))]);
+            },
+        });
+        await collect(m, [a, b]);
+        // Training's own guard stops it, on the second read's count: no third write reaches main, nothing is shown.
+        expect(main.writesTo(FOLDER).map((w) => w.refused ?? 'written')).toEqual(['written', 'stale']);
+        expect(main.entriesOf(FOLDER).size).toBe(10);
+        expect(m.notify).not.toHaveBeenCalled();
+    });
+
+    it('refused as stale twice: a log line, no notice, and the newer file stays', async () => {
+        const [a, b] = [file('a.png'), file('b.png')];
+        main.list(FOLDER, [a, b]);
+        const { m, visitSaves } = setup({ during: (saves) => saves([a]) });
+        const saves = vi.spyOn(m, '_saveVectorCache');
+        const load = m._loadVectorCache.bind(m);
+        let reads = 0;
+        m._loadVectorCache = async (...args) => {
+            const read = await load(...args);
+            if (++reads === 2) {
+                await visitSaves([a, b]); // again, between the second read and the second save
+            }
+            return read;
+        };
+        const result = await collect(m, [a, b]);
+        expect(result).toMatchObject({ failed: 0, aborted: false });
+        expect(result.rows).toHaveLength(2);
+        expect(await Promise.all(saves.mock.results.map((r) => r.value))).toEqual([null, null]); // never `true`
+        expect(main.writesTo(FOLDER).map((w) => w.refused ?? 'written')).toEqual([
+            'written',
+            'stale',
+            'written',
+            'stale',
+        ]);
+        expect(held(main.entriesOf(FOLDER).get('b.png'))).toEqual([VISIT, VISIT, 10]);
+        expect(m.logError.mock.calls.filter(([msg]) => msg.includes('(stale)'))).toHaveLength(2);
+        expect(m.notify).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['its folder cannot be listed', (m) => m.loadFolder.mockResolvedValue({ success: false, error: 'EIO' })],
+        ['listing its folder throws', (m) => m.loadFolder.mockRejectedValue(new Error('gone'))],
+        [
+            'the file cannot be read',
+            (m) => (m.cacheIo.open = async () => ({ success: false, unreadable: true, error: 'EIO', gen: 1 })),
+        ],
+        ['main refuses the read', (m) => (m.cacheIo.open = async () => ({ success: false, error: 'Not permitted' }))],
+        ['a chunk comes back without its entries', (m) => (m.cacheIo.chunk = async () => ({ entries: [] }))],
+        [
+            'a chunk throws',
+            (m) =>
+                (m.cacheIo.chunk = async () => {
+                    throw new Error('lost');
+                }),
+        ],
+    ])('does not write over a newer file it could not read back: %s', async (_label, breakIt) => {
+        const [a, b] = [file('a.png'), file('b.png')];
+        main.list(FOLDER, [a, b]);
+        const { m } = setup({
+            during: async (visitSaves) => {
+                await visitSaves([a]);
+                breakIt(m);
+            },
+        });
+        const result = await collect(m, [a, b]);
+        expect(result.rows).toHaveLength(2); // the sort still trains on what it extracted
+        expect(main.writesTo(FOLDER).map((w) => w.refused ?? 'written')).toEqual(['written', 'stale']);
+        expect(held(main.entriesOf(FOLDER).get('a.png'))).toEqual([VISIT, VISIT, 10]);
+        expect(m.notify).not.toHaveBeenCalled();
+    });
+
+    it("merges the visit's entries in after a first read that failed, too", async () => {
+        const [a, b] = [file('a.png'), file('b.png')];
+        main.list(FOLDER, [a, b]);
+        const { m } = setup({ failing: [a.path], during: (visitSaves) => visitSaves([a]) });
+        const open = m.cacheIo.open;
+        m.cacheIo.open = async (folder) => {
+            m.cacheIo.open = open;
+            return { success: false, unreadable: true, error: 'EIO', gen: main.ledger.generation(folder) };
+        };
+        await collect(m, [a, b]);
+        expect(held(main.entriesOf(FOLDER).get('a.png'))).toEqual([VISIT, VISIT, 10]);
+        expect(held(main.entriesOf(FOLDER).get('b.png'))).toEqual([TRAINING, TRAINING, 10]);
+    });
+
+    it.each([
+        ['another refusal', { success: false, refused: 'shrink', seen: 9, written: 2 }],
+        ['a failed write', { success: false, error: 'rename failed' }],
+    ])('does not try again after %s', async (_label, reply) => {
+        const files = [file('a.png'), file('b.png')];
+        main.list(FOLDER, files);
+        const { m } = setup();
+        m.cacheIo.writeClose = async () => reply;
+        await collect(m, files);
+        expect(main.writesTo(FOLDER)).toHaveLength(1);
+        expect(m.loadFolder).not.toHaveBeenCalled();
+    });
+
+    it("training's own earlier writes never make its next one stale", async () => {
+        const { m } = setup();
+        await collect(m, [file('a.png')]);
+        await collect(m, [file('a.png'), file('b.png')]);
+        expect(main.writesTo(FOLDER).map((w) => w.refused ?? 'written')).toEqual(['written', 'written']);
+        expect([...main.entriesOf(FOLDER).keys()]).toEqual(['a.png', 'b.png']);
+        expect(m.loadFolder).not.toHaveBeenCalled(); // no second listing without a refusal
     });
 });
 

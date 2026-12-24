@@ -6680,6 +6680,30 @@ describe('online-update protocol removed (G1)', () => {
     });
 });
 
+// Main names the cache file inside the folder it is given (G1). The source folder's store and the training manager get
+// their calls from the constructor, which no unit test runs, so the calls are read from the source and run here.
+describe('the feature-cache opens pass on the folder they are given (G1)', () => {
+    const wired = [
+        ...source.matchAll(/^\s+(?:open|writeOpen): (\(.*\) => window\.electronAPI\.(featureCache\w+)\(.*\)),$/gm),
+    ];
+
+    it('for both owners, with the header on a write', () => {
+        expect(wired.map(([, , name]) => name)).toEqual([
+            'featureCacheOpen',
+            'featureCacheWriteOpen',
+            'featureCacheOpen',
+            'featureCacheWriteOpen',
+        ]);
+        const header = { version: 4, fileCount: 1 };
+        for (const [, call, name] of wired) {
+            const electronAPI = { [name]: vi.fn() };
+            const args = name === 'featureCacheOpen' ? ['C:\\pics'] : ['C:\\pics', header];
+            new Function('window', `return ${call};`)({ electronAPI })(...args);
+            expect(electronAPI[name].mock.calls).toEqual([args]);
+        }
+    });
+});
+
 // Final whole-branch review, CRITICAL 1. resetMlModel() zeroes the LIVE worker's weights and both
 // class counts, but before this it touched nothing on `this.mlTraining` — so the manager still
 // believed the worker held a model trained on `sessionFingerprint`. ensureTrainedModel compares

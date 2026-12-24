@@ -4,8 +4,10 @@
 // (G1). Pure CommonJS with no Electron import, so Vitest can load it.
 //
 // A path is allowed when its canonical form (realpath of the longest existing prefix, the
-// missing tail re-appended) lies inside a granted root's canonical form. Callers use the
-// result only as a yes/no: handlers keep acting on the renderer's ORIGINAL string, because
+// missing tail re-appended; a link whose target is missing has none) lies inside a granted
+// root's canonical form. Callers use the
+// result only as a yes/no, except a media content read, which opens the resolved file (ipc-guard.js,
+// app-protocol.js): the other handlers keep acting on the renderer's ORIGINAL string, because
 // substituting the canonical one would change every path load-folder returns for a folder
 // reached through a junction or spelled in another case, and every path-keyed store
 // (feature/sort/bulk caches, a saved tournament's files) would stop matching.
@@ -87,7 +89,20 @@ function createGrantStore({ storePath, fs = fsp, realpathFallback = jsRealpath }
         }
     }
 
-    async function canonicalize(p) {
+    // Whether nothing is at a name realpath did not find. A link whose target is missing is there: a target that appears
+    // later is followed, out of the grant. readlink tells, never lstat: Node's lstat follows a junction written by volume
+    // ID (`\\?\Volume{…}\…`) and answers ENOENT for it too, while readlink answers EINVAL (measured). Any other failure
+    // counts as something there (fail closed).
+    async function isMissing(p) {
+        try {
+            await fs.readlink(p);
+            return false;
+        } catch (err) {
+            return err.code === 'ENOENT' || err.code === 'ENOTDIR';
+        }
+    }
+
+    async function canonicalize(p, isSecondLook = false) {
         if (!isCleanAbsolute(p)) {
             return null;
         }
@@ -96,7 +111,17 @@ function createGrantStore({ storePath, fs = fsp, realpathFallback = jsRealpath }
         for (;;) {
             try {
                 const real = await realpathOf(current);
-                return tail.length > 0 ? path.join(real, ...tail.reverse()) : real;
+                if (tail.length === 0) {
+                    return real;
+                }
+                // `current` is there, so the first name under it that did not resolve is the one to check. The names
+                // below that one need no check: there is nothing for them to be in.
+                if (await isMissing(path.join(current, tail[tail.length - 1]))) {
+                    return path.join(real, ...tail.reverse());
+                }
+                // Something is there: a file or folder created since realpath looked, which resolves now, or a link
+                // whose target is missing, which does not. A target that has just appeared resolves to where it is.
+                return isSecondLook ? null : await canonicalize(p, true);
             } catch (err) {
                 if (err.code !== 'ENOENT' && err.code !== 'ENOTDIR') {
                     return null; // EACCES and friends: fail closed
@@ -206,8 +231,25 @@ function createGrantStore({ storePath, fs = fsp, realpathFallback = jsRealpath }
         return (await refreshRootsFor(canonical)) && roots.some((r) => isInsideDir(canonical, r.path));
     }
 
+    // Resolving `\\server\…` contacts that server, which can hand it the user's NTLM hash, so a server no granted folder
+    // names is refused before realpath runs (M5). Containment would refuse it too: realpath keeps the server a UNC path
+    // names, up to letter case (measured over loopback), and `alias` covers one that answers with another's name. Every
+    // other path keeps its realpath. Of the `\\?\` paths, `\\?\UNC\server` counts as that server and a drive letter as
+    // local; any other one is refused.
+    function namesUnknownServer(p) {
+        const full = asciiFold(path.resolve(p)).replace(/^\\\\\?\\unc\\/, '\\\\');
+        const server = /^\\\\(?!\?\\[a-z]:)[^\\]+\\/.exec(full)?.[0]; // `\\server\`; undefined for a local path
+        const isNamedBy = (root) => root !== undefined && asciiFold(root).startsWith(server);
+        return server !== undefined && !roots.some((r) => isNamedBy(r.path) || isNamedBy(r.alias));
+    }
+
+    // canonicalize for a path the renderer named. `grant` does not use it: there the user has just picked the folder.
+    async function canonicalizeNamed(p) {
+        return isCleanAbsolute(p) && !namesUnknownServer(p) ? canonicalize(p) : null;
+    }
+
     async function resolveAllowed(p) {
-        const canonical = await canonicalize(p);
+        const canonical = await canonicalizeNamed(p);
         return canonical && (await isGrantedCanonical(canonical)) ? canonical : null;
     }
 
@@ -231,10 +273,11 @@ function createGrantStore({ storePath, fs = fsp, realpathFallback = jsRealpath }
 
     // For the renderer's re-confirm marks only — it authorizes nothing. 'unreachable': nothing on
     // the path resolves (typically its drive is absent: a removable, mapped or subst drive, or an
-    // offline network share), yet it lies under a stored root or the spelling that root was picked
-    // under, so it was granted and is merely unavailable (review M-b, deep review #6).
+    // offline network share) or it goes through a link whose target is missing, yet it lies under a
+    // stored root or the spelling that root was picked under, so it was granted and is merely
+    // unavailable (review M-b, deep review #6).
     async function status(p) {
-        const canonical = await canonicalize(p);
+        const canonical = await canonicalizeNamed(p);
         if (canonical) {
             return (await isGrantedCanonical(canonical)) ? 'granted' : 'denied';
         }

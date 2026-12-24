@@ -209,7 +209,8 @@ test.describe("Main's feature-cache rules", () => {
 
     test('main refuses a write based on a generation another write has since moved past (review #5)', async () => {
         // The source folder is also a like folder: the visit read the cache (generation 0), then the training step
-        // wrote it (no basis). The visit's copy lacks training's entries, though its count passes the shrink rule.
+        // wrote it (sent here with no basis, so it always lands). The visit's copy lacks training's entries, though its
+        // count passes the shrink rule.
         const opened = await page.evaluate(async (dir) => {
             const res = await window.electronAPI.featureCacheOpen(dir);
             await window.electronAPI.featureCacheClose();

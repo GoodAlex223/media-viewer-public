@@ -29,7 +29,7 @@ const { createIpcGuard, tierAssignmentsKind, tierDirMatches } = require('./ipc-g
 const { createAppProtocol, isBlockedEgress, APP_SCHEME, APP_HOST } = require('./app-protocol');
 const { migrateStorage } = require('./storage-migration');
 const { readClipImage } = require('./clip-image');
-const { createAtomicWriter, readRecoveryCopy } = require('./atomic-write');
+const { createAtomicWriter, readBounded, readRecoveryCopy } = require('./atomic-write');
 const { createModuleRegistry } = require('./main/module-registry');
 const { createFolderFiles } = require('./main/folder-files');
 const { registerModuleIpc } = require('./main/module-ipc');
@@ -59,6 +59,10 @@ const FOLDER_CACHE_FILES = Object.freeze({
     sort: '.sort_cache.json',
     feature: '.feature_cache.json',
 });
+
+// The most main reads of a .bulk_rated.json, or of one of its recovery copies. Far above any real one (it holds only
+// file names, as .sort_cache.json does, which has the same cap): a file over it cannot be read by the app at all.
+const BULK_RATED_MAX_BYTES = 64 * 1024 * 1024;
 
 // The app is served from its own scheme (G1 I1), so the page can load only what app-protocol.js
 // allows: the app's own files and media from granted folders. The one page this app shows is
@@ -711,7 +715,8 @@ app.whenReady().then(async () => {
         const filePath = path.join(folderPath, '.bulk_rated.json');
         try {
             await assertFixedPath(filePath);
-            const text = await fs.readFile(filePath, 'utf-8');
+            // Over the cap this throws, and the answer is "could not read": the page then saves nothing over the file.
+            const text = await readBounded(fs, filePath, BULK_RATED_MAX_BYTES);
             const json = JSON.parse(text);
             return { success: true, data: json };
         } catch (err) {
@@ -722,7 +727,13 @@ app.whenReady().then(async () => {
             // copy (atomic-write.js, the user's ruling on PR #87 review #2). Only for a file that does not parse: a
             // missing one stays missing, so ratings the user deleted are not brought back.
             if (err instanceof SyntaxError) {
-                const data = await readRecoveryCopy(filePath, { fs, assertPath: assertFixedPath, parse: JSON.parse });
+                const data = await readRecoveryCopy(filePath, {
+                    fs,
+                    assertPath: assertFixedPath,
+                    parse: JSON.parse,
+                    maxBytes: BULK_RATED_MAX_BYTES,
+                    maxCopies: 10,
+                });
                 if (data !== null) {
                     logger.warn('main', `.bulk_rated.json did not parse (${err.message}); read its last whole copy`);
                     return { success: true, data, recovered: true };
