@@ -517,7 +517,7 @@ describe('checkClose', () => {
         expect(await run({ ...base, written: 3 })).toMatchObject({ ok: false, refused: 'shrink' });
     });
 
-    it('a write with no basis (the training path) is not checked for staleness', async () => {
+    it('a write with no basis (its read answered none) is not checked for staleness', async () => {
         const read = { seen: 'read', count: 2000, version: 4 };
         expect(
             await run({

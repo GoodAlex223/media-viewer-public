@@ -157,6 +157,28 @@ describe('createGrantStore', () => {
         expect(await store.resolveAllowed(join(photos, 'a.jpg'))).not.toBeNull();
     });
 
+    it('saves the next grant after a save that failed', async () => {
+        const [a, b] = [await makeDir('a'), await makeDir('b')];
+        const fsp = require('fs/promises');
+        let failures = 1;
+        const fs = {
+            ...fsp,
+            writeFile: async (...args) => {
+                if (failures-- > 0) {
+                    throw Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' });
+                }
+                return fsp.writeFile(...args);
+            },
+        };
+        const store = createGrantStore({ storePath, fs });
+        expect((await store.grant(a)).persisted).toBe(false);
+        expect((await store.grant(b)).persisted).toBe(true);
+        const reloaded = createGrantStore({ storePath });
+        await reloaded.load();
+        expect(reloaded.list()).toEqual(store.list()); // the first grant is in the second save
+        expect(reloaded.list()).toHaveLength(2);
+    });
+
     // The disk is in memory, so every step but the held write settles in microtasks: after one turn of the event loop a
     // second save that nothing queued is at the disk too. On a real disk the two only sometimes met.
     it('serializes concurrent grants: one save at a time, and both persist', async () => {
@@ -914,6 +936,7 @@ describe.runIf(process.platform === 'win32')('a path on a server no granted fold
         ['forward slashes', '//evil/share/x.jpg'],
         ['mixed slashes', '/\\evil/share\\x.jpg'],
         ['a verbatim UNC path', '\\\\?\\UNC\\evil\\share\\x.jpg'],
+        ['a verbatim UNC path in lower case', '\\\\?\\unc\\evil\\share\\x.jpg'],
         ['a device UNC path', '\\\\.\\UNC\\evil\\share\\x.jpg'],
         ['a verbatim path to the redirector', '\\\\?\\GLOBALROOT\\Device\\Mup\\evil\\share\\x.jpg'],
         ['a server whose name extends a granted one', '\\\\nas2\\share\\Photos\\x.jpg'],
@@ -941,6 +964,7 @@ describe.runIf(process.platform === 'win32')('a path on a server no granted fold
         ['a network folder stored in capitals', '\\\\PC\\share\\Photos', '\\\\pc\\share\\Photos\\a.jpg'],
         ['a network folder, forward slashes', '\\\\nas\\share\\Photos', '//nas/share/Photos/a.jpg'],
         ['a network folder, verbatim', '\\\\nas\\share\\Photos', '\\\\?\\UNC\\nas\\share\\Photos\\a.jpg'],
+        ['a network folder, verbatim in lower case', '\\\\nas\\share\\Photos', '\\\\?\\unc\\nas\\share\\Photos\\a.jpg'],
         ['a whole share', '\\\\nas\\share', '\\\\nas\\share\\Photos\\a.jpg'],
         ['a mapped drive', 'Z:\\Photos', 'Z:\\Photos\\a.jpg'],
         ['a mapped drive, by its network name', 'Z:\\Photos', '\\\\nas\\share\\Photos\\a.jpg'],
@@ -960,6 +984,32 @@ describe.runIf(process.platform === 'win32')('a path on a server no granted fold
             expect(await s.resolveEntry(used)).not.toBeNull();
             expect(await s.status(used)).toBe('granted');
         }
+    });
+
+    it('knows the server of every granted folder, not only the first', async () => {
+        await pick('\\\\nas\\share\\Photos', '\\\\kelvin\\share\\Photos', '\\\\PC\\share\\Photos');
+        for (const server of ['nas', 'kelvin', 'pc']) {
+            expect(await store.status(`\\\\${server}\\share\\Photos\\a.jpg`)).toBe('granted');
+        }
+    });
+
+    it('a server refused before is allowed once a folder on it is picked', async () => {
+        const used = '\\\\nas\\share\\Photos\\a.jpg';
+        expect(await store.resolveAllowed(used)).toBeNull();
+        expect(await store.status(used)).toBe('denied');
+        await pick('\\\\nas\\share\\Photos');
+        expect(await store.resolveAllowed(used)).not.toBeNull();
+        expect(await store.status(used)).toBe('granted');
+    });
+
+    it('reads a store entry saved before picked spellings were kept', async () => {
+        const roots = [{ path: '\\\\nas\\share\\Photos', grantedAt: 1 }]; // no alias
+        await fs.writeFile(storePath, JSON.stringify({ version: GRANTS_VERSION, roots }));
+        expect(await store.load()).toEqual({ ok: true, count: 1 });
+        expect(await store.status('\\\\nas\\share\\Photos\\a.jpg')).toBe('granted');
+        asked.length = 0;
+        expect(await store.status('\\\\evil\\share\\x.jpg')).toBe('denied');
+        expect(asked).toEqual([]);
     });
 
     it('keeps the older spelling of a folder picked again through its mapped drive', async () => {

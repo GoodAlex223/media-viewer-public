@@ -655,7 +655,7 @@ describe("a visit's write behind the training step", () => {
     const clipOf = (v) => new Float32Array(512).fill(v);
     const VISIT = 0.75; // fills the visit's vectors; training's hold TRAINING
     const TRAINING = 0.25;
-    const file = (name, size = 10) => ({ name, path: `${FOLDER}/${name}`, size, mtimeMs: 5 });
+    const file = (name, size = 10, mtimeMs = 5) => ({ name, path: `${FOLDER}/${name}`, size, mtimeMs });
     const collect = (m, files, clipOn = true) =>
         m._collectFolderVectors(FOLDER, files, 'Processing likes', null, clipOn, undefined);
     /** What a cache entry on disk holds: whose vector, whose CLIP vector, and the file size it is for. */
@@ -742,17 +742,19 @@ describe("a visit's write behind the training step", () => {
     });
 
     it("keeps the visit's entries for a file training failed and for one added after its scan", async () => {
-        const [a, b, c, added] = ['a.png', 'b.png', 'c.png', 'added.png'].map((n) => file(n));
+        const [a, b, c, added, unseen] = ['a.png', 'b.png', 'c.png', 'added.png', 'unseen.png'].map((n) => file(n));
         const { m } = setup({
             failing: [c.path],
             during: async (visitSaves) => {
-                main.list(FOLDER, [a, b, c, added]);
+                main.list(FOLDER, [a, b, c, added, unseen]);
                 await visitSaves([c, added]);
             },
         });
         const result = await collect(m, [a, b, c]);
         expect(result.rows).toHaveLength(2);
         expect(main.writesTo(FOLDER).map((w) => w.refused ?? 'written')).toEqual(['written', 'stale', 'written']);
+        // The count is the second listing's: not the first scan's 3, nor the 4 entries written.
+        expect(main.writesTo(FOLDER).at(-1).header).toMatchObject({ fileCount: 5, basisGen: 1 });
         const disk = main.entriesOf(FOLDER);
         expect([...disk.keys()].sort()).toEqual(['a.png', 'added.png', 'b.png', 'c.png']);
         expect(held(disk.get('c.png'))).toEqual([VISIT, VISIT, 10]);
@@ -775,8 +777,11 @@ describe("a visit's write behind the training step", () => {
         expect(held(main.entriesOf(FOLDER).get('a.png'))).toEqual([TRAINING, TRAINING, 10]);
     });
 
-    it("keeps the visit's entry for a file that changed after training's scan, CLIP vector or not", async () => {
-        const [a, b, edited] = [file('a.png'), file('b.png'), file('a.png', 99)];
+    it.each([
+        ['size', file('a.png', 99)],
+        ['time only', file('a.png', 10, 6)],
+    ])("keeps the visit's entry for a file that changed after training's scan: %s", async (_label, edited) => {
+        const [a, b] = [file('a.png'), file('b.png')];
         const { m } = setup({
             during: async (visitSaves) => {
                 main.list(FOLDER, [edited, b]);
@@ -784,8 +789,25 @@ describe("a visit's write behind the training step", () => {
             },
         });
         await collect(m, [a, b]);
-        expect(held(main.entriesOf(FOLDER).get('a.png'))).toEqual([VISIT, null, 99]);
+        expect(held(main.entriesOf(FOLDER).get('a.png'))).toEqual([VISIT, null, edited.size]);
         expect(held(main.entriesOf(FOLDER).get('b.png'))).toEqual([TRAINING, TRAINING, 10]);
+    });
+
+    it('does not shrink the newer file when the second read keeps too few of its entries', async () => {
+        const [a, b] = [file('a.png'), file('b.png')];
+        const many = Array.from({ length: 10 }, (_, i) => file(`f${i}.png`));
+        const { m } = setup({
+            during: async (visitSaves) => {
+                await visitSaves(many);
+                // All ten changed since the visit saved them, so the read keeps none: 2 entries would replace 10.
+                main.list(FOLDER, [a, b, ...many.map((f) => ({ ...f, mtimeMs: 6 }))]);
+            },
+        });
+        await collect(m, [a, b]);
+        // Training's own guard stops it, on the second read's count: no third write reaches main, nothing is shown.
+        expect(main.writesTo(FOLDER).map((w) => w.refused ?? 'written')).toEqual(['written', 'stale']);
+        expect(main.entriesOf(FOLDER).size).toBe(10);
+        expect(m.notify).not.toHaveBeenCalled();
     });
 
     it('refused as stale twice: a log line, no notice, and the newer file stays', async () => {
