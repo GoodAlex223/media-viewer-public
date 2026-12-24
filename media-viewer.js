@@ -312,7 +312,9 @@ class MediaViewer {
         this._bulkRatedSaveWarning = { warned: false };
         this._bulkRatedSaver = new CoalescingSaver((folder, payload) => this._writeBulkRated(folder, payload));
         this._bulkRatedUnread = false; // this visit's read failed: saving would replace ratings it never saw
-        this._closeSaveInFlight = false; // a close is saving what it owes
+        // A close is saving what it owes: file actions and picks are refused, quietly, since their label or pick could
+        // miss that save. Never cleared: main closes the window at the end. One already running is waited for (2 s).
+        this._closeSaveInFlight = false;
         this._closeSaveNoteShown = false; // and has said so: a second close now quits at once
         this._leaveChoiceMade = false; // the leave prompt is writing the user's choice: a further close quits at once
 
@@ -1816,7 +1818,7 @@ class MediaViewer {
         // in place before its first file is on screen. And one behind a tournament prompt: entry has reset the cursor
         // with no render, and focus can reach the rating buttons (PR #95 round 2).
         if (this._fileOpInFlight || this._folderLoadInFlight || this._tournamentPromptOpen()) return;
-        if (this.mediaFiles.length === 0 || this.isLoading) return;
+        if (this.mediaFiles.length === 0 || this.isLoading || this._closeSaveInFlight) return;
         if (!this.areFoldersConfigured()) {
             this.showNotification('Configure like/dislike folders in Settings (F1)', 'error');
             return;
@@ -1863,7 +1865,7 @@ class MediaViewer {
                 }
                 if (!folderExists) {
                     const shouldCreate = await this.showFolderCreationDialog(targetFolderPath);
-                    if (!shouldCreate) return;
+                    if (!shouldCreate || this._closeSaveInFlight) return;
 
                     const createResult = await window.electronAPI.createFolder(targetFolderPath);
                     if (!createResult.success) {
@@ -1944,6 +1946,7 @@ class MediaViewer {
 
         // Shared by all three modes; see moveCurrentFile for why a second file action is refused.
         if (this.isLoading || this._fileOpInFlight || this._folderLoadInFlight || this._tournamentPromptOpen()) return;
+        if (this._closeSaveInFlight) return;
         // Before the pane/video cleanup below (G1 re-pick, review C1).
         if (this._refuseIfNeedsRegrant(['special'], 'move')) return;
         this.signalUserActivity();
@@ -1992,7 +1995,7 @@ class MediaViewer {
                     return;
                 }
                 if (!folderExists) {
-                    if (!(await this.showFolderCreationDialog(targetFolderPath))) return;
+                    if (!(await this.showFolderCreationDialog(targetFolderPath)) || this._closeSaveInFlight) return;
                     const createResult = await window.electronAPI.createFolder(targetFolderPath);
                     if (!createResult.success) {
                         throw new Error(createResult.error);
@@ -4920,7 +4923,7 @@ class MediaViewer {
         if (this._fileOpInFlight || this._folderLoadInFlight || this.isLoading || this._tournamentPromptOpen()) {
             return;
         }
-        if (this.isCompareMode || this.isTournamentMode || !this.likeOrSkip.active) {
+        if (this._closeSaveInFlight || this.isCompareMode || this.isTournamentMode || !this.likeOrSkip.active) {
             return;
         }
         // A sort still running would reorder mediaFiles under the batch, dialog open or not. Any owner's (PR #1 review #1).
@@ -4955,7 +4958,7 @@ class MediaViewer {
             const folderName = window.electronAPI.path.basename(targetFolderPath);
 
             const confirmed = await this.showBulkDislikeConfirm({ count: batch.length, folderName, includesOnScreen });
-            if (!confirmed) {
+            if (!confirmed || this._closeSaveInFlight) {
                 return;
             }
 
@@ -4967,7 +4970,7 @@ class MediaViewer {
                     return;
                 }
                 if (!folderExists) {
-                    if (!(await this.showFolderCreationDialog(targetFolderPath))) {
+                    if (!(await this.showFolderCreationDialog(targetFolderPath)) || this._closeSaveInFlight) {
                         return;
                     }
                     const createResult = await window.electronAPI.createFolder(targetFolderPath);
@@ -5177,7 +5180,7 @@ class MediaViewer {
             this.showNotification('A move is still in progress — press Undo again in a moment', 'info');
             return;
         }
-        if (this._refuseIfFolderLoadInFlight()) {
+        if (this._closeSaveInFlight || this._refuseIfFolderLoadInFlight()) {
             return;
         }
 
@@ -6311,7 +6314,7 @@ class MediaViewer {
     }
 
     async handleTournamentPick(winner, loser) {
-        if (!this.isTournamentMode || this.isLoading) return;
+        if (!this.isTournamentMode || this.isLoading || this._closeSaveInFlight) return;
         this.signalUserActivity();
         try {
             await this.tournament.handlePairResult(winner, loser);
@@ -6322,7 +6325,7 @@ class MediaViewer {
     }
 
     async handleTournamentDraw(outcome) {
-        if (!this.isTournamentMode || this.isLoading || !this.tournament.engine) return;
+        if (!this.isTournamentMode || this.isLoading || this._closeSaveInFlight || !this.tournament.engine) return;
         this.signalUserActivity();
         const pair = this.tournament.engine.getCurrentPair();
         if (!pair) return;
@@ -6346,7 +6349,7 @@ class MediaViewer {
 
     async handleTournamentUndo() {
         if (!this.isTournamentMode || this.isLoading || !this.tournament.engine) return;
-        if (this._refuseIfFolderLoadInFlight()) return;
+        if (this._closeSaveInFlight || this._refuseIfFolderLoadInFlight()) return;
         // engine.history is the single chronological undo stack: picks and tournament-mode
         // special-folder moves interleave in it, and system `prune` entries (the -1 auto-prune in
         // _renderTournamentPairOnce, the load-failure skip in _skipFailedTournamentFile and the
@@ -6567,7 +6570,7 @@ class MediaViewer {
         // Apply and Discard refuse at the start while a file action holds the guard (G2 final review F1):
         // the modal stays and nothing irreversible runs.
         applyBtn.onclick = async () => {
-            if (this._refuseIfFileOpInFlight()) {
+            if (this._closeSaveInFlight || this._refuseIfFileOpInFlight()) {
                 return;
             }
             const result = await this.tournament.handleApply();
@@ -6724,6 +6727,7 @@ class MediaViewer {
         // removeFileFromList, leaving both as phantoms in mediaFiles with orphan history entries.
         // Checked here rather than in the handlers, whose tournament branch must stay unguarded.
         if (this.isLoading || this._fileOpInFlight || this._folderLoadInFlight || this._tournamentPromptOpen()) return;
+        if (this._closeSaveInFlight) return;
         if (!this.areFoldersConfigured()) {
             this.showNotification('Configure like/dislike folders in Settings (F1)', 'error');
             return;
@@ -6820,7 +6824,7 @@ class MediaViewer {
                 }
                 if (!primaryExists) {
                     const shouldCreate = await this.showFolderCreationDialog(primaryFolderPath);
-                    if (!shouldCreate) return;
+                    if (!shouldCreate || this._closeSaveInFlight) return;
                     const createResult = await window.electronAPI.createFolder(primaryFolderPath);
                     if (!createResult.success) {
                         throw new Error(createResult.error);
@@ -8326,6 +8330,7 @@ class MediaViewer {
             this.mediaNavigationInProgress ||
             this._fileOpInFlight ||
             this._folderLoadInFlight ||
+            this._closeSaveInFlight ||
             this._tournamentPromptOpen()
         ) {
             return;
