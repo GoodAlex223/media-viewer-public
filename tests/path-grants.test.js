@@ -608,3 +608,117 @@ describe('createMediaReadRule (G1 I1, spec § 4.3)', () => {
         expect(await strict(join(media, 'a.png'))).toBeNull();
     });
 });
+
+// A link whose target is missing looked like a missing name, so canonicalize answered `<grant>/<name>` for it, which
+// passes containment; a target that appeared before the read was then followed out of the grant.
+describe('a link whose target is missing', () => {
+    const DIR_LINK = process.platform === 'win32' ? 'junction' : 'dir'; // junctions work without admin
+    const fsp = require('fs/promises');
+    let photos;
+    let outside;
+    let store;
+
+    // A link in `photos` to a folder outside every grant, whose target is then removed.
+    const plantDangling = async (name) => {
+        const target = join(outside, `target-of-${name}`);
+        await mkdir(target);
+        await symlink(target, join(photos, name), DIR_LINK);
+        await rm(target, { recursive: true });
+        return { link: join(photos, name), target };
+    };
+
+    beforeEach(async () => {
+        photos = await makeDir('photos');
+        outside = await makeDir('outside');
+        store = createGrantStore({ storePath });
+        await store.grant(photos);
+    });
+
+    it('is refused, and so is every name under it', async () => {
+        const { link } = await plantDangling('link');
+        for (const p of [link, join(link, 'a.jpg'), join(link, 'new', 'deeper', 'a.jpg')]) {
+            expect(await store.canonicalize(p)).toBeNull();
+            expect(await store.resolveAllowed(p)).toBeNull();
+        }
+    });
+
+    it('is refused when it leads to another link whose target is missing', async () => {
+        const { link } = await plantDangling('second');
+        await symlink(link, join(photos, 'first'), DIR_LINK);
+        expect(await store.resolveAllowed(join(photos, 'first'))).toBeNull();
+        expect(await store.resolveAllowed(join(photos, 'first', 'a.jpg'))).toBeNull();
+    });
+
+    it('is refused as a media read under a media file name', async () => {
+        const { link } = await plantDangling('pic.png');
+        const resolveMediaRead = createMediaReadRule({ grants: store, isMediaFile });
+        expect(await resolveMediaRead(link)).toBeNull();
+        expect(await resolveMediaRead(join(link, 'a.png'))).toBeNull();
+    });
+
+    it('stays a movable entry of its granted folder, since a move renames the link itself', async () => {
+        const { link } = await plantDangling('pic.png');
+        expect(await store.resolveEntry(link)).toBe(join(await store.canonicalize(photos), 'pic.png'));
+    });
+
+    it('does not cost a missing file or folder beside it its place: those are still allowed', async () => {
+        await plantDangling('link');
+        const root = await store.canonicalize(photos);
+        for (const parts of [['new.jpg'], ['Liked'], ['new', 'deeper', 'a.jpg']]) {
+            expect(await store.resolveAllowed(join(photos, ...parts))).toBe(join(root, ...parts));
+        }
+    });
+
+    it('a folder picked through a link reads unreachable while its target is gone, and granted once it is back', async () => {
+        const { link, target } = await plantDangling('liked');
+        await mkdir(target);
+        await store.grant(link);
+        expect(await store.status(link)).toBe('granted');
+        await rm(target, { recursive: true });
+        expect(await store.status(link)).toBe('unreachable');
+        await mkdir(target);
+        expect(await store.status(link)).toBe('granted');
+        expect(await store.resolveAllowed(join(link, 'a.jpg'))).not.toBeNull();
+    });
+
+    it('a missing name that lstat cannot check is refused', async () => {
+        const root = await store.canonicalize(photos);
+        const locked = join(root, 'locked.png');
+        const fs = {
+            ...fsp,
+            lstat: async (p) => {
+                if (p === locked) {
+                    throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
+                }
+                return fsp.lstat(p);
+            },
+        };
+        const strict = createGrantStore({ storePath, fs });
+        await strict.load();
+        expect(await strict.resolveAllowed(locked)).toBeNull();
+        expect(await strict.resolveAllowed(join(root, 'other.png'))).not.toBeNull(); // control
+    });
+
+    // An offline network share holds each call for its timeout (~21 s), so an absent drive must cost no call more.
+    it('an absent drive is not asked about links: the same realpath calls as before, and no lstat', async () => {
+        const root = process.platform === 'win32' ? 'Q:\\Liked' : '/mnt/absent/Liked';
+        const missing = async (p) => {
+            calls.push(p);
+            throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+        };
+        const calls = [];
+        const fs = {
+            readFile: async () => JSON.stringify({ version: GRANTS_VERSION, roots: [{ path: root, grantedAt: 1 }] }),
+            realpath: missing,
+            lstat: async (p) => missing(`lstat ${p}`),
+        };
+        const absent = createGrantStore({ storePath, fs });
+        await absent.load();
+        expect(await absent.status(join(root, 'sub'))).toBe('unreachable');
+        const walk = [];
+        for (let p = join(root, 'sub'); walk.at(-1) !== p; p = dirname(p)) {
+            walk.push(p);
+        }
+        expect(calls).toEqual(walk);
+    });
+});

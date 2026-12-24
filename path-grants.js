@@ -4,7 +4,8 @@
 // (G1). Pure CommonJS with no Electron import, so Vitest can load it.
 //
 // A path is allowed when its canonical form (realpath of the longest existing prefix, the
-// missing tail re-appended) lies inside a granted root's canonical form. Callers use the
+// missing tail re-appended; a link whose target is missing has none) lies inside a granted
+// root's canonical form. Callers use the
 // result only as a yes/no, except a media content read, which opens the resolved file (ipc-guard.js,
 // app-protocol.js): the other handlers keep acting on the renderer's ORIGINAL string, because
 // substituting the canonical one would change every path load-folder returns for a folder
@@ -88,6 +89,16 @@ function createGrantStore({ storePath, fs = fsp, realpathFallback = jsRealpath }
         }
     }
 
+    // Whether a name realpath did not find is a link whose target is missing. It is not a missing name: a target that
+    // appears later is followed, out of the grant. An lstat that fails for another reason counts as one (fail closed).
+    async function isDanglingLink(p) {
+        try {
+            return (await fs.lstat(p)).isSymbolicLink();
+        } catch (err) {
+            return err.code !== 'ENOENT' && err.code !== 'ENOTDIR';
+        }
+    }
+
     async function canonicalize(p) {
         if (!isCleanAbsolute(p)) {
             return null;
@@ -97,7 +108,13 @@ function createGrantStore({ storePath, fs = fsp, realpathFallback = jsRealpath }
         for (;;) {
             try {
                 const real = await realpathOf(current);
-                return tail.length > 0 ? path.join(real, ...tail.reverse()) : real;
+                if (tail.length === 0) {
+                    return real;
+                }
+                // `current` is there, so the first name under it that did not resolve is either missing or a link with
+                // a missing target. The names below that one need no check: there is nothing for them to be in.
+                const isLink = await isDanglingLink(path.join(current, tail[tail.length - 1]));
+                return isLink ? null : path.join(real, ...tail.reverse());
             } catch (err) {
                 if (err.code !== 'ENOENT' && err.code !== 'ENOTDIR') {
                     return null; // EACCES and friends: fail closed
@@ -232,8 +249,9 @@ function createGrantStore({ storePath, fs = fsp, realpathFallback = jsRealpath }
 
     // For the renderer's re-confirm marks only — it authorizes nothing. 'unreachable': nothing on
     // the path resolves (typically its drive is absent: a removable, mapped or subst drive, or an
-    // offline network share), yet it lies under a stored root or the spelling that root was picked
-    // under, so it was granted and is merely unavailable (review M-b, deep review #6).
+    // offline network share) or it goes through a link whose target is missing, yet it lies under a
+    // stored root or the spelling that root was picked under, so it was granted and is merely
+    // unavailable (review M-b, deep review #6).
     async function status(p) {
         const canonical = await canonicalize(p);
         if (canonical) {
