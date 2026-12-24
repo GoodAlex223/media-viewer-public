@@ -49,20 +49,75 @@ async function listTmps(fs, targetPath) {
     return tmps.sort((a, b) => b.mtimeMs - a.mtimeMs);
 }
 
+class TooLargeError extends Error {}
+
+/**
+ * A file's text, read through one handle and one buffer, and never past maxBytes + 1 bytes: a file that grows after its
+ * size check, or a drive that answers with a few bytes at a time, costs main no more memory than the cap. Throws
+ * TooLargeError over the cap; a caller must not take that for a missing or torn file.
+ * @param {typeof import('fs').promises} fs
+ * @param {string} filePath
+ * @param {number} maxBytes
+ */
+async function readBounded(fs, filePath, maxBytes) {
+    const fh = await fs.open(filePath, 'r');
+    try {
+        const st = await fh.stat();
+        if (!st.isFile()) {
+            throw new Error('not a file');
+        }
+        if (st.size > maxBytes) {
+            throw new TooLargeError('too large');
+        }
+        let buf = Buffer.alloc(st.size + 1); // the extra byte finds the end, or that the file grew
+        let total = 0;
+        for (;;) {
+            const { bytesRead } = await fh.read(buf, total, buf.length - total, total);
+            if (bytesRead === 0) {
+                return buf.toString('utf8', 0, total);
+            }
+            total += bytesRead;
+            if (total > maxBytes) {
+                throw new TooLargeError('too large'); // it grew since the check
+            }
+            if (total === buf.length) {
+                buf = Buffer.concat([buf], Math.min(2 * total, maxBytes + 1));
+            }
+        }
+    } finally {
+        await fh.close();
+    }
+}
+
 /**
  * The last whole copy of a target that does not parse (the user's ruling on PR #87 review #2, 2026-10-24): an in-place
  * write of a held-open target that a crash cut short leaves it torn, with the writer's fsynced tmp still beside it.
  * Returns the first tmp, newest first, that `parse` accepts, or null. Each is checked with `assertPath` before it is
- * read; a torn, refused or vanished one is skipped.
+ * read; a torn, refused or vanished one, or one that holds only null, is skipped.
+ *
+ * The two limits are for a caller that takes null for "could not read", never for "nothing to lose": with them, null
+ * can also mean that a whole copy was not read. `maxCopies` tries only the newest ones. A copy over `maxBytes` ends the
+ * search: an older one would bring back older data, and the save after it sweeps the newer copy away.
  * @param {string} targetPath
- * @param {{ fs: typeof import('fs').promises, assertPath: (p: string) => Promise<void>, parse: (text: string) => any }} deps
+ * @param {{ fs: typeof import('fs').promises, assertPath: (p: string) => Promise<void>, parse: (text: string) => any,
+ *     maxBytes?: number, maxCopies?: number }} deps
  */
-async function readRecoveryCopy(targetPath, { fs, assertPath, parse }) {
-    for (const tmp of await listTmps(fs, targetPath)) {
+async function readRecoveryCopy(targetPath, { fs, assertPath, parse, maxBytes, maxCopies }) {
+    for (const tmp of (await listTmps(fs, targetPath)).slice(0, maxCopies)) {
         try {
             await assertPath(tmp.path);
-            return parse(await fs.readFile(tmp.path, 'utf8'));
-        } catch (_err) {
+            const text =
+                maxBytes === undefined
+                    ? await fs.readFile(tmp.path, 'utf8')
+                    : await readBounded(fs, tmp.path, maxBytes);
+            const value = parse(text);
+            if (value !== null) {
+                return value;
+            }
+        } catch (err) {
+            if (maxBytes !== undefined && err instanceof TooLargeError) {
+                return null;
+            }
             // the next one
         }
     }
@@ -165,4 +220,4 @@ function createAtomicWriter({
     return { writeFileAtomic };
 }
 
-module.exports = { createAtomicWriter, readRecoveryCopy, tmpPathFor, TMP_SWEEP_MIN_AGE_MS };
+module.exports = { createAtomicWriter, readBounded, readRecoveryCopy, tmpPathFor, TMP_SWEEP_MIN_AGE_MS };

@@ -7,7 +7,13 @@ const fsSync = require('fs');
 const fsp = require('fs').promises;
 const os = require('os');
 const path = require('path');
-const { createAtomicWriter, readRecoveryCopy, tmpPathFor, TMP_SWEEP_MIN_AGE_MS } = require('../atomic-write.js');
+const {
+    createAtomicWriter,
+    readBounded,
+    readRecoveryCopy,
+    tmpPathFor,
+    TMP_SWEEP_MIN_AGE_MS,
+} = require('../atomic-write.js');
 const { withReadRetries } = require('../feature-cache-ledger');
 
 const TMP_NAME = /^\.hash_cache\.json\.[0-9a-f]{12}\.tmp$/;
@@ -448,6 +454,121 @@ describe('readRecoveryCopy', () => {
         expect(await read()).toBeNull();
         at('.hash_cache.json.aaaaaaaaaaaa.tmp', 'not json', 100);
         expect(await read()).toBeNull();
+    });
+
+    // null is this function's "nothing found", so a copy holding a bare JSON null used to end the search.
+    it('goes on past a copy that holds only null', async () => {
+        at('.hash_cache.json.aaaaaaaaaaaa.tmp', '{"n":1}', 200);
+        at('.hash_cache.json.bbbbbbbbbbbb.tmp', 'null', 100);
+        expect(await read()).toEqual({ n: 1 });
+    });
+
+    describe('with limits', () => {
+        const limited = (limits) =>
+            readRecoveryCopy(target, { fs: fsp, assertPath: async () => {}, parse: JSON.parse, ...limits });
+
+        it('a copy over maxBytes ends the search, so an older one never stands in for it', async () => {
+            at('.hash_cache.json.aaaaaaaaaaaa.tmp', '{"n":1}', 200);
+            at('.hash_cache.json.bbbbbbbbbbbb.tmp', '{"n":2,"pad":"xxxxxxxxxx"}', 100);
+            expect(await limited({ maxBytes: 10 })).toBeNull();
+            expect(await limited({ maxBytes: 100 })).toMatchObject({ n: 2 }); // control
+            at('.hash_cache.json.cccccccccccc.tmp', '{"n":3}', 50);
+            expect(await limited({ maxBytes: 10 })).toEqual({ n: 3 }); // a newer whole copy wins before it is reached
+        });
+
+        it('a torn copy under maxBytes is still skipped', async () => {
+            at('.hash_cache.json.aaaaaaaaaaaa.tmp', '{"n":1}', 200);
+            at('.hash_cache.json.bbbbbbbbbbbb.tmp', '{"n":', 100);
+            expect(await limited({ maxBytes: 10 })).toEqual({ n: 1 });
+        });
+
+        it('at most maxCopies are read, newest first; without it, all of them', async () => {
+            at('.hash_cache.json.aaaaaaaaaaaa.tmp', '{"n":1}', 300);
+            at('.hash_cache.json.bbbbbbbbbbbb.tmp', 'torn', 200);
+            at('.hash_cache.json.cccccccccccc.tmp', 'torn', 100);
+            expect(await limited({ maxCopies: 2 })).toBeNull();
+            expect(await limited({ maxCopies: 3 })).toEqual({ n: 1 });
+            expect(await limited({})).toEqual({ n: 1 });
+        });
+    });
+});
+
+describe('readBounded', () => {
+    /** fs whose reads of the target return at most `most` bytes each, and whose stat says `size`; counts what is read. */
+    function slowFs({ most = Infinity, size = null } = {}) {
+        const seen = { bytes: 0, buffers: new Set() };
+        const open = async (p, flags) => {
+            const real = await fsp.open(p, flags);
+            return {
+                stat: async () => (size === null ? real.stat() : { isFile: () => true, size }),
+                read: async (buf, offset, length, position) => {
+                    seen.buffers.add(buf.buffer);
+                    const result = await real.read(buf, offset, Math.min(length, most), position);
+                    seen.bytes += result.bytesRead;
+                    return result;
+                },
+                close: () => real.close(),
+            };
+        };
+        return { fs: { ...fsp, open }, seen };
+    }
+    const TEXT = 'é漢🙂'.repeat(300); // 9 bytes each: a short read splits a character
+    const BYTES = Buffer.byteLength(TEXT);
+
+    it('reads a file of exactly maxBytes, and refuses one byte more without reading it', async () => {
+        await fsp.writeFile(target, TEXT);
+        const { fs, seen } = slowFs();
+        expect(await readBounded(fs, target, BYTES)).toBe(TEXT);
+        seen.bytes = 0;
+        await expect(readBounded(fs, target, BYTES - 1)).rejects.toThrow('too large');
+        expect(seen.bytes).toBe(0);
+    });
+
+    it('reads an empty file as an empty text', async () => {
+        await fsp.writeFile(target, '');
+        expect(await readBounded(fsp, target, 10)).toBe('');
+    });
+
+    it('a file that grew since its size check is read whole under the cap, and refused over it', async () => {
+        await fsp.writeFile(target, TEXT);
+        const { fs, seen } = slowFs({ size: 5 });
+        expect(await readBounded(fs, target, BYTES)).toBe(TEXT);
+        seen.bytes = 0;
+        await expect(readBounded(fs, target, BYTES - 1)).rejects.toThrow('too large');
+        expect(seen.bytes).toBeLessThanOrEqual(BYTES);
+    });
+
+    // A network share may answer with a few bytes at a time. Each read used to get a buffer for the whole rest of the
+    // file, and all of them were kept until the end: many times the cap.
+    it('short reads give the whole text and take no more memory than the file', async () => {
+        await fsp.writeFile(target, TEXT);
+        const { fs, seen } = slowFs({ most: 7 });
+        expect(await readBounded(fs, target, 10 * BYTES)).toBe(TEXT);
+        const held = [...seen.buffers].reduce((sum, b) => sum + b.byteLength, 0);
+        expect(held).toBeLessThanOrEqual(BYTES + 1);
+    });
+
+    it('refuses a folder, and passes a missing file on as ENOENT', async () => {
+        await expect(readBounded(fsp, dir, 100)).rejects.not.toMatchObject({ code: 'ENOENT' });
+        await expect(readBounded(fsp, path.join(dir, 'gone'), 100)).rejects.toMatchObject({ code: 'ENOENT' });
+    });
+
+    it('closes the file, read or refused', async () => {
+        await fsp.writeFile(target, TEXT);
+        let open = 0;
+        const fs = {
+            ...fsp,
+            open: async (...args) => {
+                const real = await fsp.open(...args);
+                open++;
+                const close = real.close.bind(real);
+                real.close = () => (open--, close());
+                return real;
+            },
+        };
+        await readBounded(fs, target, BYTES);
+        await readBounded(fs, target, 1).catch(() => {});
+        expect(open).toBe(0);
     });
 });
 
