@@ -867,6 +867,7 @@ describe('member 6: _saveThenAllowClose', () => {
         finish();
         await first;
         expect(allowAppClose).toHaveBeenCalledTimes(1);
+        expect(ctx._closeSaveInFlight).toBe(true); // held until the window is gone: no save would follow a late press
     });
 
     it('holds the flag a second close looks at from the first moment', () => {

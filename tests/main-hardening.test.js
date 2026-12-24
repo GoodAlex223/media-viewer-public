@@ -48,6 +48,51 @@ describe('folder files are written atomically (G2 PR 2, B2)', () => {
     });
 });
 
+// Two rules that span two files, so each file's own tests stay green when only one side changes.
+describe('what main and its partners agree on', () => {
+    // The page retries a save of the ratings by the error's first word, so main must pass that text on as it is.
+    it.each(['EBUSY', 'EPERM', 'EACCES'])(
+        'a rating save refused with %s reads as blocked on the page',
+        async (code) => {
+            const page = fs.readFileSync(path.join(__dirname, '..', 'media-viewer.js'), 'utf-8');
+            const blocked = page.match(/warning\.blocked = !result\?\.success && \/(.+?)\/\.test\(result\?\.error\);/);
+            expect(blocked).not.toBeNull();
+            const from = main.indexOf("guard.handle('writeBulkRatedFile',");
+            let handler;
+            const scope = {
+                guard: { handle: (_channel, _kinds, fn) => (handler = fn) },
+                kinds: {},
+                path,
+                atomicWriter: {
+                    writeFileAtomic: async (target) => {
+                        throw Object.assign(new Error(`${code}: held open, open '${target}'`), { code });
+                    },
+                },
+            };
+            const body = main.slice(from, main.indexOf('\n    guard.handle(', from + 1));
+            new Function(...Object.keys(scope), body)(...Object.values(scope));
+            const result = await handler({}, 'C:\\A', { version: 1, good: [], bad: [] });
+            expect(result.success).toBe(false);
+            expect(result.error).toMatch(new RegExp(blocked[1]));
+        }
+    );
+
+    // Keyed by spelling, a training save through a junction would overwrite the open folder's newer cache.
+    it('the feature-cache handlers key a folder by its real path', async () => {
+        const { featureCacheKey } = require('../feature-cache-ledger.js');
+        const line = main.match(/const ledgerKey = (\(folderPath\) => .+);/);
+        expect(line).not.toBeNull();
+        const scope = {
+            featureCacheKey,
+            grants: { canonicalize: async () => path.resolve('/real') },
+            FOLDER_CACHE_FILES: { feature: '.feature_cache.json' },
+        };
+        const ledgerKey = new Function(...Object.keys(scope), `return ${line[1]};`)(...Object.values(scope));
+        expect(await ledgerKey(path.resolve('/junction'))).toBe(await ledgerKey(path.resolve('/real')));
+        expect(main.match(/const key = await ledgerKey\(folderPath\);/g)).toHaveLength(2); // open and write-open
+    });
+});
+
 // The guard decides which file a content read may open by the channel's declared kind, so a channel registered with a
 // weaker one (a plain string, a granted path) would read what the page names (tests/ipc-guard.test.js pins the kinds).
 describe('every content read is registered with a content-read kind', () => {
