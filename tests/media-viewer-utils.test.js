@@ -3291,10 +3291,19 @@ describe('bulk-rated persistence', () => {
             failing.set('/A', BUSY);
             await rate('a0.jpg', 'good');
             failing.clear();
-            const allow = globalThis.window.electronAPI.allowAppClose;
-            allow.mockImplementation(() => expect(ratings.get('/A')?.good).toEqual(['a0.jpg']));
-            await host._saveThenAllowClose();
-            expect(allow).toHaveBeenCalledOnce();
+            // A write that takes a moment: one that landed at once would pass even if the quit did not wait for it.
+            const { writeBulkRatedFile, allowAppClose } = globalThis.window.electronAPI;
+            const write = writeBulkRatedFile.getMockImplementation();
+            let landWrite;
+            const slow = new Promise((resolve) => (landWrite = resolve));
+            writeBulkRatedFile.mockImplementationOnce((...args) => slow.then(() => write(...args)));
+            const closing = host._saveThenAllowClose();
+            await vi.advanceTimersByTimeAsync(100);
+            expect(allowAppClose).not.toHaveBeenCalled();
+            landWrite();
+            await closing;
+            expect(ratings.get('/A')?.good).toEqual(['a0.jpg']);
+            expect(allowAppClose).toHaveBeenCalledOnce();
         });
 
         // PR #95 review 6: the toast dies with the window, so the last failure must be in the session log.
