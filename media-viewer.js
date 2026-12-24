@@ -307,8 +307,8 @@ class MediaViewer {
         // (spec G3 D2): reset empty on each folder load, never persisted. Suppresses re-showing the
         // same pair in AI-sorted compare.
         this.bulkRatedPairs = new Set();
-        // saveBulkRatedFile's once-per-visit warning: loadFolder makes a new one per visit, and a save keeps the one of
-        // the visit it started in, so a late failure warns for its own folder (PR #87 review #8)
+        // saveBulkRatedFile's once-per-visit warning, and its retries: loadFolder makes a new one per visit, and a save
+        // keeps the one of the visit it started in, so a late failure warns for its own folder (PR #87 review #8)
         this._bulkRatedSaveWarning = { warned: false };
         this._bulkRatedSaver = new CoalescingSaver((folder, payload) => this._writeBulkRated(folder, payload));
         this._bulkRatedUnread = false; // this visit's read failed: saving would replace ratings it never saw
@@ -2980,6 +2980,7 @@ class MediaViewer {
             this._abortInFlightPredictionSort();
             this.featureCacheStore.endVisit();
             this.moduleHost.endVisit();
+            if (this._bulkRatedSaveWarning?.blocked) this.saveBulkRatedFile(); // once more, for the folder being left
             this._bulkRatedSaveWarning = { warned: false }; // a failed .bulk_rated.json write warns once per visit
 
             if (result.files.length === 0) {
@@ -3410,6 +3411,7 @@ class MediaViewer {
         this.cancelBackgroundExtraction();
         this.featureCacheStore.endVisit();
         this.moduleHost.endVisit();
+        if (this._bulkRatedSaveWarning?.blocked) this.saveBulkRatedFile(); // once more, while the folder is still set
         this.mediaFiles = [];
         this.currentIndex = 0;
         this.currentMedia = null;
@@ -5737,6 +5739,7 @@ class MediaViewer {
         } catch (err) {
             window.electronAPI.logError?.('stopping extraction before close failed: ' + err.message);
         }
+        if (this._bulkRatedSaveWarning?.blocked) this.saveBulkRatedFile(); // once more; whenIdle below waits for it
         await Promise.allSettled([
             this._bulkRatedSaver.whenIdle(),
             this.featureCacheStore.flush(),
@@ -7713,7 +7716,7 @@ class MediaViewer {
 
     // Resolves once these ratings, or newer ones of this folder, have been attempted: a failed write warns and logs.
     // Never rejects.
-    async saveBulkRatedFile() {
+    async saveBulkRatedFile({ isRetry = false } = {}) {
         if (!this.baseFolderPath) return;
         if (this._bulkRatedUnread) {
             if (!this._bulkRatedSaveWarning.warned) {
@@ -7736,26 +7739,40 @@ class MediaViewer {
             data,
             warning: this._bulkRatedSaveWarning,
             folderName: this.currentFolderPath,
+            isRetry,
         });
     }
 
     // The saver's write: one at a time per folder, so two saves cannot reach main in the wrong order.
-    async _writeBulkRated(folder, { data, warning, folderName }) {
+    async _writeBulkRated(folder, { data, warning, folderName, isRetry }) {
         let result;
         try {
             result = await window.electronAPI.writeBulkRatedFile(folder, data);
         } catch (err) {
             result = { success: false, error: err.message };
         }
+        clearTimeout(warning.retryTimer);
+        // Another program holds the file, or it is read-only: closing that program must be enough. Tried again after
+        // 5 s, 10 s, then every 30 s for about 10 min, and once more on leaving the folder and at quit. No other
+        // failure is: a try on an offline share holds main ~21 s.
+        warning.blocked = !result?.success && /^(EBUSY|EPERM|EACCES)\b/.test(result?.error);
         // These ratings exist nowhere else, so a failed write is said, once per folder visit (R-F8).
         if (!result?.success) {
-            console.warn('Failed to save .bulk_rated.json:', result?.error);
-            window.electronAPI.logError?.(`Failed to save .bulk_rated.json of ${folder}: ${result?.error}`);
+            if (!isRetry || !warning.blocked) {
+                console.warn('Failed to save .bulk_rated.json:', result?.error);
+                window.electronAPI.logError?.(`Failed to save .bulk_rated.json of ${folder}: ${result?.error}`);
+            }
             if (!warning.warned) {
                 warning.warned = true;
                 this.showNotification(`⚠️ Failed to save the bulk ratings for ${folderName}`, 'warning');
             }
         }
+        warning.retries = isRetry ? warning.retries + 1 : 0;
+        if (!warning.blocked || warning.retries >= 20) return;
+        // The live ratings, never this payload, which newer ones may have replaced. And only in the visit that failed:
+        // the next folder's maps are empty while its file is read, and a save then would wipe that file.
+        const retry = () => this._bulkRatedSaveWarning === warning && this.saveBulkRatedFile({ isRetry: true });
+        warning.retryTimer = setTimeout(retry, [5000, 10000][warning.retries] ?? 30000);
     }
 
     // Await one ML sort round-trip. Resolves when a sortComplete with a matching
