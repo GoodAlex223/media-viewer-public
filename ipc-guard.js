@@ -272,8 +272,20 @@ function tierDirMatches(realTier, realRoot, tierName) {
     return path.dirname(realTier) === realRoot && asciiFold(path.basename(realTier)) === asciiFold(tierName);
 }
 
+// Windows' MAX_PATH counts the end mark: a program that keeps to it opens 259 characters at most.
+const WINDOWS_MAX_PATH = 260;
+
+// `p` as the bundled ffprobe can open it. Version 4.0.2 answers "No such file or directory" for a path of 260
+// characters or more unless it carries the \\?\ prefix (measured, on a drive and on a \\server\share path). A content
+// read gets its file's real path, which can be that long though the path the page sent was not: a folder opened through
+// a junction, a subst drive or a mapped one. A shorter path is passed as it is.
+function externalToolPath(p, platform = process.platform) {
+    return platform === 'win32' && p.length >= WINDOWS_MAX_PATH ? path.win32.toNamespacedPath(p) : p;
+}
+
 module.exports = {
     createIpcGuard,
+    externalToolPath,
     isPlainBasename,
     tierAssignmentsKind,
     tierDirMatches,

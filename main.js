@@ -25,7 +25,7 @@ const {
     checkClose,
 } = require('./feature-cache-ledger');
 const { createGrantStore, createTempDirRegistry, isInsideDir, createMediaReadRule } = require('./path-grants');
-const { createIpcGuard, tierAssignmentsKind, tierDirMatches } = require('./ipc-guard');
+const { createIpcGuard, externalToolPath, tierAssignmentsKind, tierDirMatches } = require('./ipc-guard');
 const { createAppProtocol, isBlockedEgress, APP_SCHEME, APP_HOST } = require('./app-protocol');
 const { migrateStorage } = require('./storage-migration');
 const { readClipImage } = require('./clip-image');
@@ -1168,7 +1168,8 @@ app.whenReady().then(async () => {
         }
 
         try {
-            const args = ['-v', 'quiet', '-print_format', 'json', '-show_format', '-show_streams', videoPath];
+            const input = externalToolPath(videoPath);
+            const args = ['-v', 'quiet', '-print_format', 'json', '-show_format', '-show_streams', input];
 
             const { stdout } = await runMediaTool(ffprobePath, args, {
                 timeout: 10000, // 10 second timeout
@@ -1271,7 +1272,7 @@ app.whenReady().then(async () => {
                                 'format=duration',
                                 '-of',
                                 'default=noprint_wrappers=1:nokey=1',
-                                videoPath,
+                                externalToolPath(videoPath),
                             ]);
                             duration = parseFloat(probeResult.stdout.trim()) || 10;
                         } catch (_e) {

@@ -451,6 +451,21 @@ describe('a content read hands its handler the file the rule resolved', () => {
         expect(await received(kindsOf, [{ file: LINK, note: 'n' }])).toEqual([{ file: TARGET, note: 'n' }]);
     });
 
+    it('for every resolved field of a shape, and for shapes inside an array', async () => {
+        const pair = (guard) =>
+            guard.shape({ left: guard.kinds.grantedMediaRead, right: guard.kinds.grantedMediaRead });
+        const [sent, resolved] = [
+            { left: LINK, right: LINK },
+            { left: TARGET, right: TARGET },
+        ];
+        expect(await received((guard) => [pair(guard)], [sent])).toEqual([resolved]);
+        const plain = { left: PLAIN, right: LINK };
+        expect(await received((guard) => [guard.arrayOf(pair(guard), 5)], [[sent, plain]])).toEqual([
+            [resolved, { left: PLAIN, right: TARGET }],
+        ]);
+        expect(sent).toEqual({ left: LINK, right: LINK }); // the caller's object is not rewritten
+    });
+
     // A move or a folder reached through a junction must keep the page's spelling: every path-keyed store matches on it.
     it('but a move and an existence check keep every path as the page wrote it', async () => {
         const grants = {
@@ -577,5 +592,32 @@ describe('tierDirMatches (deep review #5)', () => {
         expect(tierDirMatches(join(root, '_Tier-1' + k), root, '_Tier-1')).toBe(false);
         expect(tierDirMatches(join(root, '_Tier-2'), root, '_Tier-1')).toBe(false);
         expect(tierDirMatches(join(root, 'x', '_Tier-1'), root, '_Tier-1')).toBe(false);
+    });
+});
+
+// Windows' MAX_PATH counts the end mark, so 259 characters is the longest path the bundled ffprobe opens (measured,
+// 4.0.2; tests/main-hardening.test.js runs it). A content read's resolved path can be longer than the one the page sent.
+describe('externalToolPath', () => {
+    const { externalToolPath } = require('../ipc-guard.js');
+    const ofLength = (root, length) => root + 'f'.repeat(length - root.length - 4) + '.mp4';
+
+    it('passes a path of up to 259 characters as it is', () => {
+        for (const p of ['C:\\v\\a.mp4', '\\\\server\\share\\a.mp4', ofLength('C:\\v\\', 259)]) {
+            expect(externalToolPath(p, 'win32')).toBe(p);
+        }
+    });
+
+    it('gives a path of 260 characters or more the prefix that lifts the limit', () => {
+        const local = ofLength('C:\\v\\', 260);
+        expect(externalToolPath(local, 'win32')).toBe('\\\\?\\' + local);
+        const share = ofLength('\\\\server\\share\\', 300);
+        expect(externalToolPath(share, 'win32')).toBe('\\\\?\\UNC\\' + share.slice(2));
+        const prefixed = '\\\\?\\' + local;
+        expect(externalToolPath(prefixed, 'win32')).toBe(prefixed);
+    });
+
+    it('changes nothing off Windows', () => {
+        const p = '/v/' + 'f'.repeat(300) + '.mp4';
+        expect(externalToolPath(p, 'linux')).toBe(p);
     });
 });
