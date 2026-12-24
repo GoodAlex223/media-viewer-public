@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { stubModuleHost } from './feature-cache-harness.js';
 import { SortState } from '../core/sorting.js';
 import * as LikeOrSkip from '../like-or-skip.js';
+import { TournamentManager } from '../tournament.js';
 import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
@@ -640,6 +641,36 @@ describe('the tournament prompts (PR #95 review 3, 7)', () => {
             }
         }
         expect(after).toHaveBeenCalledTimes(2); // it still leaves
+    });
+
+    // The manager warns of a failed write too; Save & leave's own message says more, and stays.
+    it("Save & leave whose write failed leaves one message on screen, the prompt's own", async () => {
+        const el = () => ({ style: {}, textContent: '', append: vi.fn(), replaceChildren: vi.fn() });
+        const accept = el();
+        els.tournamentResumeAccept = accept;
+        for (const id of ['tournamentResumeTitle', 'tournamentResumeBody', 'tournamentResumeDiscard']) els[id] = el();
+        globalThis.document.createElement = el;
+        const write = vi.fn(async () => ({ success: true }));
+        globalThis.window = { electronAPI: { writeTournamentState: write, path: { basename: () => 'f' } } };
+        try {
+            let onScreen = [];
+            const ctx = {
+                mediaFiles: ['/f/a', '/f/b', '/f/c', '/f/d'].map((p) => ({ path: p })),
+                baseFolderPath: '/f',
+                showNotification: vi.fn((text) => {
+                    onScreen.push(text);
+                    return { remove: () => (onScreen = onScreen.filter((t) => t !== text)) };
+                }),
+            };
+            ctx.tournament = new TournamentManager(ctx);
+            await ctx.tournament.handleStartClick('/f', 3);
+            write.mockResolvedValue({ success: false, error: 'EBUSY' });
+            extract('showTournamentLeavePrompt').call(ctx, vi.fn());
+            await accept.onclick();
+            expect(onScreen).toEqual(['⚠️ The tournament could not be saved: picks since its last save are lost']);
+        } finally {
+            delete globalThis.window;
+        }
     });
 
     it('the leave prompt marks a choice as soon as it is made, and clears it with the prompt', () => {

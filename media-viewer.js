@@ -5600,6 +5600,7 @@ class MediaViewer {
             // picks are durable, then drop the in-memory engine (disk is the single source of truth).
             await this.tournament.flush();
             if (this.tournament.lastWriteFailed) {
+                this.tournament.writeWarning?.note?.remove(); // one message: this one says what is lost, and stays
                 this.showNotification(
                     '⚠️ The tournament could not be saved: picks since its last save are lost',
                     'warning',

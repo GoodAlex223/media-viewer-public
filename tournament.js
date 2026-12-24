@@ -26,6 +26,9 @@ export class TournamentManager {
         this._persistPending = false;
         this._persistFolder = null;
         this.lastWriteFailed = false;
+        // A failed write is said once per folder visit: releaseEngine makes a new one, and a write keeps the one of the
+        // visit it started in, as a ratings save does. `note` is it on screen: Save & leave says more, and removes it.
+        this.writeWarning = { warned: false, note: null };
         // One write chain per folder (PR #104 review round 2, #2): folder -> its last queued write. Writes to one
         // folder run in order; a hung write to another folder holds up nothing here.
         this._writes = new Map();
@@ -213,10 +216,11 @@ export class TournamentManager {
         await this._startWrite(this._persistFolder, this.engine.serialize());
     }
 
-    // One write of `state` to `folder`, queued behind that folder's chain. Never rejects; a failure is logged and
-    // sets lastWriteFailed. On settling it re-drains a pick that arrived meanwhile.
+    // One write of `state` to `folder`, queued behind that folder's chain. Never rejects; a failure is logged, said
+    // on screen and sets lastWriteFailed. On settling it re-drains a pick that arrived meanwhile.
     _startWrite(folder, state) {
         const before = this._writes.get(folder);
+        const warning = this.writeWarning;
         // Async, so a synchronous throw from the bridge rejects instead of reaching `finally` before `write` exists
         // (PR #104 review round 2, #4). An unqueued write still starts at once.
         const call = async () => window.electronAPI.writeTournamentState(folder, state);
@@ -231,6 +235,7 @@ export class TournamentManager {
                 window.electronAPI?.logError?.(
                     'Tournament persist failed: ' + (err && err.message ? err.message : err)
                 );
+                this._warnWriteFailed(folder, warning);
             } finally {
                 // A later write to this folder may have queued behind this one: that one is now its chain.
                 if (this._writes.get(folder) === write) this._writes.delete(folder);
@@ -239,6 +244,19 @@ export class TournamentManager {
         })();
         this._writes.set(folder, write);
         return write;
+    }
+
+    // Never throws: the folder's next write waits for the failed one, and would be lost with it.
+    _warnWriteFailed(folder, warning) {
+        if (warning.warned) return;
+        warning.warned = true;
+        try {
+            // The folder written, not the host's: a folder load has set the next one's name before it releases this one.
+            const text = `⚠️ Failed to save the tournament for ${window.electronAPI.path.basename(folder)}`;
+            warning.note = this.host.showNotification(text, 'warning');
+        } catch (err) {
+            window.electronAPI?.logError?.('Tournament write warning failed: ' + err.message);
+        }
     }
 
     // Tournament entry waits for its own folder's writes only: another folder's may hang on a slow share (PR #104
@@ -256,6 +274,7 @@ export class TournamentManager {
         const owed = this._persistPending && this.engine;
         this.cancelPending();
         if (owed) this._startWrite(this._persistFolder, this.engine.serialize());
+        this.writeWarning = { warned: false, note: null };
         this.engine = null;
     }
 
