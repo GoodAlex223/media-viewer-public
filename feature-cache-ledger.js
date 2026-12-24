@@ -48,8 +48,7 @@ function createFeatureCacheLedger() {
 
 /**
  * The write-open header, checked: `fileCount` is required, so a caller cannot skip the guard's third conjunct.
- * `basisGen` is optional: the generation the writer's copy is based on, or null for a writer that does not track it
- * (the training path, which reads and writes in one call).
+ * `basisGen` is optional: the generation the writer's copy is based on, or null for a writer whose read answered none.
  */
 function validateWriteHeader(header) {
     if (!header || typeof header !== 'object') {
