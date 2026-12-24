@@ -722,3 +722,122 @@ describe('a link whose target is missing', () => {
         expect(calls).toEqual(walk);
     });
 });
+
+// Resolving `\\server\share\…` contacts that server, which can hand it the user's NTLM hash, so a server no granted folder
+// names is refused unasked (M5). Everything else keeps its realpath. The fake disk answers as Windows does (measured over
+// loopback): a UNC path resolves to the server it names.
+describe.runIf(process.platform === 'win32')('a path on a server no granted folder names (M5)', () => {
+    const enoent = async () => {
+        throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+    };
+    const LEADS_TO = {
+        'C:\\': 'C:\\',
+        'C:\\junction\\': 'D:\\real\\',
+        'S:\\': 'C:\\data\\', // a subst drive
+        'Z:\\': '\\\\nas\\share\\', // a mapped drive
+        '\\\\nas\\share\\': '\\\\nas\\share\\',
+        '\\\\nas\\other\\': '\\\\nas\\other\\',
+        '\\\\front\\link\\': '\\\\nas\\share\\', // a server that answers with another one's name
+        '\\\\kelvin\\share\\': '\\\\kelvin\\share\\',
+        '\\\\pc\\share\\': '\\\\PC\\share\\', // Windows answered so for this computer's own name
+        '\\\\?\\C:\\': 'C:\\',
+        '\\\\?\\UNC\\nas\\share\\': '\\\\nas\\share\\',
+    };
+    const sources = Object.keys(LEADS_TO).sort((a, b) => b.length - a.length);
+    let asked; // every path realpath was given
+    let fs;
+    let store;
+
+    beforeEach(async () => {
+        asked = [];
+        const files = new Map();
+        fs = {
+            realpath: async (p) => {
+                asked.push(p);
+                const from = sources.find((s) => p.toUpperCase().startsWith(s.toUpperCase()));
+                return from ? LEADS_TO[from] + p.slice(from.length) : enoent();
+            },
+            lstat: enoent,
+            readFile: async (p) => (files.has(p) ? files.get(p) : enoent()),
+            writeFile: async (p, text) => files.set(p, text),
+            rename: async (a, b) => files.set(b, files.get(a)),
+            mkdir: async () => {},
+        };
+        store = createGrantStore({ storePath, fs });
+    });
+
+    const pick = async (...folders) => {
+        for (const f of folders) {
+            expect((await store.grant(f)).persisted).toBe(true);
+        }
+        asked.length = 0;
+    };
+
+    it.each([
+        ['a UNC path', '\\\\evil\\share\\x.jpg'],
+        ['forward slashes', '//evil/share/x.jpg'],
+        ['mixed slashes', '/\\evil/share\\x.jpg'],
+        ['a verbatim UNC path', '\\\\?\\UNC\\evil\\share\\x.jpg'],
+        ['a device UNC path', '\\\\.\\UNC\\evil\\share\\x.jpg'],
+        ['a verbatim path to the redirector', '\\\\?\\GLOBALROOT\\Device\\Mup\\evil\\share\\x.jpg'],
+        ['a server whose name extends a granted one', '\\\\nas2\\share\\Photos\\x.jpg'],
+        ['a server whose name starts a granted one', '\\\\na\\share\\Photos\\x.jpg'],
+        ['a Unicode look-alike of a granted server', '\\\\\u212Aelvin\\share\\Photos\\x.jpg'],
+    ])('refuses %s without asking the disk', async (_label, p) => {
+        await pick('C:\\Photos', 'Z:\\Photos', '\\\\nas\\share\\Photos', '\\\\kelvin\\share\\Photos');
+        const resolveMediaRead = createMediaReadRule({ grants: store, isMediaFile });
+        expect(await store.resolveAllowed(p)).toBeNull();
+        expect(await store.resolveEntry(p)).toBeNull();
+        expect(await resolveMediaRead(p)).toBeNull();
+        expect(await store.status(p)).toBe('denied');
+        expect(asked).toEqual([]);
+    });
+
+    it('refuses every server while nothing is granted', async () => {
+        expect(await store.status('\\\\nas\\share\\Photos')).toBe('denied');
+        expect(asked).toEqual([]);
+    });
+
+    it.each([
+        ['a network folder', '\\\\nas\\share\\Photos', '\\\\nas\\share\\Photos\\a.jpg'],
+        ['a network folder, another letter case', '\\\\nas\\share\\Photos', '\\\\NAS\\Share\\Photos\\a.jpg'],
+        ['a network folder picked in capitals', '\\\\NAS\\SHARE\\Photos', '\\\\nas\\share\\Photos\\a.jpg'],
+        ['a network folder stored in capitals', '\\\\PC\\share\\Photos', '\\\\pc\\share\\Photos\\a.jpg'],
+        ['a network folder, forward slashes', '\\\\nas\\share\\Photos', '//nas/share/Photos/a.jpg'],
+        ['a network folder, verbatim', '\\\\nas\\share\\Photos', '\\\\?\\UNC\\nas\\share\\Photos\\a.jpg'],
+        ['a whole share', '\\\\nas\\share', '\\\\nas\\share\\Photos\\a.jpg'],
+        ['a mapped drive', 'Z:\\Photos', 'Z:\\Photos\\a.jpg'],
+        ['a mapped drive, by its network name', 'Z:\\Photos', '\\\\nas\\share\\Photos\\a.jpg'],
+        ['a network folder, by its mapped drive', '\\\\nas\\share\\Photos', 'z:\\Photos\\a.jpg'],
+        ['a server that answers with another name', '\\\\front\\link\\Photos', '\\\\front\\link\\Photos\\a.jpg'],
+        ['a subst drive', 'S:\\Photos', 'S:\\Photos\\a.jpg'],
+        ['a subst drive, by its target', 'S:\\Photos', 'C:\\data\\Photos\\a.jpg'],
+        ['a junction', 'C:\\junction\\Photos', 'C:\\junction\\Photos\\a.jpg'],
+        ['a local folder, another drive-letter case', 'C:\\Photos', 'c:\\Photos\\a.jpg'],
+        ['a local folder, verbatim', 'C:\\Photos', '\\\\?\\C:\\Photos\\a.jpg'],
+    ])('keeps %s working, after a restart too', async (_label, picked, used) => {
+        await pick(picked);
+        const reloaded = createGrantStore({ storePath, fs });
+        await reloaded.load();
+        for (const s of [store, reloaded]) {
+            expect(await s.resolveAllowed(used)).not.toBeNull();
+            expect(await s.resolveEntry(used)).not.toBeNull();
+            expect(await s.status(used)).toBe('granted');
+        }
+    });
+
+    it('keeps the older spelling of a folder picked again through its mapped drive', async () => {
+        await pick('\\\\nas\\share\\Photos', 'Z:\\Photos');
+        expect(store.list()).toHaveLength(1); // one folder, remembered under the newest spelling only
+        expect(await store.status('\\\\nas\\share\\Photos')).toBe('granted');
+        expect(await store.status('Z:\\Photos')).toBe('granted');
+    });
+
+    it('a granted server that is offline still reads unreachable, and its other folders are still denied', async () => {
+        await pick('\\\\nas\\share\\Photos');
+        expect(await store.status('\\\\nas\\other\\Photos')).toBe('denied');
+        fs.realpath = enoent;
+        expect(await store.status('\\\\nas\\share\\Photos')).toBe('unreachable');
+        expect(await store.status('\\\\nas\\other\\Photos')).toBe('denied');
+    });
+});

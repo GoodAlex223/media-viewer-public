@@ -224,8 +224,25 @@ function createGrantStore({ storePath, fs = fsp, realpathFallback = jsRealpath }
         return (await refreshRootsFor(canonical)) && roots.some((r) => isInsideDir(canonical, r.path));
     }
 
+    // Resolving `\\server\…` contacts that server, which can hand it the user's NTLM hash, so a server no granted folder
+    // names is refused before realpath runs (M5). Containment would refuse it too: realpath keeps the server a UNC path
+    // names, up to letter case (measured over loopback), and `alias` covers one that answers with another's name. Every
+    // other path keeps its realpath. Of the `\\?\` paths, `\\?\UNC\server` counts as that server and a drive letter as
+    // local; any other one is refused.
+    function namesUnknownServer(p) {
+        const full = asciiFold(path.resolve(p)).replace(/^\\\\\?\\unc\\/, '\\\\');
+        const server = /^\\\\(?!\?\\[a-z]:)[^\\]+\\/.exec(full)?.[0]; // `\\server\`; undefined for a local path
+        const isNamedBy = (root) => root !== undefined && asciiFold(root).startsWith(server);
+        return server !== undefined && !roots.some((r) => isNamedBy(r.path) || isNamedBy(r.alias));
+    }
+
+    // canonicalize for a path the renderer named. `grant` does not use it: there the user has just picked the folder.
+    async function canonicalizeNamed(p) {
+        return isCleanAbsolute(p) && !namesUnknownServer(p) ? canonicalize(p) : null;
+    }
+
     async function resolveAllowed(p) {
-        const canonical = await canonicalize(p);
+        const canonical = await canonicalizeNamed(p);
         return canonical && (await isGrantedCanonical(canonical)) ? canonical : null;
     }
 
@@ -253,7 +270,7 @@ function createGrantStore({ storePath, fs = fsp, realpathFallback = jsRealpath }
     // stored root or the spelling that root was picked under, so it was granted and is merely
     // unavailable (review M-b, deep review #6).
     async function status(p) {
-        const canonical = await canonicalize(p);
+        const canonical = await canonicalizeNamed(p);
         if (canonical) {
             return (await isGrantedCanonical(canonical)) ? 'granted' : 'denied';
         }
