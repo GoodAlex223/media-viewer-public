@@ -94,12 +94,15 @@ describe('createGrantStore', () => {
         expect(await store.resolveAllowed(join(real, 'a.jpg'))).not.toBeNull();
     });
 
-    it.runIf(process.platform === 'win32')('compares case-insensitively on Windows', async () => {
-        const photos = await makeDir('Photos');
-        const store = createGrantStore({ storePath });
-        await store.grant(photos);
-        expect(await store.resolveAllowed(join(photos.toUpperCase(), 'NEW-CHILD', 'x.jpg'))).not.toBeNull();
-    });
+    it.runIf(process.platform === 'win32')(
+        'finds a granted folder spelled in another letter case, by its name on disk',
+        async () => {
+            const photos = await makeDir('Photos');
+            const store = createGrantStore({ storePath });
+            await store.grant(photos);
+            expect(await store.resolveAllowed(join(photos.toUpperCase(), 'NEW-CHILD', 'x.jpg'))).not.toBeNull();
+        }
+    );
 
     it('persists grants atomically and reloads them in a new instance', async () => {
         const photos = await makeDir('photos');
@@ -154,14 +157,45 @@ describe('createGrantStore', () => {
         expect(await store.resolveAllowed(join(photos, 'a.jpg'))).not.toBeNull();
     });
 
-    it('serializes concurrent grants so both persist', async () => {
-        const a = await makeDir('a');
-        const b = await makeDir('b');
-        const store = createGrantStore({ storePath });
-        await Promise.all([store.grant(a), store.grant(b)]);
-        const reloaded = createGrantStore({ storePath });
+    // The disk is in memory, so every step but the held write settles in microtasks: after one turn of the event loop a
+    // second save that nothing queued is at the disk too. On a real disk the two only sometimes met.
+    it('serializes concurrent grants: one save at a time, and both persist', async () => {
+        const [a, b] = [join(tmp, 'a'), join(tmp, 'b')];
+        const files = new Map();
+        const read = async (p) => {
+            if (!files.has(p)) {
+                throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+            }
+            return files.get(p);
+        };
+        let letGo;
+        const held = new Promise((resolve) => (letGo = resolve));
+        const started = []; // the folders each save wrote
+        const fs = {
+            realpath: async (p) => p,
+            readFile: read,
+            mkdir: async () => {},
+            writeFile: async (p, text) => {
+                started.push(JSON.parse(text).roots.map((r) => r.path));
+                await held;
+                files.set(p, text);
+            },
+            rename: async (from, to) => {
+                files.set(to, await read(from)); // a second rename of the one tmp file fails, as on a disk
+                files.delete(from);
+            },
+        };
+        const store = createGrantStore({ storePath, fs });
+        const grants = Promise.all([store.grant(a), store.grant(b)]);
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(store.list()).toEqual([a, b]); // control: both grants reached their save
+        expect(started).toHaveLength(1);
+        letGo();
+        expect((await grants).map((g) => g.persisted)).toEqual([true, true]);
+        expect(started).toHaveLength(2);
+        const reloaded = createGrantStore({ storePath, fs });
         await reloaded.load();
-        expect(reloaded.list()).toHaveLength(2);
+        expect(reloaded.list()).toEqual([a, b]);
     });
 });
 

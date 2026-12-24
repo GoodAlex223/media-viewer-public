@@ -552,6 +552,19 @@ describe("training-vector cache and main's rules (feature-cache wipe fix)", () =
         });
     });
 
+    it('both opens get the training FOLDER, never the cache file in it: main names the file (G1)', async () => {
+        const io = makeCacheIo([entry('a.png', 1, 1)]);
+        const m = managerWith({
+            cacheIo: io,
+            computeFeatures: vi.fn(async () => new Float32Array(64)),
+            extractClipEmbedding: vi.fn(async () => new Float32Array(512)),
+        });
+        const files = ['a.png', 'b.png'].map((name) => ({ name, path: `C:\\likes\\${name}`, size: 1, mtimeMs: 1 }));
+        await m._collectFolderVectors('C:\\likes', files, 'Processing likes', null, true, undefined);
+        expect(io.open.mock.calls).toEqual([['C:\\likes']]);
+        expect(io.writeOpen.mock.calls.map(([folder]) => folder)).toEqual(['C:\\likes']);
+    });
+
     it('an unseen refusal after a failed read says the cache could not be read, not that it was never read (close-out R3)', async () => {
         // With CLIP off, main's CLIP-always coverage rule refuses the re-extracted save (review #2). The read was
         // tried and failed; the store's twin of this case shows the dropped-work text.
