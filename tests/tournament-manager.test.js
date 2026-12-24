@@ -18,6 +18,7 @@ beforeEach(() => {
             writeTournamentState: vi.fn().mockResolvedValue({ success: true }),
             deleteTournamentState: vi.fn().mockResolvedValue({ success: true }),
             applyTournamentResults: vi.fn().mockResolvedValue({ success: true, moved: 2, failed: [] }),
+            path: { basename: (p) => p.slice(p.lastIndexOf('/') + 1) },
         },
     };
 });
@@ -451,6 +452,110 @@ describe('TournamentManager debounced persistence', () => {
             expect(tm.engine).toBeNull();
             await tick();
             expect(globalThis.window.electronAPI.writeTournamentState).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    // BACKLOG 2026-11-22 "A failed `releaseEngine` write is only logged": the pick was lost with a line in the log.
+    describe('a failed write is said on screen, once per folder visit', () => {
+        const FILES = ['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg'];
+        const said = (name) => [`⚠️ Failed to save the tournament for ${name}`, 'warning'];
+        const refused = { success: false, error: 'EBUSY' };
+        let host;
+        let tm;
+        let write;
+
+        beforeEach(async () => {
+            vi.useFakeTimers();
+            globalThis.window.electronAPI.logError = vi.fn();
+            host = makeHost(FILES);
+            Object.assign(host, { baseFolderPath: '/pics/A', currentFolderPath: 'A' });
+            tm = new TournamentManager(host);
+            await tm.handleStartClick('/pics/A', 3);
+            write = globalThis.window.electronAPI.writeTournamentState;
+            write.mockClear();
+        });
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        async function pick() {
+            const pair = tm.engine.getCurrentPair();
+            await tm.handlePairResult(pair.left, pair.right);
+        }
+
+        /** loadFolder's order: the new folder's path and name are set before it releases the engine. */
+        function openFolder(name) {
+            Object.assign(host, { baseFolderPath: `/pics/${name}`, currentFolderPath: name });
+            tm.releaseEngine();
+        }
+
+        it("a folder switch's write that fails names the folder left, not the one opened", async () => {
+            write.mockResolvedValue(refused);
+            await pick();
+            openFolder('B');
+            await vi.advanceTimersByTimeAsync(0);
+            expect(write).toHaveBeenCalledOnce();
+            expect(host.showNotification.mock.calls).toEqual([said('A')]);
+        });
+
+        it('a pick whose write fails says so; later failures of the visit are only logged', async () => {
+            write.mockResolvedValue(refused);
+            await pick();
+            await vi.advanceTimersByTimeAsync(500);
+            expect(host.showNotification.mock.calls).toEqual([said('A')]);
+            await pick();
+            await vi.advanceTimersByTimeAsync(500);
+            await pick();
+            openFolder('B');
+            await vi.advanceTimersByTimeAsync(500);
+            expect(write).toHaveBeenCalledTimes(3);
+            expect(globalThis.window.electronAPI.logError).toHaveBeenCalledTimes(3);
+            expect(host.showNotification).toHaveBeenCalledOnce();
+        });
+
+        it("a late failure leaves the next folder's own warning to it", async () => {
+            const held = [];
+            write.mockImplementation(() => new Promise((resolve) => held.push(resolve)));
+            await pick();
+            openFolder('B');
+            tm.handleStartClick('/pics/B', 3); // not awaited: its first write is held too
+            await vi.advanceTimersByTimeAsync(0);
+            expect(write.mock.calls.map((c) => c[0])).toEqual(['/pics/A', '/pics/B']);
+            held[0](refused);
+            await vi.advanceTimersByTimeAsync(0);
+            held[1](refused);
+            await vi.advanceTimersByTimeAsync(0);
+            expect(host.showNotification.mock.calls).toEqual([said('A'), said('B')]);
+        });
+
+        it('a write that lands says nothing', async () => {
+            await pick();
+            await vi.advanceTimersByTimeAsync(500);
+            await pick();
+            openFolder('B');
+            await vi.advanceTimersByTimeAsync(0);
+            expect(write).toHaveBeenCalledTimes(2);
+            expect(host.showNotification).not.toHaveBeenCalled();
+        });
+
+        // The next write of the folder waits for this one: were it to reject, that pick would never be written.
+        it('a warning that cannot be shown does not cost the next pick', async () => {
+            host.showNotification.mockImplementation(() => {
+                throw new Error('no container');
+            });
+            let fail;
+            write.mockImplementationOnce(() => new Promise((resolve) => (fail = resolve)));
+            await pick();
+            await vi.advanceTimersByTimeAsync(500); // this write is held...
+            await pick();
+            openFolder('B'); // ...and the next pick's is queued behind it
+            fail(refused);
+            await tm.flushPending();
+            expect(host.showNotification).toHaveBeenCalledOnce();
+            expect(write.mock.calls.map(([folder, state]) => [folder, state.gamesPlayed])).toEqual([
+                ['/pics/A', 1],
+                ['/pics/A', 2],
+            ]);
         });
     });
 

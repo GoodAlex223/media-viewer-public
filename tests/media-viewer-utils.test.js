@@ -6,7 +6,17 @@ import * as LikeOrSkip from '../like-or-skip.js';
 import * as CompareQueue from '../compare-queue.js';
 import { SortState, formatSortPerf } from '../core/sorting.js';
 import { CoalescingSaver } from '../coalescing-saver.js';
-import { fieldSortState, stubFeatureCacheStore, stubModuleHost, viewerOrder } from './feature-cache-harness.js';
+import {
+    FakeMain,
+    deferred,
+    fieldSortState,
+    makeFiles,
+    makeHost,
+    resetHarness,
+    stubFeatureCacheStore,
+    stubModuleHost,
+    viewerOrder,
+} from './feature-cache-harness.js';
 import * as Order from '../core/order.js';
 // Extracted methods resolve media-viewer.js's namespace import through the global object (G2).
 globalThis.LikeOrSkip = LikeOrSkip;
@@ -2708,6 +2718,7 @@ describe('bulk-rated persistence', () => {
         };
     });
     afterEach(() => {
+        vi.useRealTimers();
         globalThis.window = origWindow;
     });
 
@@ -2720,6 +2731,7 @@ describe('bulk-rated persistence', () => {
             ],
             _heldBulkRated: new Map(),
             bulkRated: new Map(),
+            _bulkRatedSaveWarning: { warned: false },
         });
         ctx.saveBulkRatedFile = saveBulkRatedFile.bind(ctx);
         await loadBulkRatedFile.call(ctx);
@@ -2738,6 +2750,7 @@ describe('bulk-rated persistence', () => {
                 ['x.png', 'good'],
                 ['y.png', 'bad'],
             ]),
+            _bulkRatedSaveWarning: { warned: false },
         });
         await saveBulkRatedFile.call(ctx);
         expect(written).toEqual({ version: 1, good: ['x.png'], bad: ['y.png'] });
@@ -2745,6 +2758,7 @@ describe('bulk-rated persistence', () => {
 
     // R-F8: those ratings exist nowhere else, and the atomic writer can fail where an in-place write did not.
     it('a failed save warns once per folder visit, and a folder load re-arms it', async () => {
+        vi.useFakeTimers(); // a blocked save arms a retry, which must not outlive the test
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         globalThis.window.electronAPI.writeBulkRatedFile = vi
             .fn()
@@ -2773,6 +2787,7 @@ describe('bulk-rated persistence', () => {
 
     // PR #87 review #8: a save still in flight when the user switches folder fails, if it does, after the switch.
     it("a save from the folder left behind warns for that folder, and keeps the new folder's warning", async () => {
+        vi.useFakeTimers(); // a blocked save arms a retry, which must not outlive the test
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         let failA;
         globalThis.window.electronAPI.writeBulkRatedFile = vi
@@ -2996,6 +3011,7 @@ describe('bulk-rated persistence', () => {
 
     // PR #95 review 6: the toast dies with the window at a quit, so a failed write must reach the session log too.
     it('a failed save is logged', async () => {
+        vi.useFakeTimers(); // a blocked save arms a retry, which must not outlive the test
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const logError = vi.fn();
         Object.assign(globalThis.window.electronAPI, {
@@ -3028,6 +3044,279 @@ describe('bulk-rated persistence', () => {
         await saveBulkRatedFile.call(ctx);
         expect(ctx.showNotification).not.toHaveBeenCalled();
         expect(ctx._bulkRatedSaveWarning.warned).toBe(false);
+    });
+
+    // BACKLOG 2026-10-25 "A ratings save fails while another program blocks writing to `.bulk_rated.json`". The real
+    // folder load, folder switch, quit and saver, over main's ratings files kept in memory.
+    describe('a save another program blocks is tried again', () => {
+        // Main's own texts, measured on Windows 2026-12-24: a reader that refuses write sharing, a read-only file.
+        const BUSY = "EBUSY: resource busy or locked, open 'C:\\A\\.bulk_rated.json'";
+        const READ_ONLY = "EPERM: operation not permitted, open 'C:\\A\\.bulk_rated.json'";
+        const B_ON_DISK = { version: 1, good: ['b0.jpg', 'b1.jpg'], bad: ['b2.jpg'] };
+        let host;
+        let ratings; // folder → what its .bulk_rated.json holds
+        let failing; // folder → the error its writes get
+        let writes; // the folder of every write that reached main
+        let logError;
+
+        beforeEach(async () => {
+            vi.useFakeTimers();
+            vi.spyOn(console, 'warn').mockImplementation(() => {});
+            vi.spyOn(console, 'log').mockImplementation(() => {});
+            const main = new FakeMain();
+            main.list('/A', makeFiles('/A', 'a', 3));
+            main.list('/B', makeFiles('/B', 'b', 3));
+            main.list('/empty', []);
+            host = makeHost(main);
+            ratings = new Map([['/B', B_ON_DISK]]);
+            failing = new Map();
+            writes = [];
+            logError = vi.fn();
+            Object.assign(globalThis.window.electronAPI, {
+                readBulkRatedFile: vi.fn(async (folder) => ({ success: true, data: ratings.get(folder) ?? null })),
+                writeBulkRatedFile: vi.fn(async (folder, data) => {
+                    writes.push(folder);
+                    if (failing.has(folder)) return { success: false, error: failing.get(folder) };
+                    ratings.set(folder, structuredClone(data));
+                    return { success: true };
+                }),
+                logError,
+                allowAppClose: vi.fn(),
+            });
+            Object.assign(host, {
+                bulkRated: new Map(),
+                _heldBulkRated: new Map(),
+                _bulkRatedSaveWarning: { warned: false },
+                _bulkRatedUnread: false,
+                showNotification: vi.fn(),
+                loadBulkRatedFile,
+                saveBulkRatedFile,
+                _writeBulkRated: writeBulkRated,
+                _settleSavesForClose: extractAsyncMethod('_settleSavesForClose'),
+                _saveThenAllowClose: extractAsyncMethod('_saveThenAllowClose'),
+            });
+            host.tournament.flushPending = async () => {};
+            withSaver(host);
+            await host.loadFolder('/A');
+        });
+        afterEach(() => {
+            vi.useRealTimers();
+            vi.restoreAllMocks();
+            resetHarness();
+        });
+
+        async function rate(name, bucket) {
+            host.bulkRated.set(name, bucket);
+            await host.saveBulkRatedFile();
+        }
+
+        it.each([
+            ['a program that refuses write sharing', BUSY],
+            ['a read-only file', READ_ONLY],
+            ['a denied write', 'EACCES: permission denied, open'],
+        ])('%s: the ratings reach the file once it lets go, with no new rating', async (_what, error) => {
+            failing.set('/A', error);
+            await rate('a0.jpg', 'good');
+            await vi.advanceTimersByTimeAsync(5_000);
+            expect(writes).toEqual(['/A', '/A']); // the second try failed too
+            expect(ratings.has('/A')).toBe(false);
+            failing.clear();
+            await vi.advanceTimersByTimeAsync(10_000);
+            expect(ratings.get('/A')).toEqual({ version: 1, good: ['a0.jpg'], bad: [] });
+            await vi.advanceTimersByTimeAsync(3_600_000);
+            expect(writes).toHaveLength(3); // saved: nothing more to try
+        });
+
+        it('a retry writes the ratings as they are now, not as they were when the save failed', async () => {
+            failing.set('/A', BUSY);
+            await rate('a0.jpg', 'good');
+            host.bulkRated.delete('a0.jpg'); // undone since, and another file rated, with no save of their own yet
+            host.bulkRated.set('a1.jpg', 'bad');
+            failing.clear();
+            await vi.advanceTimersByTimeAsync(5_000);
+            expect(ratings.get('/A')).toEqual({ version: 1, good: [], bad: ['a1.jpg'] });
+        });
+
+        it('waits longer between tries, and stops after about ten minutes until the next rating', async () => {
+            failing.set('/A', BUSY);
+            await rate('a0.jpg', 'good');
+            const at = [];
+            for (let s = 1; s <= 3_600; s++) {
+                const before = writes.length;
+                await vi.advanceTimersByTimeAsync(1_000);
+                if (writes.length > before) at.push(s);
+            }
+            expect(at.slice(0, 5)).toEqual([5, 15, 45, 75, 105]);
+            expect(at).toHaveLength(20);
+            expect(at.at(-1)).toBe(555);
+            await rate('a1.jpg', 'good'); // starts over
+            failing.clear();
+            await vi.advanceTimersByTimeAsync(5_000);
+            expect(ratings.get('/A').good).toEqual(['a0.jpg', 'a1.jpg']);
+        });
+
+        it('a save that works in between ends the retries', async () => {
+            failing.set('/A', BUSY);
+            await rate('a0.jpg', 'good');
+            failing.clear();
+            await rate('a1.jpg', 'good');
+            await vi.advanceTimersByTimeAsync(3_600_000);
+            expect(writes).toHaveLength(2);
+        });
+
+        // A try on a share that is away keeps a file thread of main's busy for about 21 s.
+        it.each(['ENOSPC: no space left on device, write', 'Not permitted: .bulk_rated.json', 'UNKNOWN: EBUSY'])(
+            '%s is not tried again: not on a timer, on leaving, or at quit',
+            async (error) => {
+                failing.set('/A', error);
+                await rate('a0.jpg', 'good');
+                await vi.advanceTimersByTimeAsync(3_600_000);
+                await host._settleSavesForClose();
+                await host.switchToFolder('/B');
+                expect(writes).toEqual(['/A']);
+            }
+        );
+
+        it('says it once and logs the first failure, not every retry', async () => {
+            failing.set('/A', BUSY);
+            await rate('a0.jpg', 'good');
+            await vi.advanceTimersByTimeAsync(120_000);
+            expect(writes.length).toBeGreaterThan(3);
+            expect(host.showNotification).toHaveBeenCalledOnce();
+            expect(logError).toHaveBeenCalledOnce();
+            failing.set('/A', 'ENOENT: no such file or directory, open'); // the drive went: a new failure is logged
+            await vi.advanceTimersByTimeAsync(30_000);
+            expect(logError).toHaveBeenCalledTimes(2);
+        });
+
+        // THE HAZARD. loadBulkRatedFile clears both maps before its read is back, and an empty folder never clears
+        // them: a retry that fired there would save no ratings, or another folder's, over the folder just opened.
+        describe('a retry never writes into the folder opened next', () => {
+            const leave = {
+                'dropped on the window': (folder) => host.loadFolder(folder),
+                'opened from the header': (folder) => host.switchToFolder(folder),
+            };
+
+            it.each(Object.keys(leave))('%s, while its ratings are still being read', async (how) => {
+                failing.set('/A', BUSY);
+                await rate('a0.jpg', 'good');
+                const reading = deferred();
+                globalThis.window.electronAPI.readBulkRatedFile = vi.fn(async (folder) => {
+                    await reading.promise;
+                    return { success: true, data: ratings.get(folder) };
+                });
+                const opening = leave[how]('/B');
+                await vi.advanceTimersByTimeAsync(60_000);
+                expect(host.baseFolderPath).toBe('/B');
+                expect(host.bulkRated.size).toBe(0); // what a retry would have saved
+                expect(writes).not.toContain('/B');
+                reading.resolve();
+                await opening;
+                await vi.advanceTimersByTimeAsync(3_600_000);
+                expect(writes).not.toContain('/B');
+                expect(ratings.get('/B')).toEqual(B_ON_DISK);
+                expect([...host.bulkRated.keys()]).toEqual(['b0.jpg', 'b1.jpg', 'b2.jpg']);
+            });
+
+            it.each(Object.keys(leave))('%s, with no media in it', async (how) => {
+                failing.set('/A', BUSY);
+                await rate('a0.jpg', 'good');
+                await leave[how]('/empty');
+                expect([...host.bulkRated.keys()]).toEqual(['a0.jpg']); // the empty branch keeps the old map
+                await vi.advanceTimersByTimeAsync(3_600_000);
+                expect(writes).not.toContain('/empty');
+            });
+
+            it('the same folder opened again, while its ratings are still being read', async () => {
+                ratings.set('/A', { version: 1, good: ['a1.jpg', 'a2.jpg'], bad: [] });
+                failing.set('/A', BUSY);
+                await rate('a0.jpg', 'good');
+                const reading = deferred();
+                globalThis.window.electronAPI.readBulkRatedFile = vi.fn(async (folder) => {
+                    await reading.promise;
+                    return { success: true, data: ratings.get(folder) };
+                });
+                const opening = host.loadFolder('/A');
+                await vi.advanceTimersByTimeAsync(1_000); // the try on leaving has failed by now
+                failing.clear();
+                await vi.advanceTimersByTimeAsync(60_000);
+                expect(ratings.get('/A').good).toEqual(['a1.jpg', 'a2.jpg']);
+                reading.resolve();
+                await opening;
+                expect(host.bulkRated.size).toBe(2);
+            });
+
+            it('nor does a save still on its way when the folder changes, and fails after', async () => {
+                const late = deferred();
+                globalThis.window.electronAPI.writeBulkRatedFile = vi.fn((folder) => {
+                    writes.push(folder);
+                    return late.promise;
+                });
+                const saving = rate('a0.jpg', 'good');
+                const reading = deferred();
+                globalThis.window.electronAPI.readBulkRatedFile = vi.fn(() => reading.promise);
+                const opening = host.loadFolder('/B');
+                await vi.advanceTimersByTimeAsync(0);
+                late.resolve({ success: false, error: BUSY });
+                await saving;
+                await vi.advanceTimersByTimeAsync(3_600_000);
+                expect(writes).toEqual(['/A']);
+                reading.resolve({ success: true, data: B_ON_DISK });
+                await opening;
+            });
+
+            it("the next folder's own blocked save still gets its retries", async () => {
+                failing.set('/A', BUSY);
+                await rate('a0.jpg', 'good');
+                await host.loadFolder('/B');
+                failing.set('/B', BUSY);
+                await rate('b0.jpg', 'bad');
+                failing.delete('/B');
+                await vi.advanceTimersByTimeAsync(5_000);
+                expect(ratings.get('/B')).toEqual({ version: 1, good: ['b1.jpg'], bad: ['b0.jpg', 'b2.jpg'] });
+            });
+        });
+
+        it.each(['loadFolder', 'switchToFolder'])('%s: leaving the folder tries once more, for it', async (open) => {
+            failing.set('/A', BUSY);
+            await rate('a0.jpg', 'good');
+            failing.clear();
+            await host[open]('/B');
+            expect(ratings.get('/A')).toEqual({ version: 1, good: ['a0.jpg'], bad: [] });
+            expect(ratings.get('/B')).toEqual(B_ON_DISK);
+            expect(writes).toEqual(['/A', '/A']);
+        });
+
+        it('a quit tries once more, and waits for it', async () => {
+            failing.set('/A', BUSY);
+            await rate('a0.jpg', 'good');
+            failing.clear();
+            // A write that takes a moment: one that landed at once would pass even if the quit did not wait for it.
+            const { writeBulkRatedFile, allowAppClose } = globalThis.window.electronAPI;
+            const write = writeBulkRatedFile.getMockImplementation();
+            let landWrite;
+            const slow = new Promise((resolve) => (landWrite = resolve));
+            writeBulkRatedFile.mockImplementationOnce((...args) => slow.then(() => write(...args)));
+            const closing = host._saveThenAllowClose();
+            await vi.advanceTimersByTimeAsync(100);
+            expect(allowAppClose).not.toHaveBeenCalled();
+            landWrite();
+            await closing;
+            expect(ratings.get('/A')?.good).toEqual(['a0.jpg']);
+            expect(allowAppClose).toHaveBeenCalledOnce();
+        });
+
+        // PR #95 review 6: the toast dies with the window, so the last failure must be in the session log.
+        it("a quit's try that fails is logged, and the window still closes", async () => {
+            failing.set('/A', BUSY);
+            await rate('a0.jpg', 'good');
+            await vi.advanceTimersByTimeAsync(3_600_000); // past the last timed retry: the quit still tries
+            logError.mockClear();
+            await host._saveThenAllowClose();
+            expect(logError).toHaveBeenCalledOnce();
+            expect(logError.mock.calls[0][0]).toContain('EBUSY');
+            expect(globalThis.window.electronAPI.allowAppClose).toHaveBeenCalledOnce();
+        });
     });
 });
 
