@@ -124,6 +124,18 @@ async function readRecoveryCopy(targetPath, { fs, assertPath, parse, maxBytes, m
     return null;
 }
 
+// Runs `write`, then closes `fh`. A failed write's own error is the one reported, whatever the close does; after a good
+// write, a failed close is a failed write, since the data may not have reached the disk.
+async function writeThenClose(fh, write) {
+    try {
+        await write();
+    } catch (err) {
+        await fh.close().catch(() => {});
+        throw err;
+    }
+    await fh.close();
+}
+
 /**
  * @param {object} deps
  * @param {typeof import('fs').promises} deps.fs
@@ -160,14 +172,12 @@ function createAtomicWriter({
         // 'wx': an entry already at this name (planted, or another writer's) is refused, and never unlinked below.
         const fh = await fs.open(tmp, 'wx');
         try {
-            try {
+            await writeThenClose(fh, async () => {
                 await fh.writeFile(data, 'utf8');
                 // Best effort: some volumes refuse a flush (libuv reports ERROR_INVALID_FUNCTION as EISDIR), and the
                 // writes before this writer had none. The data is written either way; the flush adds power-loss safety.
                 await fh.sync().catch(() => {});
-            } finally {
-                await fh.close();
-            }
+            });
             try {
                 await withRetries(() => fs.rename(tmp, targetPath));
             } catch (err) {
@@ -182,13 +192,11 @@ function createAtomicWriter({
                 // refuses write sharing) leaves the target as it was, and the tmp goes as on any failure (round 2 #1).
                 const out = await fs.open(targetPath, 'w');
                 tmpIsTheWholeCopy = true;
-                try {
+                await writeThenClose(out, async () => {
                     await out.writeFile(data, 'utf8');
                     // Flushed before the tmp, the only flushed copy, is removed (round 2 #4). Best effort, as above.
                     await out.sync().catch(() => {});
-                } finally {
-                    await out.close();
-                }
+                });
                 await fs.unlink(tmp).catch(() => {});
             }
         } catch (err) {

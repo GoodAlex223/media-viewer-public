@@ -425,6 +425,105 @@ describe('createAtomicWriter', () => {
     });
 });
 
+// BACKLOG "`atomic-write.js`'s sweep and close paths are unpinned" (T1 minors).
+describe('the orphan sweep after a good write', () => {
+    const FIRST = '.hash_cache.json.111111111111.tmp';
+    const SECOND = '.hash_cache.json.222222222222.tmp';
+    const old = (Date.now() - TMP_SWEEP_MIN_AGE_MS - 60_000) / 1000;
+    const plantOrphans = () => {
+        for (const name of [FIRST, SECOND]) {
+            fsSync.writeFileSync(path.join(dir, name), 'x');
+            fsSync.utimesSync(path.join(dir, name), old, old);
+        }
+    };
+    const isFirst = (p) => path.basename(p) === FIRST;
+
+    // The save is done by then, so nothing the sweep meets may turn it into a failed one.
+    it('a folder that cannot be listed does not fail the save', async () => {
+        plantOrphans();
+        const readdir = vi.fn(async () => Promise.reject(errWith('EACCES')));
+        await makeWriter({ fs: { ...fsp, readdir } }).writeFileAtomic(target, DATA);
+        expect(readdir).toHaveBeenCalledTimes(1);
+        expect(await readTarget()).toBe(DATA);
+        expect(await tmpFiles()).toEqual([FIRST, SECOND]);
+    });
+
+    it.each([
+        ['cannot be checked', 'lstat', 'ENOENT'],
+        ['cannot be removed', 'unlink', 'EBUSY'],
+    ])('an orphan that %s does not fail the save, and the next one is still removed', async (_what, method, code) => {
+        plantOrphans();
+        const failing = vi.fn(async (p) => (isFirst(p) ? Promise.reject(errWith(code)) : fsp[method](p)));
+        await makeWriter({ fs: { ...fsp, [method]: failing } }).writeFileAtomic(target, DATA);
+        expect(failing.mock.calls.some(([p]) => isFirst(p))).toBe(true);
+        expect(await readTarget()).toBe(DATA);
+        expect(await tmpFiles()).toEqual([FIRST]);
+    });
+
+    it("leaves a folder alone that has an orphan's name", async () => {
+        plantOrphans();
+        const folder = path.join(dir, '.hash_cache.json.333333333333.tmp');
+        fsSync.mkdirSync(folder);
+        fsSync.utimesSync(folder, old, old);
+        const unlink = vi.fn((p) => fsp.unlink(p));
+        await makeWriter({ fs: { ...fsp, unlink } }).writeFileAtomic(target, DATA);
+        expect(unlink.mock.calls.map(([p]) => path.basename(p)).sort()).toEqual([FIRST, SECOND]);
+        expect(fsSync.statSync(folder).isDirectory()).toBe(true);
+    });
+});
+
+describe('a close() that fails', () => {
+    // index 0 is the tmp's handle; index 1 is the target's, opened in place once the rename is refused.
+    const HANDLES = [
+        ['the tmp', 0],
+        ['the target written in place', 1],
+    ];
+    let closes;
+    beforeEach(() => {
+        closes = 0;
+    });
+    const fsWithBadClose = (at, { writeFails }) =>
+        fsWithHandles(
+            (real, index) =>
+                index === at
+                    ? {
+                          writeFile: async (d, enc) => {
+                              await real.writeFile(writeFails ? d.slice(0, d.length / 2) : d, enc);
+                              if (writeFails) {
+                                  throw errWith('ENOSPC');
+                              }
+                          },
+                          close: async () => {
+                              closes++;
+                              await real.close();
+                              throw errWith('EIO');
+                          },
+                      }
+                    : {},
+            at === 1 ? { rename: async () => Promise.reject(errWith('EPERM')) } : {}
+        );
+
+    it.each(HANDLES)('of %s after a failed write leaves the write error to be reported', async (_which, at) => {
+        const fs = fsWithBadClose(at, { writeFails: true });
+        await expect(makeWriter({ fs }).writeFileAtomic(target, DATA)).rejects.toMatchObject({ code: 'ENOSPC' });
+        expect(closes).toBe(1); // and the file is still closed
+    });
+
+    // The data may not have reached the disk, so this is a failed save, and the whole copy is not given up.
+    it.each(HANDLES)('of %s after a good write still fails the save', async (_which, at) => {
+        const fs = fsWithBadClose(at, { writeFails: false });
+        await expect(makeWriter({ fs }).writeFileAtomic(target, DATA)).rejects.toMatchObject({ code: 'EIO' });
+        const tmps = await tmpFiles();
+        if (at === 0) {
+            expect(await readTarget()).toBe('old'); // never replaced
+            expect(tmps).toEqual([]);
+        } else {
+            expect(tmps).toHaveLength(1); // beside a target that may be torn
+            expect(await fsp.readFile(path.join(dir, tmps[0]), 'utf8')).toBe(DATA);
+        }
+    });
+});
+
 describe('readRecoveryCopy', () => {
     const at = (name, text, ageSeconds) => {
         const p = path.join(dir, name);
