@@ -397,6 +397,90 @@ describe('entry and linked-media kinds (review M-a)', () => {
     });
 });
 
+// A content read acts on the file the rule approved, not on the page's own string (BACKLOG "Content reads: hand the
+// canonical target to the handler"): a link pointed at another file after the check is then not followed. Every other
+// kind still passes the argument as the page wrote it (see "passes the ORIGINAL argument string to the handler").
+describe('a content read hands its handler the file the rule resolved', () => {
+    const LINK = join(GRANTED, 'pic.png');
+    const TARGET = join(tmpdir(), 'elsewhere', 'real.png');
+    const PLAIN = join(GRANTED, 'plain.jpg');
+    const isMediaFile = (ext) => ['.png', '.jpg', '.mp4', '.jxl'].includes(ext);
+
+    /** The arguments the handler receives for `args`, or null when the call is refused. */
+    async function received(kindsOf, args) {
+        const grants = {
+            resolveAllowed: vi.fn(async (p) => (p === PLAIN || p === GRANTED ? p : null)),
+            resolveEntry: vi.fn(async (p) => (p === LINK || p === PLAIN ? p : null)),
+            canonicalize: vi.fn(async (p) => (p === LINK ? TARGET : p)),
+        };
+        const g = makeGuard({ grants, isMediaFile });
+        const keyframes = join(tmpdir(), 'mv-keyframes-y');
+        g.tempDirs.add(keyframes);
+        let seen = null;
+        g.guard.handle('ch', kindsOf(g.guard), async (_event, ...rest) => {
+            seen = rest;
+        });
+        await g.ipcMain.handlers.get('ch')(trusted(), ...args);
+        return seen;
+    }
+
+    it('for a single argument, with the arguments after it as they were', async () => {
+        const kindsOf = (guard) => [guard.kinds.grantedMediaRead, guard.optional(guard.int(1, 100))];
+        expect(await received(kindsOf, [LINK, 7])).toEqual([TARGET, 7]);
+        // The handler's own default applies to an argument left out, so none is added.
+        expect(await received(kindsOf, [LINK])).toEqual([TARGET]);
+        expect(await received(kindsOf, [PLAIN, 7])).toEqual([PLAIN, 7]); // control: no link, nothing to resolve
+    });
+
+    it('for an optional argument', async () => {
+        const kindsOf = (guard) => [guard.kinds.string, guard.optional(guard.kinds.grantedMediaRead)];
+        expect(await received(kindsOf, ['x', LINK])).toEqual(['x', TARGET]);
+        expect(await received(kindsOf, ['x', null])).toEqual(['x', null]);
+    });
+
+    it("inside an array, in order, and a keyframe from the app's temp folder comes through as it is", async () => {
+        const kindsOf = (guard) => [guard.arrayOf(guard.kinds.grantedOrTempMediaRead, 100)];
+        const frame = join(tmpdir(), 'mv-keyframes-y', 'frame-001.png');
+        const sent = [frame, LINK, PLAIN];
+        expect(await received(kindsOf, [sent])).toEqual([[frame, TARGET, PLAIN]]);
+        expect(sent).toEqual([frame, LINK, PLAIN]); // the caller's array is not rewritten
+    });
+
+    it('inside a shape', async () => {
+        const kindsOf = (guard) => [guard.shape({ file: guard.kinds.grantedMediaRead, note: guard.kinds.string })];
+        expect(await received(kindsOf, [{ file: LINK, note: 'n' }])).toEqual([{ file: TARGET, note: 'n' }]);
+    });
+
+    // A move or a folder reached through a junction must keep the page's spelling: every path-keyed store matches on it.
+    it('but a move and an existence check keep every path as the page wrote it', async () => {
+        const grants = {
+            resolveAllowed: vi.fn(async () => join(tmpdir(), 'real-folder')),
+            resolveEntry: vi.fn(async () => join(tmpdir(), 'real-folder', 'pic.png')),
+            canonicalize: vi.fn(async () => TARGET),
+        };
+        const { guard, ipcMain } = makeGuard({ grants, isMediaFile });
+        const { kinds, shape } = guard;
+        const handler = vi.fn(async () => 'ok');
+        guard.handle(
+            'move',
+            [shape({ sourcePath: kinds.mediaEntry, targetFolder: kinds.grantedPath, fileName: kinds.mediaBasename })],
+            handler
+        );
+        guard.handle('exists', [kinds.grantedEntry], handler);
+        const move = { sourcePath: LINK, targetFolder: GRANTED, fileName: 'pic.png' };
+        await ipcMain.handlers.get('move')(trusted(), { ...move });
+        await ipcMain.handlers.get('exists')(trusted(), LINK);
+        expect(handler.mock.calls.map(([, arg]) => arg)).toEqual([move, LINK]);
+    });
+
+    it('and an array with one refused file refuses the call', async () => {
+        const kindsOf = (guard) => [guard.arrayOf(guard.kinds.grantedOrTempMediaRead, 100)];
+        const outside = join(tmpdir(), 'x', 'pic.png');
+        expect(await received(kindsOf, [[LINK, outside]])).toBeNull();
+        expect(await received(kindsOf, [[outside, LINK]])).toBeNull();
+    });
+});
+
 // Commit security review (2026-10-11): the direct-child check folded with JS toLowerCase(), which
 // equates names NTFS keeps distinct (U+212A KELVIN SIGN vs 'k'), so a file in a look-alike sibling
 // passed as a child of the folder being applied.

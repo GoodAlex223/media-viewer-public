@@ -5,7 +5,8 @@
 //
 // A path is allowed when its canonical form (realpath of the longest existing prefix, the
 // missing tail re-appended) lies inside a granted root's canonical form. Callers use the
-// result only as a yes/no: handlers keep acting on the renderer's ORIGINAL string, because
+// result only as a yes/no, except a media content read, which opens the resolved file (ipc-guard.js,
+// app-protocol.js): the other handlers keep acting on the renderer's ORIGINAL string, because
 // substituting the canonical one would change every path load-folder returns for a folder
 // reached through a junction or spelled in another case, and every path-keyed store
 // (feature/sort/bulk caches, a saved tournament's files) would stop matching.
