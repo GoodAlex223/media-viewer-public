@@ -2,7 +2,8 @@
 
 Completed tasks with implementation details and learnings.
 
-**Last Updated**: 2026-12-22 <!-- Group G1: Security and data-loss test gaps (🟤 🏆, Dec 21–25, run Dec 22). MERGED 2026-12-22 via public PR #10 (merge bb3be1b) after four review rounds (7 → 1 → 1 → 0). -->
+**Last Updated**: 2026-12-25 <!-- Group G2: Close 2026, set up 2027 (🔵 🟡, Dec 21–25, run Dec 22–25). MERGED 2026-12-25 via public PR #11 (merge c207555) after a pre-PR review and three review rounds (6 → 1 → 0). -->
+<!-- Previous: 2026-12-22 — Group G1: Security and data-loss test gaps (🟤 🏆, Dec 21–25, run Dec 22). MERGED 2026-12-22 via public PR #10 (merge bb3be1b) after four review rounds (7 → 1 → 1 → 0). -->
 <!-- Previous: 2026-12-20 — The idea-first work format (TODO 🟠, settled at the Dec 21–25 planning): BACKLOG § Process Rules rewritten with seven user-approved rules; done without a PR, in the planning commit. -->
 <!-- Previous: 2026-12-10 — Group G4: Small app fixes (🟤, Cleanup Week #7, Dec 14–18, run Dec 10). MERGED 2026-12-10 via public PR #9 (merge 9a81b8e) after one review round (0 findings). -->
 <!-- Previous: Group G2: Gate and tooling fixes (🟤, Cleanup Week #7, Dec 14–18, run Dec 10). MERGED 2026-12-10 via public PR #8 (merge b80d758) after four review rounds (9 → 3 → 0 → 0). -->
@@ -54,6 +55,28 @@ Completed tasks with implementation details and learnings.
 <!-- Organize by month, newest first. -->
 
 ## 2026-12 (December)
+
+### 2026-12-25 — Group G2: Close 2026, set up 2027 🔵 🟡 (Dec 21–25, run Dec 22–25) — **MERGED `c207555`** (public PR #11)
+
+**Plan**: [archive/plans/2026-12-23_g2-close-2026-plan-2027.md](../archive/plans/2026-12-23_g2-close-2026-plan-2027.md) (§ 4 the log and the review rounds, § 5 what the figure checks missed). **Spec**: [Close 2026, set up 2027](../superpowers/specs/2026-12-23-g2-close-2026-plan-2027-design.md) (approved 2026-12-23). Native execution, Opus 5.6.
+**Branch**: `docs/g2-close-2026-plan-2027` (deleted).
+
+✅ **Status: MERGED 2026-12-25 via public PR #11** (merge `c207555`, with `--merge`, pinned to head `bdf3b8b`), on the user's word. A fresh pre-PR review of the branch found 3 important and 10 minor problems, all fixed. Then three rounds in a separate session: `/code-review high` found 6 nits, the reviewer's own reads found 1 and 0.
+
+**Summary**: from TODO 🟠 "Review 2026 and plan 2027" and the 2-month strategic-doc refresh. Docs only; no app file changed.
+
+**Key changes**:
+- **[YEAR-2026.md](YEAR-2026.md)**, new: figures, what shipped, what slipped, the user's view, Claude's view, and what carries each lesson. Frozen at the merge; a later correction is a dated note.
+- **The 2027 plan** ([ROADMAP.md](ROADMAP.md) § 2027 Plan), the user's ideas first, in five blocks with soft dates: an AI sort to trust (end of March), Fetch (late May), Telegram (late June), compression (early August), the rest of v2 (mid-November). It assumes about 6 SP a week.
+- **A stop in January** (user, 2026-12-23): after the ranking test, the user sees the measured clearance before P4a starts, and decides whether to go on or start Fetch first.
+- **MILESTONES and GOALS**: one milestone for each block; new objectives for the AI sort and for the Telegram bot; _v2 complete_ moves from about May to mid-November 2027 and gains a new visual style. "Mobile support" becomes "A mobile app" in the non-goals.
+- **Dated notes** in the v2 spec (§ 21 and seven pointers), nine BACKLOG entries and three TODO entries. WEEKLY's G4 became the AI sort's ranking test in place of v2 P2.
+
+**Learnings**:
+- Checking the figures does not check the words around them. "The biggest" gain, "never had a design pass" and a "peak" that was a later high all sat beside right numbers. Superlatives and absolutes need their own pass.
+- Pull requests are counted from GitHub's list: a squash merge leaves no merge commit.
+
+**Closed**: TODO 🟠 "Review 2026 and plan 2027" (this entry replaces it).
 
 ### 2026-12-22 — Group G1: Security and data-loss test gaps 🟤 🏆 (Dec 21–25, run Dec 22) — **MERGED `bb3be1b`** (public PR #10)
 

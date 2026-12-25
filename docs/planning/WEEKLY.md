@@ -47,8 +47,8 @@
 > **Wed–Thu Dec 23–24.** Your TODO 🟠 "Review 2026 and plan 2027" with the 🟡 strategic-doc refresh, in one group because both edit MILESTONES, ROADMAP and GOALS. The refresh falls due about 2026-12-27 (README.md § Strategic Review; the 2-month clock from 2026-10-27). **The year review**: what 2026 delivered and what slipped, from DONE.md, the archived plans and this file's Previous Week Summary; this project only (your ruling of 2026-12-20). **The 2027 plan**: sized to the new work format (ideas first, debt waits, data loss and security exempt), with v2's phases P2–P6, P3b gated on G3's Fetch research (placed provisionally if G3 has not read it yet), the three 🟠 AI-sort entries placed, and the _v2 complete_ date (about May 2027, soft) re-checked: it assumed about 12 SP of each normal week's 🔵 share, before media_viewer became a lower-priority project. Where the review lives (a section of ROADMAP.md, or a doc of its own indexed in `docs/README.md`) is the group's first question to you. Brainstormed with you, as strategic planning.
 > **Model:** Opus · `xhigh` (the Strategic planning row: deeper reasoning), in one session that also makes the edits; review standard (`high`) for the docs PR — first guess; the planning session confirms or revises it (WORKFLOW.md § 1.0)
 
-- [ ] **Review 2026 and plan 2027** — per TODO 🟠 "Review 2026 and plan 2027". `docs/planning/ROADMAP.md`, `docs/planning/GOALS.md`, `docs/planning/MILESTONES.md`, `docs/planning/DONE.md` (3) — 🔵 TODO 🟠 [2026-12-20], the user
-- [ ] **The strategic-doc refresh** — the 2-month staleness check (README.md § Strategic Review): statuses after P1b and the Dec 9–10 merges, and GOALS G-7's counts (ceilings `media-viewer.js` 9,935, combined 17,295). Same files (2) — 🟡 the 2-month clock
+- [x] **Review 2026 and plan 2027** — per TODO 🟠 "Review 2026 and plan 2027". `docs/planning/ROADMAP.md`, `docs/planning/GOALS.md`, `docs/planning/MILESTONES.md`, `docs/planning/DONE.md` (3) — 🔵 TODO 🟠 [2026-12-20], the user
+- [x] **The strategic-doc refresh** — the 2-month staleness check (README.md § Strategic Review): statuses after P1b and the Dec 9–10 merges, and GOALS G-7's counts (ceilings `media-viewer.js` 9,935, combined 17,295). Same files (2) — 🟡 the 2-month clock
 
 ### G3. Our own AI Pro results: Fetch and group copies `[batch]` 🔵 — research pick-up — 3.5 SP
 
@@ -86,13 +86,13 @@
 
 ### Wednesday, December 23 — The year review
 
-- **[G2](#g2-close-2026-set-up-2027-batch----strategy-and-planning--5-sp)** 🔵 🟡 — the 2026 review and the 2027 plan, brainstormed with you (part 1 of 2).
+- **[G2](#g2-close-2026-set-up-2027-batch----strategy-and-planning--5-sp)** 🔵 🟡 ✅ `c207555` — the 2026 review and the 2027 plan, brainstormed with you (part 1 of 2).
 
 **Daily total**: ~3 SP
 
 ### Thursday, December 24 — The refresh, then Fetch
 
-- **[G2](#g2-close-2026-set-up-2027-batch----strategy-and-planning--5-sp)** 🔵 🟡 — the strategic-doc refresh; the docs PR (part 2 of 2).
+- **[G2](#g2-close-2026-set-up-2027-batch----strategy-and-planning--5-sp)** 🔵 🟡 ✅ `c207555` — the strategic-doc refresh; the docs PR (part 2 of 2), merged Friday Dec 25.
 - **[G3](#g3-our-own-ai-pro-results-fetch-and-group-copies-batch---research-pick-up--35-sp)** 🔵 — the Fetch downloader research (part 1 of 2).
 
 **Daily total**: ~4 SP
@@ -112,7 +112,7 @@
 | ID  | Group                                                  | Domain                  | Source                      | Tasks  | Total SP | Day                 | Status    |
 | --- | ------------------------------------------------------ | ----------------------- | --------------------------- | ------ | -------- | ------------------- | --------- |
 | G1  | Security and data-loss test gaps `[batch]` 🏆           | Main process and caches | 🟤 Auto (exempt, rule 3)    | 6      | 7        | Mon–Tue             | ✅ `bb3be1b` |
-| G2  | Close 2026, set up 2027 `[batch]`                      | Strategy and planning   | 🔵 User 3 · 🟡 Ops 2        | 2      | 5        | Wed–Thu             | ☐ Planned |
+| G2  | Close 2026, set up 2027 `[batch]`                      | Strategy and planning   | 🔵 User 3 · 🟡 Ops 2        | 2      | 5        | Wed–Thu             | ✅ `c207555` |
 | G3  | Our own AI Pro results: Fetch and group copies `[batch]` | Research pick-up      | 🔵 User                     | 2      | 3.5      | Thu–Fri             | ☐ Planned |
 | G4  | The AI sort's ranking test (if there is room)          | Research and tooling    | 🔵 User                     | 1      | 3        | Fri → Sunday re-plan | ☐ Planned |
 |     | **Total, G1–G3**                                       |                         |                             | **10** | **15.5** |                     |           |
@@ -139,7 +139,7 @@ _Status cell on completion: `✅ <merge-SHA>`, the merge commit on `main` — ne
 - **Risks.** (1) A survivor may be a bug in today's code, not only a missing test: G1 then grows, and a fix in `ipc-guard.js`, `path-grants.js` or `atomic-write.js` needs an `xhigh` review; G1 stops and asks first. (2) Gemini over-rates and can misquote code, and the hub's readings are first reads: each is checked before it is relied on. (3) G2 is a strategic pass; the last refresh took three review rounds (PR #91). (4) Two working days fall on Christmas Eve and Day; the Sunday re-plan absorbs a slower end of week.
 - **Not scheduled from TODO**: two of the three 🟠 AI-sort entries, "Keep improving…" and "Close the train/score metadata gap…". G2's 2027 plan put all three in block 1 (2026-12-23), and the third, the ranking test, is G4.
 - **Branch / PR shape.** G1, G2 and G3 each through a PR on `GoodAlex223/media-viewer-public`; G4 with its own spec and plan when it starts. A merged PR is cited by its merge commit.
-- **Strategic docs.** No edits this pass; G2 runs the refresh, due about 2026-12-27.
+- **Strategic docs.** Refreshed by G2 (merge `c207555`, 2026-12-25); the 2-month clock runs again from 2026-12-23, so the next refresh falls due about 2027-02-23.
 - **Reaps — nominated in the brainstorm, user-approved and executed 2026-12-20** (entry bodies deleted, tombstone rows in Rejected Ideas):
     1. 🟤 [2026-03-27] _"E2E test userData isolation"_ — delivered: since the Dec 14–18 G1 (merge `4861a54`) every E2E launch runs on its own temp profile (`tests/e2e/helpers/electron-app.js:56`, `:70`, `MV_USER_DATA_DIR`), and G1 already closed the two entries it duplicates.
     2. 🟤 [2026-03-20] _"Investigate transient Vitest 'No test suite found' failures"_ — the same failure as 🟡 [2026-07-02], fixed on 2026-09-02 by `pool: 'threads'` (`vitest.config.js:16`); none logged since.
