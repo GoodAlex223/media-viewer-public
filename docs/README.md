@@ -16,6 +16,7 @@ Central index for all project documentation.
 | [ROADMAP.md](planning/ROADMAP.md)        | Long-term vision and releases                |
 | [GOALS.md](planning/GOALS.md)            | Objectives and success metrics               |
 | [MILESTONES.md](planning/MILESTONES.md)  | Key targets with dates                       |
+| [YEAR-2026.md](planning/YEAR-2026.md)    | Review of 2026: what shipped, what slipped, both views |
 | [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) | Project decisions, patterns, history         |
 | [ARCHITECTURE.md](ARCHITECTURE.md)       | System architecture, component relationships |
 | [MANUAL_TESTING.md](MANUAL_TESTING.md)   | Manual testing scenarios and checklists      |
@@ -34,6 +35,7 @@ Central index for all project documentation.
 
 | Document                    | Purpose                               |
 |-----------------------------|---------------------------------------|
+| [G2 Close 2026, Plan 2027 Plan](planning/plans/2026-12-23_g2-close-2026-plan-2027.md) | Four docs-only tasks from the approved [G2 Close 2026, Plan 2027][] design: the 2026 review, the 2027 plan in the strategic docs, the dated notes, then the checks |
 
 
 [G4 Strategic-Doc Refresh Plan]: archive/plans/2026-07-12_g4-strategic-docs-refresh.md
@@ -321,6 +323,7 @@ Central index for all project documentation.
 | [G2 Gate and Tooling Fixes][] | Approved 2026-12-10; implemented and merged 2026-12-10 (`b80d758`, public PR #8; [plan](archive/plans/2026-12-10_g2-gate-tooling-fixes.md)); amended in review (two shared libraries counted: 13 names, ceiling 17,232). The combined line ceiling counts every root-level `.js` file not on a named list of non-renderer files, so moving renderer code into a root file no longer lowers it (re-set to the wider count, asked with the number); the secret scan learns the Hugging Face and Anthropic token shapes; the formatter test writes its probes in a temp root; `.prettierignore` skips the `CLAUDE-SECURITY-*` scan folders. |
 | [G4 Small App Fixes][] | Approved 2026-12-10; implemented and merged 2026-12-10 (`9a81b8e`, public PR #9; [plan](archive/plans/2026-12-10_g4-small-app-fixes.md)). Five small renderer and main fixes from the last four closeouts, each shown failing on `main` first where a test can show it: a failed pair move redraws instead of leaving both panes blank; a missing or undecodable file at the last pair no longer makes its partner wait a lap; a notice with a long unbroken path wraps instead of scrolling sideways; the Modules panel updates rows in place on a toggle's reply; the system-wide Alt+F4 registration is removed (the owner's pick, since another program holds the key on this machine). |
 | [G1 Security Test Gaps][] | Approved 2026-12-20; implemented and merged 2026-12-22 (`bb3be1b`, public PR #10; [plan](archive/plans/2026-12-20_g1-security-test-gaps.md)). Tests for the seven planted bugs that got past the unit suite on security and data-loss checks (the IPC guard, folder grants, the safe writer, the feature cache), each ruled against today's code first and each new test shown failing with its bug planted and passing without; then the file-reads review, the other survivors filed as 🟤, and the open data-loss and security entries tagged for the Dec 27 re-plan. No product code. |
+| [G2 Close 2026, Plan 2027][] | Approved 2026-12-23. The 2026 year review (its own doc, with the user's view and Claude's), the 2027 plan in five blocks with the user's ideas first (an AI sort to trust, Fetch, Telegram, compression, then the rest of v2), and the strategic-doc refresh. _v2 complete_ moves from about May to mid-November 2027 |
 | [TASK-018 UI Polish][] | Button press effects + `cleanupFullscreen()` guard design |
 | [Tournament Mode][] | Swiss-style tournament engine + `TournamentManager` + 3-way mode selector (Groups E + F) |
 | [CW-V Test & Tooling Backfill][] | Test-only backfill design: comment-aware `methodSource` brace guard + `src` seam; `extractAddedLines` real-git-diff coverage (Group CW-V) |
@@ -407,6 +410,7 @@ Central index for all project documentation.
 [G2 Gate and Tooling Fixes]: superpowers/specs/2026-12-10-g2-gate-and-tooling-fixes-design.md
 [G4 Small App Fixes]: superpowers/specs/2026-12-10-g4-small-app-fixes-design.md
 [G1 Security Test Gaps]: superpowers/specs/2026-12-20-g1-security-test-gaps-design.md
+[G2 Close 2026, Plan 2027]: superpowers/specs/2026-12-23-g2-close-2026-plan-2027-design.md
 [TASK-018 UI Polish]: superpowers/specs/2026-03-20-task-018-ui-polish-design.md
 [Tournament Mode]: superpowers/specs/2026-05-25-tournament-mode-design.md
 [CW-V Test & Tooling Backfill]: superpowers/specs/2026-07-04-cw-v-test-tooling-backfill-design.md

@@ -147,7 +147,7 @@ npm run format        # Prettier (format:check to verify only)
 
 ## Known Limitations
 
-1. **Large renderer file**: `media-viewer.js` is 9,911 lines (2026-12-05, after v2 P1b) - v2 shrinks it phase by phase, and no phase may grow it ([GOALS.md](docs/planning/GOALS.md) Objective 2)
+1. **Large renderer file**: `media-viewer.js` is 9,935 lines (2026-12-23) - v2 shrinks it phase by phase, and no phase may grow it ([GOALS.md](docs/planning/GOALS.md) Objective 2)
 2. **No TypeScript**: Plain JavaScript with no type checking
 3. **No CI service**: all gates are local Husky hooks; a bypassed hook has no server-side backstop
 4. **Sandbox disabled**: Required for file operations but reduces security
