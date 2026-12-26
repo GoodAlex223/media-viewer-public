@@ -2,7 +2,7 @@
 
 Long-term vision, active themes, and releases.
 
-**Last Updated**: 2026-12-23 <!-- G2, close 2026 and set up 2027 (plan 2026-12-23_g2-close-2026-plan-2027.md): a refresh. The 2027 plan is new, the board and the v2 phases follow its order, and v2 complete moves from about May to mid-November 2027, by the user's rulings of 2026-12-23. The 2-month clock restarts here. --> <!-- Prior (2026-12-06): G1 closeout: v2 P1b done (public PR #2, merge `fa24bad`), ahead of its Dec 7–11 week; a status edit only. -->
+**Last Updated**: 2026-12-26 <!-- G3 (plan 2026-12-26_g3-ai-pro-results.md): Fetch's engine is settled, and the January stop says when a Fetch-first start would land. A status edit: the 2-month clock still runs from 2026-12-23. --> <!-- Prior (2026-12-23): G2, close 2026 and set up 2027 (plan 2026-12-23_g2-close-2026-plan-2027.md): a refresh. The 2027 plan is new, the board and the v2 phases follow its order, and v2 complete moves from about May to mid-November 2027, by the user's rulings of 2026-12-23. The 2-month clock restarts here. --> <!-- Prior (2026-12-06): G1 closeout: v2 P1b done (public PR #2, merge `fa24bad`), ahead of its Dec 7–11 week; a status edit only. -->
 
 ---
 
@@ -42,7 +42,7 @@ About 143 SP in all. Why this order:
 - **Telegram needs P4b and P3a**: the AI sort's scores and guarded file actions, and a program with network access. Fetch comes first so that its Inbox can be one of the bot's sources.
 - **Compression comes after `features` and `ai-sort` are modules**, as spec § 14 already requires.
 - **The rest of the redesign comes last.** That is this order's price: the app keeps its weak look longest, and the user accepted it. Block 2's sketch limits it, since every screen built after it uses the new style.
-- **Fetch's date is provisional**: the downloader research (WEEKLY G3) can still move P3b.
+- **Fetch's engine is settled** (user, 2026-12-26): it runs `media_parser` as its only downloader ([design](../superpowers/specs/2026-12-26-g3-ai-pro-results-design.md)). P3b keeps its place and its 9 SP. The date stays provisional: `media_parser` first needs three additions, not sized yet, and P3b's plan re-sizes it.
 
 **The pace.** The dates assume about 6 SP a week on these blocks from 2027-01-04, with estimates about 1.9× too low: weeks from January 4 = SP so far × 1.9 ÷ 6. The 1.9 is the higher of the two overruns measured, in the weeks of October 12 and 19 (the other was 1.6). On top of the 6 SP come the always-first bugs of BACKLOG § Process Rules, rule 3 (8 bugs and 14 SP on 2026-12-23, at most one group a week), and small picks beside the blocks. When the plan slips, later blocks move and block 5 leaves the year first; no scope is cut to hold a date. The 2-month refresh re-dates the blocks from the pace measured since the last one.
 
@@ -54,7 +54,7 @@ About 143 SP in all. Why this order:
 - **The pile goes to a holding folder.** Nothing is deleted by itself, and the pile stays out of training until the user confirms it. Below 25% it does not ship: the better sort does, the pile waits, and the plan moves on to Fetch.
 - **Where the numbers come from**: clearance is computed on held-out files from the folders the user has already sorted, since a few hundred ratings are too few to show a limit of 1 in 100. The user's part is a few hundred neutral ratings, files rated in an order no model picked. They check the clearance and decide between models.
 
-**A stop after the ranking test (user, 2026-12-23).** In January, once the test has measured clearance, the user sees the number before P4a starts and decides: go on with block 1, or start Fetch first. P4a and P4b, 27 of the block's 38 SP, are needed by Telegram and compression in any case, so what the number decides is mainly their place in the order and whether A1 and the safe pile are worth their 8 SP, both guesses.
+**A stop after the ranking test (user, 2026-12-23).** In January, once the test has measured clearance, the user sees the number before P4a starts and decides: go on with block 1, or start Fetch first. Fetch first would land about early March instead of late May, at the pace above (28 SP with the ranking test). P4a and P4b, 27 of the block's 38 SP, are needed by Telegram and compression in any case, so what the number decides is mainly their place in the order and whether A1 and the safe pile are worth their 8 SP, both guesses.
 
 The user asked for a strict limit; the 1 in 100 and the 25% are Claude's figures, open to correction.
 
@@ -92,7 +92,7 @@ Work flows each planning session from [BACKLOG.md](BACKLOG.md) → [WEEKLY.md](W
 
 ### Next
 
-- **Block 2, Fetch**: the sketch of the whole app's look with its new visual style, then **v2 P2** (the side panel, the jobs tray, F1 tabs), **P3a** (the job runner) and **P3b** (`fetch`: links → an Inbox folder → rate). P3b's plan waits for the downloader research (BACKLOG 🔵 [2026-11-10]).
+- **Block 2, Fetch**: the sketch of the whole app's look with its new visual style, then **v2 P2** (the side panel, the jobs tray, F1 tabs), **P3a** (the job runner) and **P3b** (`fetch`: links → an Inbox folder → rate). The downloader research is read (G3, 2026-12-26): P3b runs `media_parser`, and its plan waits for `media_parser`'s three additions.
 - **Block 3, Telegram**: the user's own bot, to sort their files from a phone in the order the AI sort made.
 
 ### Later

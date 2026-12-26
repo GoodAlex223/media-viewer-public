@@ -1,6 +1,6 @@
 # G3: our own AI Pro results, Fetch and Group copies
 
-**Status**: Draft, waiting for the user's approval (2026-12-26). A short design: docs only, one PR. The Fetch decisions in § 3 are the user's picks of 2026-12-26; the calls marked _my call_ are listed for the user at approval.
+**Status**: Approved by the user, 2026-12-26 ("yes"). A short design: docs only, one PR. The Fetch decisions in § 3 are the user's picks of 2026-12-26; the calls marked _my call_ are listed for the user at approval.
 **Branch**: `docs/g3-ai-pro-results`, cut from `main` at `2d9067e`.
 **Scheduled**: [WEEKLY.md](../../planning/WEEKLY.md) G3 (Dec 24–25, 3.5 SP; started on Saturday Dec 26, before the Dec 27 re-plan).
 **Origin**: two AI Pro requests of this repo, kept at the 2026-12-14 sitting: [the Fetch downloader research](../../ai-pro/2026-11-30-fetch-downloader-research.md) and [the near-duplicate threshold run](../../ai-pro/2026-11-30-near-dup-threshold-colab.md). A third result joins them: the hub's own downloader comparison (its 2026-12-19 request, kept in the `2026-12-18-top-up.md` record), written for the same BACKLOG entry.
@@ -34,7 +34,7 @@ The spec's reason for not reusing `media_parser` ("a generic `img`/`a` scraper w
 What follows from the pick:
 
 - **Who installs the tools**: the user, once, in `media_parser`'s own Python environment; one `pip` command updates both. The spec's rule stands: the app never downloads or updates a tool. Both reports advise the app to download them on first use, but they assume a packaged app for non-technical people, and this one runs from source. P8, if it ever ships an installer, reopens it.
-- **The UI** (user, 2026-12-26): the Fetch panel is `media_parser`'s UI. No separate window is built there. If the command line is too uncomfortable to wait until late May, January's stop can start Fetch first.
+- **The UI** (user, 2026-12-26): the Fetch panel is `media_parser`'s UI. No separate window is built there. If the command line is too uncomfortable to wait until late May, January's stop can start Fetch first. That lands it about early March, not at once (25 SP before it ships, 28 with the ranking test, at the plan's pace). A side agent's note raised this on 2026-12-26, after the user's pick; whether the hand-off asks for a small window after all is the user's call.
 - **Publishing**: the user will make `media_parser` public after cleaning it up. That gates other people's use of Fetch, not building it or the user's own use.
 - **Unchanged**: the per-job scratch folder, promotion into the Inbox, and "an item counts as downloaded only once promoted" (D34, § 8.6); no shell, no passthrough, tools ignore personal config (§ 8.5); no site scrapers inside the app (§ 12.5): page scanning is `media_parser`'s.
 - **P3b keeps its place and size** (_my call_): block 2, about 9 SP, late May. One adapter replaces two, and the work in `media_parser` is not in the 9. P3b's plan re-sizes it. ROADMAP stops calling the date provisional on this research.

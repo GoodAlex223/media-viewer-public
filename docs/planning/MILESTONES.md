@@ -52,11 +52,11 @@ One milestone for each block of the [2027 plan](ROADMAP.md#2027-plan). Every dat
 
 - [ ] P2, P3a and P3b meet spec § 14: links → Inbox → rate
 
-**Dependencies**: the look of the whole app, sketched with the user before P2; the downloader research before P3b's plan (BACKLOG 🔵 [2026-11-10])
+**Dependencies**: the look of the whole app, sketched with the user before P2; three additions in `media_parser`, Fetch's only downloader, before P3b ([design](../superpowers/specs/2026-12-26-g3-ai-pro-results-design.md), Appendix A)
 
 **Risks**:
 
-- The research can change P3b's engines and its size
+- The work in `media_parser` is not in the block's SP and not sized yet; P3b's plan re-sizes the module
 
 ### 🎯 Telegram (block 3)
 
