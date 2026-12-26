@@ -24,6 +24,7 @@ it rests on.
   real-folder check of A1: outcome _wait_ (BACKLOG 🟤 [2026-11-06] "From: G4 closeout").
 - **Downloaders: still pending.** Due under `.claude/worktrees/fetch-research/docs/research/`. §12.5 names what
   it may change.
+  ↳ **Landed 2026-12-26** (G3, § 21): Fetch runs `media_parser`.
 
 Line numbers below refer to `main` `b175216` unless stated. "The renderer" means `media-viewer.js`.
 
@@ -227,7 +228,7 @@ module.
 | `features` | Media features service: the 64-dimension extractor and worker pool, the CLIP embedding client (the model runs in main until P4a moves it into a `utilityProcess`), background extraction, `.feature_cache.json` | On | — |
 | `ai-sort` | AI preference sort: scorer, `MlTrainingManager`, the model cache, % badges, the re-sort chip, "Rebuild model", and its two add-ons: like-or-skip (bulk-dislike skipped files) and bulk rate (compare "Both good / Both bad", `.bulk_rated.json`), plus best-vs-worst pairing in compare | On | `features` |
 | `tournament` | Tournament mode: engine, manager, the ~1,050 lines of renderer glue, modals, `.tournament_state.json`, tier apply | On | the `scores` service of `ai-sort` (optional; AI seeding, §12.4) |
-| `fetch` | Downloading through gallery-dl and yt-dlp into an Inbox folder | **Off** | outside tools |
+| `fetch` | Downloading through gallery-dl and yt-dlp into an Inbox folder. _Changed 2026-12-26, § 21._ | **Off** | outside tools |
 | `compression` | Lossless JPEG XL conversion in place | **Off** | outside tools |
 
 Defaults **(C)**: existing features stay on, so the first v2 launch behaves like today. New modules start off
@@ -285,7 +286,7 @@ modules/
 tests/modules/<id>/       the module's unit tests (vitest's tests/**/*.test.js already covers them)
 ```
 
-Example manifest (values illustrative):
+Example manifest (values illustrative; the gallery-dl and yt-dlp parts here and in the tree above: changed 2026-12-26, § 21):
 
 ```json
 {
@@ -339,7 +340,7 @@ Example manifest (values illustrative):
 | `ui/` | The app page (renderer), as an ES module served from `app://media-viewer/modules/<id>/ui/…` | Module code needs the DOM and the host's in-memory state. This is a code boundary, not a security boundary (§6.4). |
 | `workers/` | Web Workers started by the module | Pixel work must stay in Chromium for results to match: hashes, 64-dimension features and JXL decoding depend on Chromium's decoder and canvas (G2 spec F3, F6) |
 | `main/` adapters | Main, but only adapters that `main/adapters/index.js` requires by explicit path | Building a command line and reading a tool's output must happen in main, so the renderer can never choose an executable or pass raw flags |
-| Outside programs (gallery-dl, yt-dlp, cjxl, djxl) | Child processes started by main's job runner | They are separate programs; main supervises them (§8.5) |
+| Outside programs (gallery-dl, yt-dlp, cjxl, djxl). _Changed 2026-12-26, § 21._ | Child processes started by main's job runner | They are separate programs; main supervises them (§8.5) |
 | The CLIP model (and later embedding models) | Main until P4a, then an Electron `utilityProcess` started by main | npm packages cannot load in Electron Web Workers, and the renderer is offline (CLAUDE.md § Active gotchas). In main, onnxruntime-node blocks the process that serves every image and IPC call, so P4a moves it out (§12.2) |
 
 **Rule M-1 (C): main never runs code it discovered on disk.** Main reads `modules/*/module.json` as *data*. It
@@ -814,6 +815,7 @@ logs such as `history.jsonl`. Existing app-level files keep their paths (`userDa
 ### 8.4 Tool catalogue and tool grants
 
 `main/tools.js` holds a fixed catalogue of the outside programs v2 knows: `gallery-dl`, `yt-dlp`, `cjxl`, `djxl`.
+_Changed 2026-12-26, § 21._
 Each entry has its executable names per platform, a version command and parse rule, and a minimum version where
 one is a security floor (cjxl/djxl ≥ 0.11.2, which the `media_compression` archive track pins for a CVE fix). It
 also has install hints per platform: Scoop or winget on Windows; the distribution's package manager or pipx on
@@ -838,7 +840,7 @@ Linux; Homebrew on macOS.
 ### 8.5 Job runner and adapters
 
 `main/job-runner.js` runs jobs. An adapter (`main/adapters/*.js`, or `modules/<id>/main/*.js` required by name
-from `main/adapters/index.js`) declares:
+from `main/adapters/index.js`) declares (the example's gallery-dl names: changed 2026-12-26, § 21):
 
 ```js
 {
@@ -882,7 +884,7 @@ The supervisor:
   does.
 - **No passthrough.** Users never type flags. Each adapter passes only allowlisted options, and makes its tool
   ignore user config files, because downloader config files and options can run commands (yt-dlp's
-  `--exec`, gallery-dl's exec post-processors). The exact flags are left to the builder and the fetch research.
+  `--exec`, gallery-dl's exec post-processors). The exact flags are left to the builder and the fetch research. _Changed 2026-12-26, § 21._
 - **Transport.** stdio, never a localhost HTTP server: G1 I1 D1 rejected loopback servers for port exposure and
   DNS rebinding.
 
@@ -905,7 +907,7 @@ stays as it is.
     an item, it records that item's archive key in the persistent archive in `userData/modules/fetch/` (yt-dlp: one
     text line; gallery-dl: one row in its SQLite archive). A tool that marked an item done which never reached the
     Inbox therefore leaves no permanent trace, and a rerun fetches it again. The exact archive mechanics, SQLite
-    access from main included, are P3b's, with the downloader research.
+    access from main included, are P3b's, with the downloader research. _Changed 2026-12-26, § 21._
   - **Cancel or failure.** Main first promotes every item the adapter has already reported finished, then deletes
     the job's scratch folder: its own scratch, never a user file.
   - **Crash.** The startup sweep deletes any scratch folder a crash left behind. Its job-local archive goes with
@@ -1025,7 +1027,7 @@ today).
 | **New**: tool grants, job runner without shell or passthrough, kill-tree, quit sweep | §8.4–§8.5 |
 | **New**: module boundary lint (M-2), static adapter list (M-1), bridge-surface test | §6.2, §15 |
 | **New**: lint blocks for every new tree; the bare-`ipcMain` ban extended from `main.js` to `main/**` and the adapters, with a planted violation proving it fires there; a ban on non-literal `require()`/`import()` in main-side code | §6.2, §15 |
-| **New**: no secrets stored | Fetch uses the browser's cookies through the tool's own option or a cookies file the user picks (path stored, file not copied); no passwords or tokens are stored. `safeStorage` only if a later module must store one |
+| **New**: no secrets stored | Fetch uses the browser's cookies through the tool's own option or a cookies file the user picks (path stored, file not copied; _changed 2026-12-26, § 21_); no passwords or tokens are stored. `safeStorage` only if a later module must store one |
 
 **Network policy (C).** The renderer stays offline. Main's only own traffic is the CLIP model download. Programs
 started by an enabled module with `permissions.network: true` use the network themselves; the Modules page says
@@ -1187,7 +1189,8 @@ charters fix scope and the decisions those specs must honour.
 - **Group copies (P4c, from the AI research).** A new grouper finds near-duplicates: edited, cropped, mirrored or
   re-compressed copies.
   - **Model:** DINOv2-small with registers, fp32 (Apache-2.0, 88 MB, about 90–100 ms per image on the CPU), never
-    its q8 file. It found 99.6 % of copy pairs at a threshold admitting 1 unrelated pair in 1,000. CLIP finds
+    its q8 file. It found 99.6 % of copy pairs at a threshold admitting 1 unrelated pair in 1,000 (too loose for a
+    real folder: § 21, 2026-12-26). CLIP finds
     76–80 %, today's hash 38 % (research § 4).
   - **Method:** groups are connected components above one cosine threshold, found with the VP-tree that
     `sorting-worker.js` already has. The threshold is tuned on real folders.
@@ -1421,7 +1424,7 @@ charters fix scope and the decisions those specs must honour.
 
 ### 12.5 `fetch`
 
-- **Engines (C, provisional until the downloader research lands)**: gallery-dl for galleries, boorus,
+- **Engines (C, provisional until the downloader research lands)** — ⛔ superseded 2026-12-26 (U): `media_parser` alone (§ 21). Was: gallery-dl for galleries, boorus,
   imageboards and social sites; yt-dlp for video pages. Each URL is routed by a domain rule table, with a
   per-run override. The user installs both (Scoop or winget on Windows; the package manager or pipx on Linux); the
   app does not bundle them, which also avoids
@@ -1432,7 +1435,8 @@ charters fix scope and the decisions those specs must honour.
   - a browser session export in Tab Session Manager's JSON format, with a domain filter and de-duplication.
 - **Output: the Inbox (C).** One granted folder, flat, so the viewer can open it directly; its listing is not
   recursive.
-  - File names come from a per-engine template that includes the site and item id, so names never collide.
+  - File names come from a per-engine template that includes the site and item id, so names never collide. _Changed
+    2026-12-26, § 21._
   - Re-downloads are prevented by the download archives, which record an item only once main has promoted it
     (§8.6). The tools themselves see only the job's empty scratch folder.
   - **The tools write into the job's scratch folder, `<Inbox>/.fetch-tmp/<jobId>/`, never into the Inbox
@@ -1443,7 +1447,7 @@ charters fix scope and the decisions those specs must honour.
   folders, so the Inbox empties like a mail inbox. This is `media_parser`'s fetch → rate → keep loop, without
   Telegram.
 - **Duplicates across runs**: each tool's download archive, kept in `userData/modules/fetch/`. A job works on a
-  job-local copy, and main records an item in the persistent archive only after promoting it (§8.6).
+  job-local copy, and main records an item in the persistent archive only after promoting it (§8.6). _Changed 2026-12-26, § 21._
 - **Where a file came from**: `history.jsonl` in app data (time, page URL, engine, saved file names), shown in the
   file-info panel's Fetch section.
 - **Politeness**: a default delay between requests and a rate limit, one job per tool at a time, and the tools'
@@ -1451,9 +1455,9 @@ charters fix scope and the decisions those specs must honour.
 - **Credentials**: optional per-site cookies through the tool's browser-cookie option or a cookies file the user
   picks. No passwords are stored (§9).
 - **Not in v2**: embedded players, scheduled feed watching, a Telegram bot, our own site scrapers. _Changed 2026-12-23, § 21._
-- **`media_parser`'s code is not reused**: it is a generic `img`/`a` scraper with no timeouts, retries or safe
+- **`media_parser`'s code is not reused** — ⛔ superseded 2026-12-26 (U): it is Fetch's engine (§ 21). Was: it is a generic `img`/`a` scraper with no timeouts, retries or safe
   writes, and its bot is Telegram-bound. Its loop and its session-file input carry over.
-- **Open to the downloader research**: engine choice per site class, the exact safe flag sets (ignore user
+- **Open to the downloader research** (landed 2026-12-26, § 21): engine choice per site class, the exact safe flag sets (ignore user
   config, output templates, archive, metadata, rate limits), and any better-maintained tool. Fold them in when
   the report lands.
 
@@ -1798,7 +1802,7 @@ scripts), **D1** (v2 absorbs v2.0) and **D14** (fetch engines and the Inbox).
 | D11 | Existing per-folder file names, formats and settings keys are kept | §13 |
 | D12 | Tools are installed by the user and detected, never bundled or auto-updated; executables are granted only through main's dialog | §8.4 |
 | D13 | No secrets stored; cookies through the tools' own browser option or a user-picked file | §9 |
-| D14 | Fetch uses gallery-dl + yt-dlp (provisional) into one flat Inbox folder; no Telegram, no embedded players **(U)** for "use existing tools like gallery-dl". _Changed 2026-12-23, § 21._ | §12.5 |
+| D14 | Fetch uses gallery-dl + yt-dlp (provisional) into one flat Inbox folder; no Telegram, no embedded players **(U)** for "use existing tools like gallery-dl". _Changed 2026-12-23 and 2026-12-26 (the engine), § 21._ | §12.5 |
 | D15 | Compression is re-implemented in the app (main + cjxl/djxl), not driven through the PowerShell scripts | §12.6 |
 | D16 | Compression swaps files in place, holding originals until "Finalize"; JPEG and PNG only; text-chunk PNGs skipped; each run opens with a measured preview of display time against space saved, because JPEG XL displays more slowly than JPEG and PNG | §12.6 |
 | D17 | Compression runs on the open folder only | §12.6 |
@@ -1818,7 +1822,7 @@ scripts), **D1** (v2 absorbs v2.0) and **D14** (fetch engines and the Inbox).
 | D31 | After P4a, the CLIP sorter becomes the default similarity sort; hash sorters stay selectable | §12.1 |
 | D32 | SigLIP 2 and text search stay outside v2 until search is wanted. Skips mean "undecided; fine to dislike later" **(U, 2026-10-25)**, so they stay out of training by default and become dislikes only through the confirm-then-F path; A1 may test weak skips behind a setting once it records them | §12.3 |
 | D33 | Compression places each new file by exclusive create, choosing `<stem>.jxl` or else `<stem>.<ext>.jxl`, and moves the original last; revert touches only files still as the run left them | §8.6, §12.6 |
-| D34 | Fetch tools write into a per-job scratch folder against job-local archives; main promotes finished files, records an item in the persistent archive only once promoted, and deletes only its own scratch | §8.6, §12.5 |
+| D34 | _(Who writes the archives: changed 2026-12-26, § 21.)_ Fetch tools write into a per-job scratch folder against job-local archives; main promotes finished files, records an item in the persistent archive only once promoted, and deletes only its own scratch | §8.6, §12.5 |
 | D35 | Services are named separately from modules (`uses`), and core can provide one (`features` until P4a); cross-module reactions go through service events | §6.1, §7.11 |
 | D36 | One app instance per profile (`requestSingleInstanceLock`), from P3a | §8.5 |
 
@@ -1828,7 +1832,7 @@ scripts), **D1** (v2 absorbs v2.0) and **D14** (fetch engines and the Inbox).
 
 - The exact manifest JSON schema and validation messages.
 - The host API's final names and argument shapes, within §7's groups and §7.12's rules.
-- The exact tool flags, output templates and rule tables (with the downloader research).
+- The exact tool flags, output templates and rule tables (with the downloader research). _Changed 2026-12-26, § 21._
 - The DOM structure and CSS of the shell, within §11.2.
 - The compression threshold, worker defaults and the free-space formula.
 - Whether the side panel docks left or right (right in the sketch).
@@ -1880,9 +1884,9 @@ These are planning actions for the user's sessions, recorded here so they have a
      (the session scratchpad, or `userData`) and are never committed. The research run committed its image lists
      and results only because they were public-domain photos. A file list that leaked into git could only be
      removed by rewriting history.
-   - **When the downloader report lands**, amend §12.5 and D14 in a follow-up commit.
+   - **When the downloader report lands**, amend §12.5 and D14 in a follow-up commit. **Done 2026-12-26** (§ 21).
 4. **Sibling repos:** REVIEW-QUEUE:137 asks whether `media_parser` and `media_compression` become propagation
-   partners. Under this design they become references, not dependencies.
+   partners. Under this design they become references, not dependencies. _Changed 2026-12-26 for `media_parser`: Fetch depends on it (§ 21)._
 5. **For other users (G-8):**
    - `package.json` declares `"license": "MIT"`, but the repository has no LICENSE file, so its terms are not
      stated where people look. (`README.md` already has a "License: MIT" section.) **Filed** as 🔵 BACKLOG
@@ -1943,3 +1947,4 @@ message. Folding that research in changed the following; everything else is as a
 | §5.1, §6.2, §6.4, §6.5, §7.1–7.3, §7.9, §7.13, §8.1, §8.2, §8.7, §10, §14 (P1a) | **v2 P1a plan (2026-11-11, [plan](../../archive/plans/2026-11-11_v2-p1a-module-host.md)), builder calls C1–C15:** <br>• C1: the `files` events and the history-entry stashes move to P1b; P1a's `files` group is `list()` only. <br>• C2: no existing folder file moves onto `folder-file-*` in P1a (reversed the same day with the user): the bulk ratings move once, in P4b, and core reserves today's five per-folder file names. <br>• C3: notifications move to `core/notifications.js`; `showNotification` delegates. <br>• C4: the Modules list is an F1 overlay section; P2 turns the sections into tabs. <br>• C5: the test modules live in `tests/e2e/fixtures/modules/`, a second root read only under both E2E variables; P1a ships no `modules/` folder. <br>• C6: manifests are strict: unknown keys are refused, and later-phase keys must be absent or empty until their phase widens the validator. Folder-file names are lower-case (NTFS folds case; security review). <br>• C7: one per-launch E2E state folder, `MV_E2E_STATE_DIR`. <br>• C8: `restart-app` is a send trusted by sender identity, sent only at the end of the renderer's close flow. <br>• C9: a store call checks its visit at the call: a write asked for while the visit is live, `onVisitEnd` included, reaches that folder (reconciles §7.9 with §6.3 rule 5), and the quit waits for it. <br>• C10: dependency prompts, badges and the first-launch notice wait for P1b+. <br>• C11: the extractor-helper BACKLOG entry moves to P1b. |
 | §7.6, §7.8, §7.14, §14 (P1b, P4b) | **v2 P1b design (2026-12-04, [design](2026-12-04-v2-p1b-similarity-module-design.md)):** <br>• the keyboard-shortcut group (§7.8) and BACKLOG "Extract ShortcutManager module" move to P4b (U): no shortcut starts a similarity sort, and the AI sort owns the real ones; <br>• the similarity module keeps its own run (press to commit, hashing, placement, caches, Cancel, Show), unlike §7.6's core-run sketch: its four sorters register with core by id and label (`host.sorting.registerSorter`) for P6a's menu, and `host.order.apply` returns its decline reason (`busy`, `acted`, …), which the module turns into its offer; P4b and P6b may still adopt core-run sorters; <br>• `features.onEmbeddingsToggled` and an order-change signal (`host.order.onWillChange`) are pulled forward from P4b, fired before the change's first await; <br>• a corrupt cache stays recomputable: for its two `cache`-kind files the module overwrites a read that does not parse, while any other `unreadable` read is never saved over (C). |
 | §3, §11.2, §12.2, §12.5, §14, §16, D14, D19, D20 | **The 2027 plan (2026-12-23, [design](2026-12-23-g2-close-2026-plan-2027-design.md); dates in [ROADMAP](../../planning/ROADMAP.md#2027-plan)):** <br>• **the order (U)**: P4a, A1, P4b, P2, P3a, P3b, P4d, P5, P4c, P6a, P6b, P7, with the optional P8 after them. The user's ideas come first. A1 follows P4a because its gate is a re-check on fp32 vectors. <br>• **a new visual style (U)**, which reverses "unchanged" in §11.2 and D20: it is chosen with the user in a sketch of the whole app before P2, every screen built after it uses it, and the older screens are restyled by the end of P7. The dark theme stays the only one (C). <br>• **Telegram is no longer a non-goal (U)**: each user's own bot is built after P3b, beside v2 and not as part of it, so v2's scope and its "done when" do not grow by it. It has its own spec. Fetch still downloads without it (§12.5, D14). <br>• **P4a's background re-embedding shows in today's progress card (C)** and moves to the jobs tray in P2, which now comes later. <br>• **P4b runs before P3a's app-data store (C)**: the AI sort's model cache keeps today's own channels until the store exists, and A1's optional skip records wait for it. Checked by reading this spec (§8.3, §8.8), not the code; P4b's plan confirms it. |
+| §5.2, §6.1, §6.2, §8.4–§8.6, §9, §12.1, §12.5, §18, §19 items 3–4, D14, D34 | **G3, our own AI Pro results (2026-12-26, [design](2026-12-26-g3-ai-pro-results-design.md)):** <br>• **Fetch runs `media_parser` as its only downloader (U)**, in place of the app running gallery-dl and yt-dlp itself. `media_parser` runs both tools, and scans the ordinary pages neither covers; the reason §12.5 gave for not reusing it no longer holds, since it was rebuilt from November on. So `fetch` has one adapter and one job type, and the tool catalogue lists `media_parser` instead of the two tools. How the catalogue describes a Python program rather than an `.exe` is P3a's. <br>• **The user installs it once (U)**, with both tools in its own Python environment. The app still never downloads or updates a tool; P8 reopens that if it ships an installer. <br>• **The Fetch panel is `media_parser`'s UI (U)**: no separate window is built there. <br>• **Publishing it (U)**: the user makes `media_parser` public after a clean-up. Until then only the user can use Fetch; building P3b does not wait for it. <br>• **What `media_parser` needs before P3b is built (C)**: output a program can read; a mode that ignores the user's own gallery-dl and yt-dlp config; the archive entry of each saved file and finished page, with a way to record it afterwards; a run that does not depend on saved files staying where they landed, since main promotes them while it goes on (§8.6); a version command (§8.4); a delay between requests and a rate limit (§12.5). The list is the design's Appendix A, part B. P3b's plan does not wait for them. <br>• **File names (C)**: they are `media_parser`'s, and no longer promise the site and item id. Promotion's ` (n)` suffix keeps two files of one name apart. <br>• **Unchanged**: the per-job scratch folder, promotion into the Inbox and D34's rule that an item counts only once promoted (`media_parser` keeps the archive formats, so main writes none of them); no shell, no passthrough; no site scrapers inside the app. <br>• **Cookies (C)**: yt-dlp writes back to the cookies file it is given, and so does gallery-dl, so neither gets the file the user picked, only a copy. The copy never sits in the Inbox, which may be synced or on a removable drive: it goes in the job's temp folder under `userData` (§8.5), deleted on every way a job can end, and by the startup sweep after a crash. Reading Chrome's cookies fails on Windows (yt-dlp #10927), so Fetch offers Firefox or a file. <br>• **Group copies (C)**: §12.1's 99.6 % was measured at 1 unrelated pair in 1,000, which a 20,000-file folder cannot use (about 188,000 false pairs, estimated by the Colab run). The bnb4 file of DINOv2 fails its check as the rule was set, though that figure has a limit (the design, § 5); fp32 stays as the safe choice. P4c tunes on a real folder as planned, and if one threshold finds too few copies at a usable rate, it adds a second check on the shortlisted pairs rather than loosening the threshold. |
