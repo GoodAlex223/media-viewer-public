@@ -2,7 +2,7 @@
 
 Key targets with dates.
 
-**Last Updated**: 2026-12-23 <!-- G2, close 2026 and set up 2027 (plan 2026-12-23_g2-close-2026-plan-2027.md): a refresh. Five milestones, one for each block of the 2027 plan; v2 complete moves from about May to mid-November 2027, by the user's rulings of 2026-12-23. The 2-month clock restarts here. --> <!-- Prior (2026-12-06): G1 closeout: P1b done (public PR #2, merge `fa24bad`), ahead of its Dec 7–11 week. The v2 pilot is complete: the user ruled the same day that P1b's Task 13 run counts as the 24k smoke, and the section moved to Completed Milestones. -->
+**Last Updated**: 2026-12-26 <!-- G3 (plan 2026-12-26_g3-ai-pro-results.md): the Fetch block's dependency and risk. A status edit: the 2-month clock still runs from 2026-12-23. --> <!-- Prior (2026-12-23): G2, close 2026 and set up 2027 (plan 2026-12-23_g2-close-2026-plan-2027.md): a refresh. Five milestones, one for each block of the 2027 plan; v2 complete moves from about May to mid-November 2027, by the user's rulings of 2026-12-23. The 2-month clock restarts here. --> <!-- Prior (2026-12-06): G1 closeout: P1b done (public PR #2, merge `fa24bad`), ahead of its Dec 7–11 week. The v2 pilot is complete: the user ruled the same day that P1b's Task 13 run counts as the 24k smoke, and the section moved to Completed Milestones. -->
 
 ---
 
@@ -29,7 +29,7 @@ One milestone for each block of the [2027 plan](ROADMAP.md#2027-plan). Every dat
 
 - [ ] Clearance at 1% is measured before and after: of the files the user would not have kept, the share that can leave unseen while at most 1 in 100 would-be likes goes with them
 - [ ] The user's neutral ratings are collected
-- [ ] After the ranking test, before P4a starts, the user has seen the measured clearance and decided whether to go on or start Fetch first (user, 2026-12-23)
+- [ ] After the ranking test, before P4a starts, the user has seen the measured clearance and decided whether to go on or start Fetch first (user, 2026-12-23). Fetch first would land about early March, the work in `media_parser` not counted
 - [ ] The combined learner change (A1 with the metadata gap closed) has shipped, or its gate has ruled it out
 - [ ] P4a and P4b meet spec § 14
 - [ ] The safe pile has shipped, or its wait is recorded with the number
@@ -52,11 +52,11 @@ One milestone for each block of the [2027 plan](ROADMAP.md#2027-plan). Every dat
 
 - [ ] P2, P3a and P3b meet spec § 14: links → Inbox → rate
 
-**Dependencies**: the look of the whole app, sketched with the user before P2; three additions in `media_parser`, Fetch's only downloader, before P3b ([design](../superpowers/specs/2026-12-26-g3-ai-pro-results-design.md), Appendix A)
+**Dependencies**: the look of the whole app, sketched with the user before P2; the additions `media_parser`, Fetch's only downloader, needs before P3b is built ([design](../superpowers/specs/2026-12-26-g3-ai-pro-results-design.md), Appendix A, part B)
 
 **Risks**:
 
-- The work in `media_parser` is not in the block's SP and not sized yet; P3b's plan re-sizes the module
+- The work in `media_parser` is not in the block's SP: about 14 SP by its own draft design (2026-12-27). P3b's plan re-sizes the module
 
 ### 🎯 Telegram (block 3)
 

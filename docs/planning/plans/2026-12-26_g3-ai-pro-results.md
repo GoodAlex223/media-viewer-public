@@ -19,9 +19,9 @@
 
 - **Docs only.** No code here, nothing written in `media_parser` or in `~/Projects/ai-pro-hub`.
 - **Fetch's engine**: `media_parser` alone (user, 2026-12-26). The app never downloads or updates a tool. The Fetch panel is the UI.
-- **P3b**: block 2, about 9 SP, late May (soft). The work in `media_parser` is not in it and not sized.
+- **P3b**: block 2, about 9 SP, late May (soft). The work in `media_parser` is not in it (about 14 SP by its own draft design of 2026-12-27).
 - **Unchanged rules named as unchanged**: D34's scratch folder and promotion; no shell; no personal tool config.
-- **Public repository**: no site names from the user's lists, nothing about `media_parser`'s secrets or history beyond a pointer to its own rule.
+- **Public repository**: no site names from the user's lists, nothing from `media_parser`'s private files beyond a pointer to its own rule.
 - **Marks**: (U) only for what the user said; Claude's calls are (C).
 - **Commits**: `git commit -- <paths>`; other sessions share this checkout. Push, PR and merge only on the user's word.
 
@@ -80,6 +80,10 @@
 - **2026-12-26, Task 1**: 31 distinct pairs behind the top 50, all viewed (contact sheets; the images came from Hugging Face mirrors, and all 25 that Oxford's slow server had also sent were byte-identical). None is unrelated, so the suggested threshold and its 48% are dropped, not only hedged. Spec § 5 rewritten.
 - **2026-12-26, deviation**: Tasks 2 and 3 were committed together (`650ef3e`), with the near-duplicate half after Task 1, since the notes cite each other.
 
+- **2026-12-27, PR #12 review round 1** (17 findings, none held back): all 17 checked first-hand and fixed. #2 is confirmed by `media_parser`'s own test, not only by reading. The sweep in Task 4, Step 1 had been read by eye over cut-off lines, which is how six lines got through.
+- **For the closeout**: WEEKLY's January line gets the same date as ROADMAP (#13); § 3's items go to BACKLOG.
+
 ## 3. Future Improvements
 
 - **`tests/check-e2e-needed.test.js` failed once in its `beforeAll` during a commit** (2026-12-26, about 1.1 GB free), and passed alone and in the retry. It looks like the same kind of load flake as `lint-guard`'s (BACKLOG 🟤); add it to that entry at the closeout.
+- **`scripts/check-docs-index.js` does not cover `docs/ai-pro/`**, so a file there without a README row passes (PR #12, #6). It could check that folder as it does the specs.

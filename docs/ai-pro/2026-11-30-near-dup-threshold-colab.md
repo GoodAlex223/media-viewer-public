@@ -46,7 +46,7 @@ below the fp32 ONNX file's). It exports `model.onnx` (fp32) and `model_bnb4.onnx
 
 G3 (2026-12-26, [design](../superpowers/specs/2026-12-26-g3-ai-pro-results-design.md) § 5). The full run: 12,269 images, 1,521 seconds.
 
-- **Held**: the bnb4 file fails the rule fixed before the run. Its median (0.954) and minimum (0.853) cosine pass, but at a false-pair rate of 1e-5 it finds 4.2 points fewer copies than fp32 (0.598 against 0.640), and the rule allowed 1. fp32 stays.
+- **Held, with a limit**: the bnb4 file fails the rule fixed before the run. Its median (0.954) and minimum (0.853) cosine pass, but at a false-pair rate of 1e-5 it finds 4.2 points fewer copies than fp32 (0.598 against 0.640), and the rule allowed 1. About 47 top pairs of a 3,060-image subset decide that gap, and they likely hold duplicates too (the run lists none for the subset); at 1e-4 the gap is 0.4 points (0.9132 against 0.9090), inside the rule. fp32 stays as the safe choice.
 - **Did not hold**: the suggested threshold, 0.9752 at 1e-6, and the 48% of copies found there. The datasets hold duplicates of their own, which the run counts as false pairs. Its top 50 "false" pairs are 31 distinct pairs of photos; all 31 were viewed, and every one is the same picture or the same subject shot moments apart.
 - **Useful for P4c**: a rate of 1 in 1,000, where the research measured 99.6%, would give about 188,000 false pairs in a 20,000-file folder (this run's estimate), so P4c needs a far stricter rate. A benchmark for it must first be cleared of its own duplicates.
 - **Result**: no threshold taken; P4c tunes on a real folder, as the spec already said. The exported model files are not used.

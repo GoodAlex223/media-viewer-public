@@ -54,7 +54,7 @@ Output: one section per question; a comparison table for question 1 and one for 
 G3 (2026-12-26, [design](../superpowers/specs/2026-12-26-g3-ai-pro-results-design.md), whose § 4 has each verdict with its source).
 
 - **Held**: gallery-dl is GPL-2.0-only and has moved to Codeberg; yt-dlp's Windows `.exe` is GPLv3+ as a whole; yt-dlp needs Python 3.11+ and a JavaScript runtime for full YouTube support, with only Deno on by default; reading Chrome's cookies fails on Windows; Apache-2.0 and GPLv2 do not mix, by the FSF's reading.
-- **Did not hold**: that `media_parser` runs gallery-dl only as a child process, and so can be MIT as it is. It imports gallery-dl in two places. The mistake is this prompt's: its context said so.
+- **Did not hold**: that `media_parser` runs gallery-dl only as a child process, and so can be MIT as it is. Three of its files import gallery-dl, one of them a test. The mistake is this prompt's: its context said so.
 - **Not taken**: having the app download the tools, a Python runtime and ffmpeg on first use. That advice assumes a packaged app for non-technical people; this one runs from source.
 - **Not checked, not relied on**: installer sizes, antivirus detections, code-signing prices, the survey of other desktop apps, and the FSF's FAQ on child processes (gnu.org did not answer on 2026-12-26).
 - **Result**: Fetch runs `media_parser` as its only downloader (the user's decision, 2026-12-26).
