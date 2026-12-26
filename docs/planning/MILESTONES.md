@@ -2,7 +2,7 @@
 
 Key targets with dates.
 
-**Last Updated**: 2026-12-26 <!-- G3 (plan 2026-12-26_g3-ai-pro-results.md): the Fetch block's dependency and risk. A status edit: the 2-month clock still runs from 2026-12-23. --> <!-- Prior (2026-12-23): G2, close 2026 and set up 2027 (plan 2026-12-23_g2-close-2026-plan-2027.md): a refresh. Five milestones, one for each block of the 2027 plan; v2 complete moves from about May to mid-November 2027, by the user's rulings of 2026-12-23. The 2-month clock restarts here. --> <!-- Prior (2026-12-06): G1 closeout: P1b done (public PR #2, merge `fa24bad`), ahead of its Dec 7–11 week. The v2 pilot is complete: the user ruled the same day that P1b's Task 13 run counts as the 24k smoke, and the section moved to Completed Milestones. -->
+**Last Updated**: 2026-12-27 <!-- G3 (plan 2026-12-26_g3-ai-pro-results.md): the Fetch block's dependency and risk. A status edit: the 2-month clock still runs from 2026-12-23. --> <!-- Prior (2026-12-23): G2, close 2026 and set up 2027 (plan 2026-12-23_g2-close-2026-plan-2027.md): a refresh. Five milestones, one for each block of the 2027 plan; v2 complete moves from about May to mid-November 2027, by the user's rulings of 2026-12-23. The 2-month clock restarts here. --> <!-- Prior (2026-12-06): G1 closeout: P1b done (public PR #2, merge `fa24bad`), ahead of its Dec 7–11 week. The v2 pilot is complete: the user ruled the same day that P1b's Task 13 run counts as the 24k smoke, and the section moved to Completed Milestones. -->
 
 ---
 

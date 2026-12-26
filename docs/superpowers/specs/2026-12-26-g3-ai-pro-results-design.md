@@ -1,6 +1,6 @@
 # G3: our own AI Pro results, Fetch and Group copies
 
-**Status**: Approved by the user, 2026-12-26 ("yes"). A short design: docs only, one PR. The Fetch decisions in § 3 are the user's picks of 2026-12-26; the calls marked _my call_ are listed for the user at approval.
+**Status**: Approved by the user, 2026-12-26 ("yes"); merged 2026-12-27 (squash `21ff84f`, public PR #12; [plan](../../archive/plans/2026-12-26_g3-ai-pro-results.md)). A short design: docs only, one PR. The Fetch decisions in § 3 are the user's picks of 2026-12-26; the calls marked _my call_ are listed for the user at approval.
 **Branch**: `docs/g3-ai-pro-results`, cut from `main` at `2d9067e`.
 **Scheduled**: [WEEKLY.md](../../planning/WEEKLY.md) G3 (Dec 24–25, 3.5 SP; started on Saturday Dec 26, before the Dec 27 re-plan).
 **Origin**: two AI Pro requests of this repo, kept at the 2026-12-14 sitting: [the Fetch downloader research](../../ai-pro/2026-11-30-fetch-downloader-research.md) and [the near-duplicate threshold run](../../ai-pro/2026-11-30-near-dup-threshold-colab.md). A third result joins them: the hub's own downloader comparison (its 2026-12-19 request, kept in the `2026-12-18-top-up.md` record), written for the same BACKLOG entry.
@@ -91,7 +91,7 @@ The wording of each note; how P3a's tool catalogue describes a Python program ra
 
 ## Appendix A — hand-off note for `media_parser`
 
-Written for the user to give to `media_parser`. Read there at `0b09f0f` (2026-12-26), read-only. The user passed on the first version, and `media_parser` wrote two draft designs from it on 2026-12-27. PR #12's review then changed it; the text below is the corrected whole, and the addendum after it is what is new for `media_parser`.
+Written for the user to give to `media_parser`. Read there at `0b09f0f` (2026-12-26), read-only. The user passed on the first version, and `media_parser` wrote two draft designs from it on 2026-12-27. PR #12's review then changed it; the text below is the corrected whole, and the addendum after it is what was new for `media_parser` (passed on by the user on 2026-12-27).
 
 ```text
 === Hand-off from media_viewer to media_parser (2026-12-26, corrected 2026-12-27) ===

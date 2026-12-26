@@ -2,7 +2,8 @@
 
 Completed tasks with implementation details and learnings.
 
-**Last Updated**: 2026-12-25 <!-- Group G2: Close 2026, set up 2027 (🔵 🟡, Dec 21–25, run Dec 22–25). MERGED 2026-12-25 via public PR #11 (merge c207555) after a pre-PR review and three review rounds (6 → 1 → 0). -->
+**Last Updated**: 2026-12-27 <!-- Group G3: Our own AI Pro results (🔵, Dec 21–25, run Dec 26–27). MERGED 2026-12-27 via public PR #12 (squash 21ff84f) after three review rounds (17 → 1 → 0). -->
+<!-- Previous: 2026-12-25 — Group G2: Close 2026, set up 2027 (🔵 🟡, Dec 21–25, run Dec 22–25). MERGED 2026-12-25 via public PR #11 (merge c207555) after a pre-PR review and three review rounds (6 → 1 → 0). -->
 <!-- Previous: 2026-12-22 — Group G1: Security and data-loss test gaps (🟤 🏆, Dec 21–25, run Dec 22). MERGED 2026-12-22 via public PR #10 (merge bb3be1b) after four review rounds (7 → 1 → 1 → 0). -->
 <!-- Previous: 2026-12-20 — The idea-first work format (TODO 🟠, settled at the Dec 21–25 planning): BACKLOG § Process Rules rewritten with seven user-approved rules; done without a PR, in the planning commit. -->
 <!-- Previous: 2026-12-10 — Group G4: Small app fixes (🟤, Cleanup Week #7, Dec 14–18, run Dec 10). MERGED 2026-12-10 via public PR #9 (merge 9a81b8e) after one review round (0 findings). -->
@@ -55,6 +56,29 @@ Completed tasks with implementation details and learnings.
 <!-- Organize by month, newest first. -->
 
 ## 2026-12 (December)
+
+### 2026-12-27 — Group G3: Our own AI Pro results, Fetch and Group copies 🔵 (Dec 21–25, run Dec 26–27) — **MERGED `21ff84f`** (public PR #12)
+
+**Plan**: [archive/plans/2026-12-26_g3-ai-pro-results.md](../archive/plans/2026-12-26_g3-ai-pro-results.md) (§ 2 the log, § 4 what was learned). **Spec**: [G3: our own AI Pro results](../superpowers/specs/2026-12-26-g3-ai-pro-results-design.md) (approved 2026-12-26). Native execution, Opus 5.6.
+**Branch**: `docs/g3-ai-pro-results` (deleted).
+
+✅ **Status: MERGED 2026-12-27 via public PR #12** (squash `21ff84f`, pinned to head `bc8d89b`), on the user's word. Three review rounds in a separate session: `/code-review high` found 17, the reviewer's own reads found 1 and 0.
+
+**Summary**: this repo's two AI Pro results, and the hub's own downloader comparison, read, checked at their sources and turned into decisions. Docs only; no app file changed.
+
+**Key changes**:
+- **Fetch runs `media_parser` as its only downloader** (user, 2026-12-26), in place of the app running gallery-dl and yt-dlp itself. The user installs it once, the app never downloads or updates a tool, and the Fetch panel is its UI. v2 spec § 21, D14, D34; ROADMAP, GOALS, MILESTONES.
+- **What it costs**: `media_parser` needs seven additions before P3b is built, about 14 SP for four of them by its own draft design and three not sized. The 2027 plan counts none of it, and now says so beside its dates.
+- **A hand-off and an addendum** for `media_parser` (the design's Appendix A), both delivered by the user.
+- **Group copies**: the Colab run gives no usable threshold, because its datasets hold duplicates of their own; fp32 stays.
+- **Three request files** closed in `docs/ai-pro/`, each with what held and what did not.
+
+**Learnings**:
+- A benchmark's "false" pairs need looking at before its threshold is used.
+- A report repeats its prompt's mistakes: the wrong licence claim was in our own prompt.
+- A hand-off is checked line by line against the spec sections that will use it, not only for the points under discussion.
+
+**Closed**: BACKLOG 🔵 [2026-11-10] "Run the downloader research for the Fetch module: the 2026-10-22 session never ran".
 
 ### 2026-12-25 — Group G2: Close 2026, set up 2027 🔵 🟡 (Dec 21–25, run Dec 22–25) — **MERGED `c207555`** (public PR #11)
 

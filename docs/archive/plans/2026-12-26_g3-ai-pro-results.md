@@ -2,10 +2,10 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Task Reference**: [WEEKLY.md § G3](../WEEKLY.md)
+**Task Reference**: [WEEKLY.md § G3](../../planning/WEEKLY.md)
 **Created**: 2026-12-26
-**Status**: 🔄 In progress. Design approved by the user 2026-12-26, who approved making the document changes with it; native execution.
-**Last Updated**: 2026-12-26
+**Status**: ✅ Complete. MERGED 2026-12-27 via public PR #12 (squash commit `21ff84f`), after three review rounds (17 → 1 → 0). Native execution. Archived at the closeout the same day.
+**Last Updated**: 2026-12-27
 
 **Goal:** The v2 spec, BACKLOG and ROADMAP say what Fetch runs and why, both AI Pro requests are closed with what held, and `media_parser` has its hand-off.
 
@@ -72,20 +72,27 @@
 - [x] **Step 3:** 🔵 [2026-11-10] still reads `- [ ]`.
 - [x] **Step 4:** The branch's diff holds no user path, no site from the user's lists, no credential or its commit.
 - [x] **Step 5:** `node scripts/check-docs-index.js` passes.
-- [ ] **Step 6:** Hand the branch to the user for the push and the review level.
+- [x] **Step 6:** Hand the branch to the user for the push and the review level.
 
 ## 2. Log
 
 - **2026-12-26**: spec approved. A side agent's note, given by the user, said a January start puts Fetch at about early March. Checked: 25 SP gives 2027-02-28, 28 SP (with the ranking test) 2027-03-07. It holds, and the design's § 3 did not say it. Added in Task 2.
 - **2026-12-26, Task 1**: 31 distinct pairs behind the top 50, all viewed (contact sheets; the images came from Hugging Face mirrors, and all 25 that Oxford's slow server had also sent were byte-identical). None is unrelated, so the suggested threshold and its 48% are dropped, not only hedged. Spec § 5 rewritten.
 - **2026-12-26, deviation**: Tasks 2 and 3 were committed together, with the near-duplicate half after Task 1, since the notes cite each other.
-
 - **2026-12-27, PR #12 review round 1** (17 findings, none held back): all 17 checked first-hand and fixed. #2 is confirmed by `media_parser`'s own test, not only by reading. The sweep in Task 4, Step 1 had been read by eye over cut-off lines, which is how six lines got through.
 - **2026-12-27, review round 2** (1 finding, 2 held back; all 17 answers accepted): the 14 SP covers items 3–6 only, now said wherever it is quoted.
-- **For the closeout**: the "Last Updated" dates of ROADMAP, BACKLOG, MILESTONES and GOALS read 12-26 for edits made on 12-27, so restamp them. WEEKLY's January line gets the same date as ROADMAP (#13); § 3's items go to BACKLOG.
+- **2026-12-27, review round 3**: no issues, one held back (ROADMAP called items 7–9 "smaller" though nobody sized them; dropped at the closeout).
+- **2026-12-27, merged on the user's word, as a squash**: this repo's PRs normally get a merge commit. The first version of the hand-off described `media_parser`'s private files in more detail than a public repo needs, and a squash keeps that text out of `main`. The user confirmed with the merge that the hand-off went out without a window.
+- **Done at the closeout**: the "Last Updated" dates of ROADMAP, BACKLOG, MILESTONES and GOALS read 12-26 for edits made on 12-27, so restamp them. WEEKLY's January line gets the same date as ROADMAP (#13); § 3's items go to BACKLOG.
 
 ## 3. Future Improvements
 
-- **`tests/check-e2e-needed.test.js` failed once in its `beforeAll` during a commit** (2026-12-26, about 1.1 GB free), and passed alone and in the retry. It looks like the same kind of load flake as `lint-guard`'s (BACKLOG 🟤); add it to that entry at the closeout.
-- **`scripts/check-docs-index.js` does not cover `docs/ai-pro/`**, so a file there without a README row passes (PR #12, #6). It could check that folder as it does the specs.
-- **P3b's plan should read `media_parser`'s own notes for Fetch** (its draft design of 2026-12-27, "For Fetch's own plan": end the whole process tree on cancel, allow long silences before an idle timeout, pass `APPDATA` and `LOCALAPPDATA`). At the closeout, add this line to the Fetch module entry (PR #12, held back in round 2).
+- **`tests/check-e2e-needed.test.js` failed once in its `beforeAll` during a commit** (2026-12-26, about 1.1 GB free), and passed alone and in the retry. It looks like the same kind of load flake as `lint-guard`'s (BACKLOG 🟤); add it to that entry at the closeout. _Added._
+- **`scripts/check-docs-index.js` does not cover `docs/ai-pro/`**, so a file there without a README row passes (PR #12, #6). It could check that folder as it does the specs. _Filed: BACKLOG 🟤 [2026-12-27]._
+- **P3b's plan should read `media_parser`'s own notes for Fetch** (its draft design of 2026-12-27, "For Fetch's own plan": end the whole process tree on cancel, allow long silences before an idle timeout, pass `APPDATA` and `LOCALAPPDATA`). At the closeout, add this line to the Fetch module entry (PR #12, held back in round 2). _Added._
+
+## 4. Key Discoveries
+
+- **A benchmark's "false" pairs need looking at before its threshold is used.** The run's suggested threshold was set by duplicates inside its own datasets; viewing 31 pairs of photos settled in minutes what the figures could not.
+- **A report repeats its prompt's mistakes.** The licence claim was wrong because our prompt said `media_parser` only runs the tools as child processes. The prompt's own context is checked too, not only the answer.
+- **Naming the engine is not listing what it must do.** The hand-off left out four things the v2 spec asks of the program Fetch runs; reading the spec's sections on tools, jobs and promotion against it, line by line, would have found them.
