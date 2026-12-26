@@ -82,7 +82,7 @@
 - **2026-12-27, PR #12 review round 1** (17 findings, none held back): all 17 checked first-hand and fixed. #2 is confirmed by `media_parser`'s own test, not only by reading. The sweep in Task 4, Step 1 had been read by eye over cut-off lines, which is how six lines got through.
 - **2026-12-27, review round 2** (1 finding, 2 held back; all 17 answers accepted): the 14 SP covers items 3–6 only, now said wherever it is quoted.
 - **2026-12-27, review round 3**: no issues, one held back (ROADMAP called items 7–9 "smaller" though nobody sized them; dropped at the closeout).
-- **2026-12-27, merged on the user's word, as a squash**: this repo's PRs normally get a merge commit. The first version of the hand-off described `media_parser`'s private files in more detail than a public repo needs, and a squash keeps that text out of `main`. The user confirmed with the merge that the hand-off went out without a window.
+- **2026-12-27, merged on the user's word, as a squash** (`21ff84f`). The user confirmed with the merge that the hand-off went out without a window.
 - **Done at the closeout**: the "Last Updated" dates of ROADMAP, BACKLOG, MILESTONES and GOALS read 12-26 for edits made on 12-27, so restamp them. WEEKLY's January line gets the same date as ROADMAP (#13); § 3's items go to BACKLOG.
 
 ## 3. Future Improvements
