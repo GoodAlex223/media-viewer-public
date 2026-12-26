@@ -56,7 +56,7 @@ One milestone for each block of the [2027 plan](ROADMAP.md#2027-plan). Every dat
 
 **Risks**:
 
-- The work in `media_parser` is not in the block's SP: about 14 SP by its own draft design (2026-12-27). P3b's plan re-sizes the module
+- The work in `media_parser` is not in the block's SP: about 14 SP by its own draft design (2026-12-27), with items 7–9 of Appendix A not sized yet. P3b's plan re-sizes the module
 
 ### 🎯 Telegram (block 3)
 

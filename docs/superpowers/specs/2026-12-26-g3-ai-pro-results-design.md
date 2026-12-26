@@ -37,7 +37,7 @@ What follows from the pick:
 - **The UI** (user, 2026-12-26): the Fetch panel is `media_parser`'s UI. No separate window is built there. If the command line is too uncomfortable to wait until late May, January's stop can start Fetch first. That lands it about early March, not at once (28 SP with the ranking test, at the plan's pace), and that date leaves out the work in `media_parser`. The user was told so on 2026-12-26 and sent the hand-off on without a window.
 - **Publishing**: the user will make `media_parser` public after cleaning it up. That gates other people's use of Fetch, not building it or the user's own use.
 - **Unchanged**: the per-job scratch folder, promotion into the Inbox, and "an item counts as downloaded only once promoted" (D34, § 8.6); no shell, no passthrough, tools ignore personal config (§ 8.5); no site scrapers inside the app (§ 12.5): page scanning is `media_parser`'s.
-- **P3b keeps its place and size** (_my call_): block 2, about 9 SP, late May. One adapter replaces two, and the work in `media_parser` is not in the 9: its own draft design (2026-12-27) estimates about 14 SP. P3b's plan re-sizes it. ROADMAP stops calling the date provisional on this research.
+- **P3b keeps its place and size** (_my call_): block 2, about 9 SP, late May. One adapter replaces two, and the work in `media_parser` is not in the 9: its own draft design (2026-12-27) estimates about 14 SP for items 3–6 of Appendix A, and items 7–9 are not sized yet. P3b's plan re-sizes it. ROADMAP stops calling the date provisional on this research.
 
 ## 4. Fetch: what was checked at its source
 

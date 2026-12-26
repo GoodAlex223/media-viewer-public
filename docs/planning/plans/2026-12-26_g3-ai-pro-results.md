@@ -19,7 +19,7 @@
 
 - **Docs only.** No code here, nothing written in `media_parser` or in `~/Projects/ai-pro-hub`.
 - **Fetch's engine**: `media_parser` alone (user, 2026-12-26). The app never downloads or updates a tool. The Fetch panel is the UI.
-- **P3b**: block 2, about 9 SP, late May (soft). The work in `media_parser` is not in it (about 14 SP by its own draft design of 2026-12-27).
+- **P3b**: block 2, about 9 SP, late May (soft). The work in `media_parser` is not in it (about 14 SP by its own draft design of 2026-12-27 for items 3–6 of Appendix A; items 7–9 not sized).
 - **Unchanged rules named as unchanged**: D34's scratch folder and promotion; no shell; no personal tool config.
 - **Public repository**: no site names from the user's lists, nothing from `media_parser`'s private files beyond a pointer to its own rule.
 - **Marks**: (U) only for what the user said; Claude's calls are (C).
@@ -78,12 +78,14 @@
 
 - **2026-12-26**: spec approved. A side agent's note, given by the user, said a January start puts Fetch at about early March. Checked: 25 SP gives 2027-02-28, 28 SP (with the ranking test) 2027-03-07. It holds, and the design's § 3 did not say it. Added in Task 2.
 - **2026-12-26, Task 1**: 31 distinct pairs behind the top 50, all viewed (contact sheets; the images came from Hugging Face mirrors, and all 25 that Oxford's slow server had also sent were byte-identical). None is unrelated, so the suggested threshold and its 48% are dropped, not only hedged. Spec § 5 rewritten.
-- **2026-12-26, deviation**: Tasks 2 and 3 were committed together (`650ef3e`), with the near-duplicate half after Task 1, since the notes cite each other.
+- **2026-12-26, deviation**: Tasks 2 and 3 were committed together, with the near-duplicate half after Task 1, since the notes cite each other.
 
 - **2026-12-27, PR #12 review round 1** (17 findings, none held back): all 17 checked first-hand and fixed. #2 is confirmed by `media_parser`'s own test, not only by reading. The sweep in Task 4, Step 1 had been read by eye over cut-off lines, which is how six lines got through.
-- **For the closeout**: WEEKLY's January line gets the same date as ROADMAP (#13); § 3's items go to BACKLOG.
+- **2026-12-27, review round 2** (1 finding, 2 held back; all 17 answers accepted): the 14 SP covers items 3–6 only, now said wherever it is quoted.
+- **For the closeout**: the "Last Updated" dates of ROADMAP, BACKLOG, MILESTONES and GOALS read 12-26 for edits made on 12-27, so restamp them. WEEKLY's January line gets the same date as ROADMAP (#13); § 3's items go to BACKLOG.
 
 ## 3. Future Improvements
 
 - **`tests/check-e2e-needed.test.js` failed once in its `beforeAll` during a commit** (2026-12-26, about 1.1 GB free), and passed alone and in the retry. It looks like the same kind of load flake as `lint-guard`'s (BACKLOG 🟤); add it to that entry at the closeout.
 - **`scripts/check-docs-index.js` does not cover `docs/ai-pro/`**, so a file there without a README row passes (PR #12, #6). It could check that folder as it does the specs.
+- **P3b's plan should read `media_parser`'s own notes for Fetch** (its draft design of 2026-12-27, "For Fetch's own plan": end the whole process tree on cancel, allow long silences before an idle timeout, pass `APPDATA` and `LOCALAPPDATA`). At the closeout, add this line to the Fetch module entry (PR #12, held back in round 2).
