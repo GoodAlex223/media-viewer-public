@@ -59,7 +59,9 @@ Not checked, and not relied on: installer sizes, antivirus detections, code-sign
 
 ## 5. Group copies: what the run shows
 
-The run (12,269 flower and texture photos, 12 synthetic edits) suggests a threshold of 0.9752 for 1 false pair in a million, where it finds 48% of edited copies. **That 48% is probably too low, and is not a forecast for the user's folders**: among the 50 highest "false" pairs, six score 1.0 and one trio of texture photos makes up nine more, so the datasets hold near-duplicates of their own, and those push the threshold up. The run's own limits say this can happen. Part of the work is to look at those pairs before recording the figure.
+The run (12,269 flower and texture photos, 12 synthetic edits) suggests a threshold of 0.9752 for 1 false pair in a million, where it finds 48% of edited copies. **Neither number is usable.** The run counts any two photos from the datasets as unrelated, and they are not: its file lists the 50 highest "false" pairs, which are 31 distinct pairs of photos, and all 31 were viewed on 2026-12-26. Every one is the same picture (exact, cropped or recoloured) or the same subject shot moments apart. None is unrelated. At 1 in a million the threshold rests on about 47 pairs, so duplicates like these push it up and the copies found down.
+
+So the run does not show that Group copies is weak, and it gives no threshold. **Limit of this check**: 133 pairs passed the threshold and the file lists only the top 50; the half the threshold was set on lists none.
 
 What stands either way:
 
@@ -133,7 +135,7 @@ C. Not needed
 6. No window or web page of its own: the Fetch panel in media_viewer will be the UI (the user,
    2026-12-26). The command line and the Telegram bot stay as they are.
 
-Order: 1 and 2 before publishing; 3 to 5 before Fetch. The user may start Fetch earlier, at a decision
-point in January, so 3 to 5 are worth sizing first.
+Order: 1 and 2 before publishing; 3 to 5 before Fetch. The user may start Fetch first, at a decision
+point in January; it would then land about early March, so 3 to 5 are worth sizing first.
 === end ===
 ```

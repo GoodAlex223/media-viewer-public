@@ -41,43 +41,45 @@
 
 **Files:** none in the repo; the images stay in the session scratchpad.
 
-- [ ] **Step 1:** Fetch only the images named in `highest_negative_pairs_B`, from the two public datasets.
-- [ ] **Step 2:** View each distinct pair and sort it: the same picture, the same scene or object, or unrelated. Record the counts in § 2.
-- [ ] **Step 3:** Fix spec § 5's wording if the counts disagree with it.
+- [x] **Step 1:** Fetch only the images named in `highest_negative_pairs_B`, from the two public datasets.
+- [x] **Step 2:** View each distinct pair and sort it: the same picture, the same scene or object, or unrelated. Record the counts in § 2.
+- [x] **Step 3:** Fix spec § 5's wording if the counts disagree with it.
 
 ### Task 2: The v2 spec and the 2027 plan
 
 **Files:** `docs/superpowers/specs/2026-10-22-v2-modules-design.md`, `docs/planning/ROADMAP.md`, `docs/planning/GOALS.md`, `docs/planning/MILESTONES.md`
 
-- [ ] **Step 1:** Add the § 21 row: engine, install, UI, page scans, the cookies-file copy (§ 9), what does not change, the 99.6% note and bnb4 (§ 12.1).
-- [ ] **Step 2:** Add `_Changed 2026-12-26, § 21._` at each place it governs: § 5.2's `fetch` row, § 6.1's example, § 6.2's programs row, § 8.4, § 8.5, § 8.6, § 9's secrets row, § 12.1's Group copies, § 12.5, D14, D34.
-- [ ] **Step 3:** ROADMAP: the Fetch lines say what was settled. Where the January stop offers Fetch first, add that it then lands about early March (25 SP × 1.9 ÷ 6 from 2027-01-04; 28 with the ranking test).
-- [ ] **Step 4:** GOALS G-4's status and MILESTONES' Fetch block, if they still wait for the research.
-- [ ] **Step 5:** Commit.
+- [x] **Step 1:** Add the § 21 row: engine, install, UI, page scans, the cookies-file copy (§ 9), what does not change, the 99.6% note and bnb4 (§ 12.1).
+- [x] **Step 2:** Add `_Changed 2026-12-26, § 21._` at each place it governs: § 5.2's `fetch` row, § 6.1's example, § 6.2's programs row, § 8.4, § 8.5, § 8.6, § 9's secrets row, § 12.1's Group copies, § 12.5, D14, D34.
+- [x] **Step 3:** ROADMAP: the Fetch lines say what was settled. Where the January stop offers Fetch first, add that it then lands about early March (25 SP × 1.9 ÷ 6 from 2027-01-04; 28 with the ranking test).
+- [x] **Step 4:** GOALS G-4's status and MILESTONES' Fetch block, if they still wait for the research.
+- [x] **Step 5:** Commit.
 
 ### Task 3: Requests, BACKLOG and the hand-off row
 
 **Files:** `docs/ai-pro/` (two edited, one new: `2026-12-19-media_viewer-downloaders.md`), `docs/planning/BACKLOG.md`, `docs/planning/TODO.md`
 
-- [ ] **Step 1:** Both own requests: Status `done 2026-12-26`, and a "Picked up" section with what held and what did not.
-- [ ] **Step 2:** The closed copy of the hub's request, in the form of `2026-12-20-media_viewer-mutants-4.md`, with its own "Picked up".
-- [ ] **Step 3:** BACKLOG: a dated `↳` line on 🔵 [2026-11-10] (answered; closes at the closeout), 🔵 [2026-10-22] Fetch module, 🔵 [2026-11-30] "Show media from links…", 🔵 [2026-04-08] platform add-ons, and 🟤 [2026-10-27] Group copies.
-- [ ] **Step 4:** TODO § Spawned Tasks: one row for `media_parser`, pointing at the spec's Appendix A.
-- [ ] **Step 5:** Commit.
+- [x] **Step 1:** Both own requests: Status `done 2026-12-26`, and a "Picked up" section with what held and what did not.
+- [x] **Step 2:** The closed copy of the hub's request, in the form of `2026-12-20-media_viewer-mutants-4.md`, with its own "Picked up".
+- [x] **Step 3:** BACKLOG: a dated `↳` line on 🔵 [2026-11-10] (answered; closes at the closeout), 🔵 [2026-10-22] Fetch module, 🔵 [2026-11-30] "Show media from links…", 🔵 [2026-04-08] platform add-ons, and 🟤 [2026-10-27] Group copies.
+- [x] **Step 4:** TODO § Spawned Tasks: one row for `media_parser`, pointing at the spec's Appendix A.
+- [x] **Step 5:** Commit.
 
 ### Task 4: Checks
 
-- [ ] **Step 1:** `grep -n 'gallery-dl\|yt-dlp'` over the v2 spec, ROADMAP, GOALS, MILESTONES and open BACKLOG entries: every hit that names them as Fetch's engines carries the note or is history.
-- [ ] **Step 2:** `grep -n '48%\|99.6'`: each figure has its limit beside it.
-- [ ] **Step 3:** 🔵 [2026-11-10] still reads `- [ ]`.
-- [ ] **Step 4:** The branch's diff holds no user path, no site from the user's lists, no credential or its commit.
-- [ ] **Step 5:** `node scripts/check-docs-index.js` passes.
+- [x] **Step 1:** `grep -n 'gallery-dl\|yt-dlp'` over the v2 spec, ROADMAP, GOALS, MILESTONES and open BACKLOG entries: every hit that names them as Fetch's engines carries the note or is history.
+- [x] **Step 2:** `grep -n '48%\|99.6'`: each figure has its limit beside it.
+- [x] **Step 3:** 🔵 [2026-11-10] still reads `- [ ]`.
+- [x] **Step 4:** The branch's diff holds no user path, no site from the user's lists, no credential or its commit.
+- [x] **Step 5:** `node scripts/check-docs-index.js` passes.
 - [ ] **Step 6:** Hand the branch to the user for the push and the review level.
 
 ## 2. Log
 
 - **2026-12-26**: spec approved. A side agent's note, given by the user, said a January start puts Fetch at about early March. Checked: 25 SP gives 2027-02-28, 28 SP (with the ranking test) 2027-03-07. It holds, and the design's § 3 did not say it. Added in Task 2.
+- **2026-12-26, Task 1**: 31 distinct pairs behind the top 50, all viewed (contact sheets; the images came from Hugging Face mirrors, and all 25 that Oxford's slow server had also sent were byte-identical). None is unrelated, so the suggested threshold and its 48% are dropped, not only hedged. Spec § 5 rewritten.
+- **2026-12-26, deviation**: Tasks 2 and 3 were committed together (`650ef3e`), with the near-duplicate half after Task 1, since the notes cite each other.
 
 ## 3. Future Improvements
 
-_(Items noticed and not acted on, or "None found", before the closeout.)_
+- **`tests/check-e2e-needed.test.js` failed once in its `beforeAll` during a commit** (2026-12-26, about 1.1 GB free), and passed alone and in the retry. It looks like the same kind of load flake as `lint-guard`'s (BACKLOG 🟤); add it to that entry at the closeout.
