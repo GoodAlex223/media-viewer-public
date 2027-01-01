@@ -1710,6 +1710,7 @@ class MediaViewer {
         if (index < 0 || index >= this.mediaFiles.length) return;
 
         const filePath = this.mediaFiles[index].path;
+        if (index < this.currentIndex) this.currentIndex--; // the file on screen stays (AI Pro hub, C21)
         this.removeFileFromList(filePath);
 
         // Handle navigation after removal

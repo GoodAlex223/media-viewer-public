@@ -450,4 +450,40 @@ describe('Remove on the notice of a file that could not be loaded', () => {
         await step(ctx, ctx.handleLeftLike());
         expect(ctx.tournament.engine.getTier('/open/c.jpg')).toBe(1);
     });
+
+    it.each([
+        ['Single', false, 'c.jpg', 'd.jpg'],
+        ['Compare', true, 'c.jpg | d.jpg', 'e.jpg | f.jpg'],
+    ])('of an earlier file keeps the one on screen, in %s mode (C21)', async (_mode, isCompareMode, seen, next) => {
+        const ctx = await withNotice(LETTERS, 0);
+        ctx.cleanupCurrentMedia();
+        Object.assign(ctx, { isCompareMode, currentIndex: 2 });
+        await step(ctx, ctx.showMedia());
+        expect(screen(ctx), 'setup').toBe(seen);
+        await press(ctx);
+        expect(screen(ctx)).toBe(seen);
+        ctx.nextMedia();
+        await step(ctx);
+        expect(screen(ctx)).toBe(next);
+    });
+
+    it('control: of a later file keeps the one on screen', async () => {
+        const ctx = await withNotice(LETTERS, 5);
+        ctx.currentIndex = 1;
+        await step(ctx, ctx.showMedia());
+        await press(ctx);
+        expect(screen(ctx)).toBe('b.jpg');
+    });
+
+    it('of the file on screen shows the one after it', async () => {
+        const ctx = await withNotice(['a.jpg', 'b.jpg', 'c.jpg'], 1);
+        await press(ctx);
+        expect(screen(ctx)).toBe('c.jpg');
+    });
+
+    it('of the last file of the list, while it is on screen, shows the one before it', async () => {
+        const ctx = await withNotice(['a.jpg', 'b.jpg', 'c.jpg'], 2);
+        await press(ctx);
+        expect(screen(ctx)).toBe('b.jpg');
+    });
 });
