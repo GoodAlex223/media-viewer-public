@@ -129,6 +129,7 @@ describe('Apply that ends after another folder was opened', () => {
                 expect(ctx[method], method).not.toHaveBeenCalled();
             }
             expect(messages(ctx)).toHaveLength(1); // and still says how the Apply ended
+            expect(els.tournamentSummaryModal.style.display).toBe('none');
         }
     );
 
@@ -248,5 +249,18 @@ describe("the summary's buttons while Apply moves the files (B67)", () => {
         await applying;
         expect(applyTournamentResults).toHaveBeenCalledOnce();
         expect(messages(ctx)).toEqual(['Moved 2 files into tier folders']);
+    });
+});
+
+describe('a failed Apply leaves the summary on screen', () => {
+    it('with the files that are left, and Apply works on them', async () => {
+        const ctx = finished(['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg']);
+        locked.add('/open/b.jpg');
+        await els.tournamentSummaryApply.onclick();
+        expect(els.tournamentSummaryModal.style.display).toBe('flex');
+        locked.clear();
+        await els.tournamentSummaryApply.onclick();
+        expect(messages(ctx).at(-1)).toBe('Moved 1 files into tier folders');
+        expect(els.tournamentSummaryModal.style.display).toBe('none');
     });
 });

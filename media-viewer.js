@@ -6667,6 +6667,8 @@ class MediaViewer {
                     `Apply failed: ${result.failed?.length ?? 0} files (${result.error ?? result.failed?.[0]?.error ?? 'unknown'})`,
                     'error'
                 );
+                // With what is left: the pair on screen is gone, and no key acts on it.
+                if (this.baseFolderPath === folder && this.tournament.engine) this.showTournamentSummaryModal();
             }
         };
 
