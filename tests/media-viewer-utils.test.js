@@ -235,6 +235,7 @@ function withUndoHelpers(method) {
         this._fileFromHistory ??= extractMethod('_fileFromHistory');
         this._reinsertUndonePair ??= extractMethod('_reinsertUndonePair');
         this._reinsertLoneOfPair ??= extractMethod('_reinsertLoneOfPair');
+        this._parkFailedUndo ??= () => {};
         const api = globalThis.window?.electronAPI;
         if (api) {
             api.path = { basename: (p) => p.slice(p.lastIndexOf('/') + 1), ...api.path };

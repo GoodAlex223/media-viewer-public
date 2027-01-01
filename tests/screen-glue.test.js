@@ -327,3 +327,87 @@ describe('the undo of one file of a pair rating puts it back in its own place (C
         expect(`${order(ctx)}; ${screen(ctx)}`).toBe('a b c; b.jpg');
     });
 });
+
+describe('a move that cannot be undone does not hold up the undo of the ones before it (C05)', () => {
+    const notes = (ctx, kind) => ctx.notifier.show.mock.calls.filter(([, type]) => type === kind).map(([text]) => text);
+    const undo = async (ctx, times = 1) => {
+        for (let i = 0; i < times; i++) await step(ctx, ctx.handleCancel());
+    };
+
+    it('Single mode: it gets a second try, then the next Undo takes the move before it', async () => {
+        const ctx = makeViewer(['a.jpg', 'b.jpg', 'c.jpg']);
+        await step(ctx, ctx.showMedia());
+        await step(ctx, ctx.handleLike()); // a
+        await step(ctx, ctx.handleLike()); // b
+        ctx.disk.delete('/like/b.jpg'); // another program took it away
+        await undo(ctx);
+        expect(ctx.moveHistory.at(-1).fileName).toBe('b.jpg');
+        expect(notes(ctx, 'info')).toEqual([]);
+        await undo(ctx);
+        expect(notes(ctx, 'error')).toEqual(Array(2).fill('❌ Failed to undo move: ENOENT'));
+        expect(notes(ctx, 'info')).toEqual(['b.jpg is skipped for now: the next Undo takes the move before it']);
+        await undo(ctx);
+        expect(`${order(ctx)}; ${screen(ctx)}`).toBe('a c; a.jpg');
+
+        ctx.disk.add('/like/b.jpg'); // it is back, and so is its undo: nothing was given up
+        await undo(ctx);
+        expect(order(ctx)).toContain('b');
+        expect(ctx.moveHistory).toEqual([]);
+    });
+
+    it('a second try that works leaves the order of the others alone', async () => {
+        const ctx = makeViewer(['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg']);
+        await step(ctx, ctx.showMedia());
+        for (let i = 0; i < 3; i++) await step(ctx, ctx.handleLike()); // a, b, c
+        ctx.locked.add('/like/c.jpg');
+        await undo(ctx);
+        ctx.locked.clear();
+        await undo(ctx, 2);
+        expect(order(ctx)).toBe('b c d');
+    });
+
+    it('the only move left stays where it is, however often it fails', async () => {
+        const ctx = makeViewer(['a.jpg', 'b.jpg']);
+        await step(ctx, ctx.showMedia());
+        await step(ctx, ctx.handleLike());
+        ctx.locked.add('/like/a.jpg');
+        await undo(ctx, 3);
+        expect(notes(ctx, 'error')).toEqual(Array(3).fill('❌ Failed to undo move: EBUSY'));
+        expect(notes(ctx, 'info')).toEqual([]);
+        ctx.locked.clear();
+        await undo(ctx);
+        expect(order(ctx)).toBe('a b');
+    });
+
+    it('a batch of dislikes that fails as a whole', async () => {
+        const ctx = makeViewer(['a.jpg', 'b.jpg'], { _undoSkipBatch: async (entry) => ctx.moveHistory.push(entry) });
+        await step(ctx, ctx.showMedia());
+        await step(ctx, ctx.handleLike()); // a
+        ctx.moveHistory.push({ skipBatch: true, files: [{}, {}] });
+        await undo(ctx, 3);
+        expect(notes(ctx, 'info')).toEqual(['2 files are skipped for now: the next Undo takes the move before it']);
+        expect(order(ctx)).toBe('a b');
+    });
+
+    it('Compare mode: a special move', async () => {
+        const ctx = await comparing(['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg', 'e.jpg']);
+        await step(ctx, ctx.handleLeftLike()); // a, b
+        await step(ctx, ctx.moveToSpecialFolder('left')); // c
+        ctx.disk.delete('/special/c.jpg');
+        await undo(ctx, 3);
+        expect(`${order(ctx)}; ${screen(ctx)}`).toBe('a b d e; a.jpg | b.jpg');
+    });
+
+    it('Compare mode: a pair of which neither file comes back stays a pair', async () => {
+        const ctx = await comparing(['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg', 'e.jpg', 'f.jpg']);
+        await step(ctx, ctx.handleLeftLike()); // a, b
+        await step(ctx, ctx.handleLeftLike()); // c, d
+        ctx.locked.add('/like/c.jpg').add('/dislike/d.jpg');
+        await undo(ctx, 3);
+        expect(`${order(ctx)}; ${screen(ctx)}`).toBe('a b e f; a.jpg | b.jpg');
+        ctx.locked.clear();
+        await undo(ctx);
+        expect(screen(ctx)).toBe('c.jpg | d.jpg');
+        expect(ctx.mediaFiles).toHaveLength(6);
+    });
+});

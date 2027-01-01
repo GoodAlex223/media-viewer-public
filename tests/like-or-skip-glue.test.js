@@ -52,6 +52,7 @@ function withUndoHelpers(method) {
         this._refuseIfFolderLoadInFlight ??= extract('_refuseIfFolderLoadInFlight');
         this._fileFromHistory ??= extract('_fileFromHistory');
         this._reinsertUndonePair ??= extract('_reinsertUndonePair');
+        this._parkFailedUndo ??= () => {};
         const api = globalThis.window?.electronAPI;
         if (api) {
             api.path = { basename: (p) => p.slice(p.lastIndexOf('/') + 1), ...api.path };

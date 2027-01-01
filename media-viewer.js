@@ -5225,13 +5225,11 @@ class MediaViewer {
         if (this.isLoading || this.mediaNavigationInProgress) return;
         this.signalUserActivity();
 
+        const lastMove = this.moveHistory[this.moveHistory.length - 1];
         // An undo moves files back across awaits too: hold the flag so a Like pressed meanwhile
         // cannot act on a list being restored underneath it.
         this._fileOpInFlight = true;
         try {
-            // Check if last move was a special move in compare mode
-            const lastMove = this.moveHistory[this.moveHistory.length - 1];
-
             // Bulk rating (Both good / Both bad): no file move to reverse, and no model update to
             // reverse either — undoBulkRating only clears the bulkRated/bulkRatedPairs bookkeeping and
             // re-saves. Return to the pair that was bulk-rated (applyBulkRating clamped the cursor when
@@ -5369,8 +5367,25 @@ class MediaViewer {
                 }
             }
         } finally {
+            this._parkFailedUndo(lastMove);
             this._fileOpInFlight = false;
         }
+    }
+
+    // A failed undo leaves its entry on top, for another try. After the second failure the entry goes to the bottom of
+    // the history, or every later Undo would stop at it (AI Pro hub, C05). Nothing is given up: it comes up again, last.
+    _parkFailedUndo(entry) {
+        const history = this.moveHistory;
+        if (history.at(-1) !== entry) return;
+        const failures = (this._tournamentRestoreFailures.get(entry) ?? 0) + 1;
+        this._tournamentRestoreFailures.set(entry, failures);
+        const size = CompareQueue.isPairOnTop(history) ? 2 : 1;
+        if (failures < TOURNAMENT_RESTORE_MAX_ATTEMPTS || history.length === size) return;
+        history.unshift(...history.splice(-size));
+        const what = entry.skipBatch
+            ? `${LikeOrSkip.formatCount(entry.files.length, 'file')} are`
+            : `${entry.fileName} is`;
+        this.showNotification(`${what} skipped for now: the next Undo takes the move before it`, 'info');
     }
 
     switchToSingleModeUI() {

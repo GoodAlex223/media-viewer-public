@@ -5,13 +5,14 @@
 import { vi } from 'vitest';
 import { extract, stubModuleHost } from './feature-cache-harness.js';
 import * as CompareQueue from '../compare-queue.js';
+import * as LikeOrSkip from '../like-or-skip.js';
 import { TournamentManager } from '../tournament.js';
 
 const REAL = `showMedia showSingleMedia showCompareMedia _retryCompareAfterRemoval setupImageHandlers setupVideoHandlers
     setupCompareImageHandlers setupCompareVideoHandlers _bothSidesLoaded cleanupCurrentMedia cleanupCompareMedia
     forceVideoCleanup _redrawAfterFailedMove switchToSingleModeUI switchMode _applyModeSwitch _setModeHighlight
     toggleViewMode nextMedia previousMedia handleLike handleDislike moveCurrentFile handleLeftLike handleLeftDislike
-    handleRightLike handleRightDislike moveComparePair moveToSpecialFolder handleCancel _moveBackFromHistory
+    handleRightLike handleRightDislike moveComparePair moveToSpecialFolder handleCancel _parkFailedUndo _moveBackFromHistory
     _followRestoredFile _reinsertUndonePair _reinsertLoneOfPair _fileFromHistory _captureUndoFields computeAllComparePairs
     computeValidComparePairs bulkPairKey _takeRenderTicket _renderLost _settleRevokedRender _waitForRenderIdle
     _refuseIfFileOpInFlight _refuseIfFolderLoadInFlight _refuseIfNeedsRegrant _tournamentPromptOpen
@@ -268,6 +269,7 @@ export function installPage() {
     quiet = ['log', 'warn', 'error'].map((level) => vi.spyOn(console, level).mockImplementation(() => {}));
     const byId = fill('tournamentProgress tournamentTiers tournamentUndoBtn tournamentOverlay', () => makeEl('div'));
     setGlobal('CompareQueue', CompareQueue);
+    setGlobal('LikeOrSkip', LikeOrSkip);
     setGlobal('MediaUrl', { toMediaUrl: (p) => `media://${p}` });
     setGlobal('TOURNAMENT_RESTORE_MAX_ATTEMPTS', 2);
     setGlobal('document', {
