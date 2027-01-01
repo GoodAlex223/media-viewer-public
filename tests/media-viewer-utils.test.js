@@ -5507,6 +5507,7 @@ describe('showTournamentLeavePrompt continuation', () => {
     });
 
     const makeCtx = () => ({
+        _refuseIfFileOpInFlight: () => false,
         tournament: {
             engine: { getProgress: () => ({ gamesPlayed: 1, gamesTotal: 3 }) },
             flush: vi.fn().mockResolvedValue(undefined),
@@ -5868,6 +5869,7 @@ describe('handleTournamentUndo (unified undo stack)', () => {
         return {
             isTournamentMode: true,
             isLoading: false,
+            _fileOpInFlight: false,
             baseFolderPath: '/src',
             showRatingConfirmations: false,
             mediaFiles: [],

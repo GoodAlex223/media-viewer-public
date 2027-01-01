@@ -5637,7 +5637,9 @@ class MediaViewer {
             if (cancelBtn) cancelBtn.onclick = null;
         };
 
+        // Both wait for a file action, whose undo needs the engine they drop: a window close opens this prompt at any time.
         acceptBtn.onclick = async () => {
+            if (this._refuseIfFileOpInFlight()) return;
             this._leaveChoiceMade = true;
             // State is persisted per-pick (debounced); flush any pending write so the latest
             // picks are durable, then drop the in-memory engine (disk is the single source of truth).
@@ -5656,6 +5658,7 @@ class MediaViewer {
             await onAfterLeave();
         };
         discardBtn.onclick = async () => {
+            if (this._refuseIfFileOpInFlight()) return;
             this._leaveChoiceMade = true;
             // Best-effort discard: even if deleting the saved state fails (disk/IPC error),
             // still tear down the modal and run the continuation. onAfterLeave may be the
@@ -6391,6 +6394,10 @@ class MediaViewer {
 
     async handleTournamentUndo() {
         if (!this.isTournamentMode || this.isLoading || !this.tournament.engine) return;
+        if (this._fileOpInFlight) {
+            this.showNotification('A move is still in progress — press Undo again in a moment', 'info'); // as handleCancel
+            return;
+        }
         if (this._refuseIfFolderLoadInFlight()) return;
         // engine.history is the single chronological undo stack: picks and tournament-mode
         // special-folder moves interleave in it, and system `prune` entries (the -1 auto-prune in
@@ -6427,6 +6434,9 @@ class MediaViewer {
             // interrupted undo must leave the entry as it was (PR #78 close-out A).
             let restoredPath = move.originalPath;
             this.isLoading = true;
+            // A file action: leaving the tournament during the rename dropped the engine, and with it the file's place and
+            // its bulk label (AI Pro hub, B67).
+            this._fileOpInFlight = true;
             try {
                 const moveResult = await window.electronAPI.moveFile({
                     sourcePath: move.newPath,
@@ -6456,6 +6466,7 @@ class MediaViewer {
                 }
             } finally {
                 this.isLoading = false;
+                this._fileOpInFlight = false;
             }
             // The stack must still be exactly where we left it. peekUndoEntry() is non-mutating, so an
             // unchanged stack returns the same object; anything else means a pick/draw/special landed

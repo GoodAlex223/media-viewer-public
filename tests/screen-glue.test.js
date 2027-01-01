@@ -561,3 +561,65 @@ describe('Next on the empty screen with Undo last move (C24)', () => {
         expect(undoOffered(ctx)).toBe(false);
     });
 });
+
+describe('an Undo that moves a file back in Tournament mode is a file action (B67)', () => {
+    const NAMES = ['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg'];
+    const PAIRS = [
+        ['a.jpg', 'b.jpg'],
+        ['c.jpg', 'd.jpg'],
+    ];
+
+    /** a.jpg was moved to the special folder, and its undo waits on a slow disk until `finish`. */
+    async function undoOnSlowDisk() {
+        const ctx = await inTournament(NAMES, PAIRS);
+        await step(ctx, ctx.handleTournamentSpecial('left'));
+        const { moveFile } = globalThis.window.electronAPI;
+        const disk = deferred();
+        globalThis.window.electronAPI.moveFile = async (args) => {
+            await disk.promise;
+            return moveFile(args);
+        };
+        const undo = ctx.handleTournamentUndo();
+        await vi.advanceTimersByTimeAsync(10);
+        const finish = async () => {
+            disk.resolve();
+            await step(ctx, undo);
+        };
+        return { ctx, finish };
+    }
+    const notes = (ctx) => ctx.notifier.show.mock.calls.map(([text]) => text);
+
+    it('leaving the tournament waits for it, so the file comes back into the tournament with its place', async () => {
+        const { ctx, finish } = await undoOnSlowDisk();
+        await ctx.switchMode('single');
+        expect(ctx.showTournamentLeavePrompt).not.toHaveBeenCalled();
+        expect(notes(ctx)).toContain('Wait for the move to finish');
+        await finish();
+        expect(ctx.tournament.engine.files).toContain('/open/a.jpg');
+        expect(ctx.restoreFeatureCachesFromHistory).toHaveBeenCalledOnce(); // its bulk label, above all
+        expect(ctx.moveHistory).toEqual([]);
+        expect(ctx._fileOpInFlight).toBe(false);
+        await ctx.switchMode('single');
+        expect(ctx.showTournamentLeavePrompt).toHaveBeenCalledOnce();
+    });
+
+    it('pressed while a special move still runs, it says so and takes no pick back', async () => {
+        const ctx = await inTournament(NAMES, PAIRS);
+        await step(ctx, ctx.handleLeftLike()); // a pick
+        const move = ctx.handleTournamentSpecial('left');
+        await vi.advanceTimersByTimeAsync(10);
+        await ctx.handleTournamentUndo();
+        expect(notes(ctx)).toContain('A move is still in progress — press Undo again in a moment');
+        await step(ctx, move);
+        expect(ctx.tournament.engine.history.map((entry) => entry.kind)).toEqual(['pick', 'special']);
+    });
+
+    it('releases the guard when the file cannot be moved back', async () => {
+        const ctx = await inTournament(NAMES, PAIRS);
+        await step(ctx, ctx.handleTournamentSpecial('left'));
+        ctx.locked.add('/special/a.jpg');
+        await step(ctx, ctx.handleTournamentUndo());
+        expect(ctx._fileOpInFlight).toBe(false);
+        expect(ctx.tournament.engine.peekUndoKind()).toBe('special');
+    });
+});

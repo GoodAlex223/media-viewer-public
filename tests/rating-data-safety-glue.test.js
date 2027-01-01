@@ -448,6 +448,7 @@ describe('the tournament prompts (PR #95 review 3, 7)', () => {
         const after = vi.fn();
         for (const failed of [true, false]) {
             const ctx = {
+                _refuseIfFileOpInFlight: () => false,
                 showNotification: vi.fn(),
                 tournament: {
                     lastWriteFailed: failed,
