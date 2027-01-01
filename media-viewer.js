@@ -5504,10 +5504,16 @@ class MediaViewer {
                 this.showMedia();
             }
         } else if (mode === 'compare') {
-            if (this.isTournamentMode) this.exitTournamentMode();
+            const wasTournament = this.isTournamentMode;
+            if (wasTournament) this.exitTournamentMode();
             if (!this.isCompareMode) {
                 this._renderTicket = null; // as above
                 await this.toggleViewMode();
+            } else if (wasTournament && !this._bothSidesLoaded()) {
+                // The tournament's render holds no key back while its pair loads: Compare draws the pair its own way (B67).
+                this._renderTicket = null;
+                this._restoredPairFiles = { left: this.compareLeftFile, right: this.compareRightFile };
+                this.showMedia();
             }
         } else if (mode === 'tournament') {
             if (this.isCompareMode) this.switchToSingleModeUI();

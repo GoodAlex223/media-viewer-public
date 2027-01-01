@@ -623,3 +623,42 @@ describe('an Undo that moves a file back in Tournament mode is a file action (B6
         expect(ctx.tournament.engine.peekUndoKind()).toBe('special');
     });
 });
+
+describe('Compare chosen in a tournament whose next pair is still loading (B67)', () => {
+    const NAMES = ['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg'];
+    const PAIRS = [
+        ['a.jpg', 'b.jpg'],
+        ['c.jpg', 'd.jpg'],
+    ];
+
+    it('draws the pair as Compare does, so a like waits until both files are on screen', async () => {
+        const ctx = await inTournament(NAMES, PAIRS);
+        await ctx.handleLeftLike(); // c and d are on the page, not loaded
+        await ctx._applyModeSwitch('compare'); // what the leave prompt goes on with
+        expect(ctx.isTournamentMode).toBe(false);
+        ctx.handleLeftLike();
+        await vi.advanceTimersByTimeAsync(300);
+        expect(ctx.moved).toEqual([]);
+        finishLoads(ctx);
+        expect(screen(ctx)).toBe('c.jpg | d.jpg');
+        await step(ctx, ctx.handleLeftLike());
+        expect(ctx.moved).toEqual(['c.jpg', 'd.jpg']);
+    });
+
+    it('a file of that pair that cannot be loaded gets its notice with Remove', async () => {
+        const ctx = await inTournament(NAMES, PAIRS);
+        await ctx.handleLeftLike();
+        await ctx._applyModeSwitch('compare');
+        await vi.advanceTimersByTimeAsync(300);
+        fire(ctx.leftMedia, 'error');
+        expect(ctx.notices).toHaveLength(1);
+    });
+
+    it('control: a loaded pair stays as it is', async () => {
+        const ctx = await inTournament(NAMES, PAIRS);
+        const before = pageMedia(ctx);
+        await step(ctx, ctx._applyModeSwitch('compare'));
+        expect(pageMedia(ctx)).toEqual(before);
+        expect(screen(ctx)).toBe('a.jpg | b.jpg');
+    });
+});
