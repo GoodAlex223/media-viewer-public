@@ -10,7 +10,7 @@ v2 moves core renderer code out of `media-viewer.js` into `core/` (spec § 5.1).
 - **The pattern.** A core file is an ES module with a class whose dependencies come through its constructor (the v2.0 manager pattern: `FullscreenManager`, `ZoomManager`). `MediaViewer` builds it and delegates to it. `showNotification` is a one-line call into `this.notifier.show(…)`.
 - **Notifications** (`core/notifications.js`, `Notifier.show`; `MediaViewer.showNotification` delegates):
   - `show` returns the notification element.
-  - `{ sticky: true }` stays until closed, is exempt from the 5-notification and info prunes, and leaves its action button's closing to the caller.
+  - `{ sticky: true }` stays until closed, is exempt from the 5-notification and info prunes, and leaves its action button's closing to the caller. The sort progress card carries the class too, so no notice takes it and its Cancel away.
   - A non-sticky notification closes after its action unless the callback returns `false`, a refusal: it stays for another click. Return `false` for nothing else.
   - `autoCloseErrors` is a getter, read at each show (the Settings toggle changes it).
   - `host.ui.notify` wraps it for modules.

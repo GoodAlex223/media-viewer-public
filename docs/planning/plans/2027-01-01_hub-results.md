@@ -14,23 +14,66 @@
 
 ## 2. Steps
 
-- [ ] 1. B101, lost ratings and picks (H1 to H4, M1 to M3, L1, L2)
-- [ ] 2. B124 and B136, 24 proved faults (C01, C15, C22 first)
-- [ ] 3. B102, the AI sort (H1 first)
-- [ ] 4. B145 with the 17 ranking tests (no row), then B105, B66
-- [ ] 5. B139, six old backlog entries
-- [ ] 6. B163, 16 tests
+- [x] 1. B101, lost ratings and picks (H1 to H4, M1 to M3, L1, L2)
+- [x] 2. B124 and B136, 24 proved faults (C01, C15, C22 first)
+- [x] 3. B102, the AI sort (H1 first)
+- [x] 4. B145 with the 17 ranking tests (no row), then B105 (B66 is left, step 7)
+- [x] 5. B139, six old backlog entries
+- [x] 6. B163, 16 tests
 - [ ] 7. The rest: mutant rounds 5 to 17 (rows A88, A106, A107, A111, A116, A121, B47, B65, B88, B89, B92, B93, B135), reviews (B51, B58, B67), reports (A67, A98 with B9, B22, B23, B31 with B83, B32 with B81, B43)
 - [ ] 8. Backlog, closed copies in `docs/ai-pro/`, a full unit and E2E run, code review, the summary with all questions
 
 ## 3. Rulings
 
-Filled in as the work goes.
+Repaired here (one commit each, each new line broken once and a test failed):
+
+| Hub | What |
+|---|---|
+| B101 H1 | Continue after the folder was renamed, moved or opened by another spelling keeps the picks |
+| C17, B93 | A failed move draws again what it tore down |
+| C15, C16 | A pair counts only once both sides are on screen (picture with video, picture with JPEG XL) |
+| C01 = M1 | No pick, draw or special move for a tournament pair that is not on screen yet |
+| C13, C14 | A mode switch while a file loads |
+| C18, C19 | Half an undone pair rating goes back to its own place |
+| A107's live bug | A late Apply leaves another folder's tournament alone |
+| C02 = M2 | An Apply with a locked file can be finished |
+| C05 = L1 | A move that cannot be undone goes to the bottom of the history after two failures |
+| C22, C21, C20 | Remove on a load-failure notice |
+| C23, C24 | Next with too few scores; Next on the empty screen |
+| B135's, B89's live bugs | The summary after a failed Undo; an undone bulk rating of a renamed file |
+| B102 H1, C08, C09, C11 | The AI sort: missing CLIP vectors, the session's model, a reset during a sort, an empty picture |
+| B92's, B65's, B47's, B88's live bugs | The sort card (twice), a stalled video, a crashed worker |
+| B67's and B58's reviews | An Undo that moves a file back is a file action; Compare draws a tournament pair still loading; Start and Cancel wait for a move; one Apply at a time; a failed Apply keeps the last pick; a failed save is tried again at a close or folder switch |
+| Found here | No key for the pair of an earlier Compare |
+
+Reported, not repaired (too big, or it changes how the app works):
+
+| Hub | What | Why not here | Pick |
+|---|---|---|---|
+| B101 H2 | A drive that stops answering empties the tournament | About 1–2 SP with a new notice and a retry | first in January's ratings group |
+| B101 H3 | Save & leave drops the picks when the save fails | The prompt has to stay open: a new step | with H2 |
+| B101 H4 | Two copies of the app overwrite each other's ratings | One copy only: changes how a second start works | yes, one copy only |
+| B101 H1's tail | A file the listing could not stat leaves a resumed tournament for good | Needs the held-file idea of the bulk labels | with H2 |
+| C04 = M3 | Like, dislike and special folders on another drive: every move fails | Copy, check, delete: about 2 SP on the user's own files | repair, as its own task |
+| C03 = L2 | A special move undone under a new name leaves the tournament | The engine's history needs re-keying, about 1 SP; known entry | waits |
+| C10 | CLIP off still uses stored CLIP vectors | Drops the saved models; A1 changes the same inputs | with A1 |
+| C06, C07, C12 | An emptied training folder keeps the old model; a label stays with the name; unscored files are not counted | Product decisions | say so in the message; leave; count them |
+| A88 live 1 | The CLIP sort's nearest-file search is not exact | An exact search may be far slower on 24,000 files | measure first |
+| A88 live 2 | Reds on both sides of hue 0 read as cyan | Every stored vector would have to be computed again | with A1 |
+| B88 live 2 | No file details reach the sort's vectors | Known: TODO "Close the train/score metadata gap" | A1 |
 
 ## 4. Progress log
 
 - 2027-01-01: every hub test ran once on today's code in a copy: the 24 findings tests fail as claimed, all gap tests in `tests/` pass.
+- 2027-01-01: the repairs above are committed on this PC; the last twelve are committed by a script, one after another.
+- Scratch tools (this PC, this session): `scratchpad/mut.mjs` breaks lines in a copy, `scratchpad/hubmut.mjs` re-proves the hub's gap tests, `scratchpad/queue.sh` commits prepared steps.
+- 2027-01-01: tests in: one for each of 83 planted bugs (rounds 5 to 18), each shown again to fail with its bug planted; 17 known answers for the ranking script; the hash worker's refused file; an end-to-end test for a renamed folder, which fails without the repair.
+- 2027-01-01: full E2E run before the last two test commits, hidden, one worker: 313 passed, 8 skipped, 1 failed (`app-protocol.test.js` "F12 opens DevTools", the known flake; the file passed alone right after).
+- 2027-01-01: B58 and B67 were read by a helper; what was acted on was checked first-hand. The helper on B51 (perimeter) and B66 (ranking) was stopped at the usage limit with no report: both stay open, without a closed copy.
+- **Left**: B51 and B66; up to three `/code-review medium` on `main..batch/hub-results` (none run yet); the summary with all questions.
 
 ## 5. Questions for the user
+
+Collected in § 3's "Pick" column, and the line ceilings: this batch adds lines to `media-viewer.js` and to the renderer as a whole, and both ceilings are full: `media-viewer.js` 9,935 to 10,029 lines, the renderer as a whole 17,295 to 17,442. A push needs both raised.
 
 ## 6. Future Improvements
