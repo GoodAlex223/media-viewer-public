@@ -188,7 +188,8 @@ describe('member 1: an undo puts a file back where it came from', () => {
         return moveFile;
     }
 
-    const ctx = () => ({ baseFolderPath: '/another', _followRestoredFile: extract('_followRestoredFile') });
+    const _followRestoredFile = extract('_followRestoredFile');
+    const ctx = () => ({ baseFolderPath: '/another', moveHistory: [], _followRestoredFile });
 
     it('targets the folder the file came from, whatever folder is open', async () => {
         const moveFile = api({ success: true, targetPath: '/from/a.jpg' });

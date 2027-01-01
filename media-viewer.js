@@ -1564,8 +1564,13 @@ class MediaViewer {
     _followRestoredFile(move, moveResult) {
         const restoredPath = moveResult?.targetPath;
         if (!restoredPath || restoredPath === move.originalPath) return;
+        const oldName = move.fileName;
         move.originalPath = restoredPath;
         move.fileName = window.electronAPI.path.basename(restoredPath);
+        // A bulk rating made before the move finds its label by name, and the label comes back under the new one (B89).
+        for (const file of this.moveHistory.flatMap((entry) => entry.bulkFiles ?? [])) {
+            if (file.name === oldName) file.name = move.fileName;
+        }
     }
 
     // An undo puts a file back where it came from, whichever folder is open (G3 member 1). Throws when the move fails,
