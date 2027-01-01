@@ -6655,7 +6655,10 @@ class MediaViewer {
             const { engine } = this.tournament;
             applyBtn.onclick = discardBtn.onclick = null; // one Apply at a time, and no Undo of it half way
             if (undoBtn) undoBtn.onclick = null;
-            const result = await this.tournament.handleApply();
+            // Escape, a folder change and every other file action wait for main's answer.
+            this._fileOpInFlight = true;
+            const result = await this.tournament.handleApply().catch((err) => ({ success: false, error: err.message }));
+            this._fileOpInFlight = false;
             cleanup();
             if (result.success) {
                 this.showNotification(`Moved ${result.moved} files into tier folders`, 'success');

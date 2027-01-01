@@ -311,3 +311,49 @@ it('a failed Apply says that the picks can no longer be undone', async () => {
     await els.tournamentSummaryApply.onclick(); // the file is still held, and there is nothing left to clear
     expect(messages(ctx).filter((text) => text === 'Tournament undo history cleared')).toHaveLength(1);
 });
+
+describe('Apply is a file action until main has answered', () => {
+    /** An Apply of a.jpg and b.jpg that waits on main, with the real mode switch and guard. */
+    async function applying() {
+        const ctx = Object.assign(finished(['a.jpg', 'b.jpg']), {
+            _fileOpInFlight: false,
+            _refuseIfFileOpInFlight: extract('_refuseIfFileOpInFlight'),
+            switchMode: extract('switchMode'),
+            _applyModeSwitch: vi.fn(async () => {}),
+        });
+        const main = deferred();
+        globalThis.window.electronAPI.applyTournamentResults.mockReturnValueOnce(main.promise);
+        const done = els.tournamentSummaryApply.onclick();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        return { ctx, main, done };
+    }
+
+    it('Escape waits for it: after it, a like would have moved another file than the one on screen', async () => {
+        const { ctx, main, done } = await applying();
+        await ctx.switchMode('single'); // Escape
+        expect(ctx._applyModeSwitch).not.toHaveBeenCalled();
+        expect(messages(ctx)).toEqual(['Wait for the move to finish']);
+        main.resolve({ success: false, moved: 1, failed: [{ path: '/open/b.jpg', error: 'EBUSY' }] });
+        await done;
+        expect(els.tournamentSummaryModal.style.display).toBe('flex');
+        await ctx.switchMode('single');
+        expect(ctx._applyModeSwitch).toHaveBeenCalledWith('single');
+    });
+
+    it('a finished one lets the folder load again', async () => {
+        const { ctx, main, done } = await applying();
+        ctx.loadFolder.mockImplementation(async () => expect(ctx._fileOpInFlight).toBe(false));
+        main.resolve({ success: true, moved: 2, failed: [] });
+        await done;
+        expect(ctx.loadFolder).toHaveBeenCalledOnce();
+    });
+
+    it('a call to main that breaks says so, and the summary works again', async () => {
+        const { ctx, main, done } = await applying();
+        main.reject(new Error('no answer'));
+        await done;
+        expect(messages(ctx)).toContain('Apply failed: 0 files (no answer)');
+        expect(ctx._fileOpInFlight).toBe(false);
+        expect(els.tournamentSummaryApply.onclick).toBeTypeOf('function');
+    });
+});
