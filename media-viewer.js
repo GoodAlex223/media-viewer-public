@@ -1715,7 +1715,7 @@ class MediaViewer {
 
         // Handle navigation after removal
         if (this.mediaFiles.length === 0) {
-            this.showDropZone();
+            this.showMedia(); // the empty screen that offers Undo, or the start screen
             return;
         }
 
@@ -1758,7 +1758,7 @@ class MediaViewer {
         // the list may simply not be in place yet (G3 member 1).
         if (this._folderLoadInFlight) return;
         if (this.mediaFiles.length === 0) {
-            this.showDropZone();
+            this.showMedia(); // the empty screen that offers Undo, or the start screen
             return;
         }
 

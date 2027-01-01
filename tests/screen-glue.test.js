@@ -525,3 +525,39 @@ describe('Next and Previous in the AI order of Compare mode (C23)', () => {
         expect(ctx.currentIndex).toBe(0);
     });
 });
+
+describe('Next on the empty screen with Undo last move (C24)', () => {
+    const undoOffered = (ctx) =>
+        Boolean(ctx.mediaContainer.querySelector('.empty-state-undo')) && ctx.dropZone.style.display === 'none';
+
+    it.each([
+        ['Next', (ctx) => ctx.nextMedia()],
+        ['Previous', (ctx) => ctx.previousMedia()],
+    ])('%s keeps the button', async (_name, go) => {
+        const ctx = makeViewer(['a.jpg']);
+        await step(ctx, ctx.showMedia());
+        await step(ctx, ctx.handleLike());
+        expect(undoOffered(ctx), 'setup').toBe(true);
+        go(ctx);
+        await step(ctx);
+        expect(undoOffered(ctx)).toBe(true);
+    });
+
+    it('Remove of the last file left keeps the button for the moves made before it', async () => {
+        const ctx = makeViewer(['a.jpg', 'b.jpg']);
+        await step(ctx, ctx.showMedia());
+        ctx.handleLike();
+        await vi.advanceTimersByTimeAsync(400);
+        fire(pageMedia(ctx)[0], 'error');
+        ctx.notices[0]();
+        await step(ctx);
+        expect(undoOffered(ctx)).toBe(true);
+    });
+
+    it('control: with nothing to undo it stays the start screen', async () => {
+        const ctx = makeViewer([]);
+        ctx.nextMedia();
+        await step(ctx);
+        expect(undoOffered(ctx)).toBe(false);
+    });
+});

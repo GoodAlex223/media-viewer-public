@@ -118,12 +118,12 @@ describe('member 1: nothing acts on files while a folder opens', () => {
 
     it('nextMedia returns first thing: not even the empty-list branch runs', () => {
         const nextMedia = extract('nextMedia');
-        const ctx = makeCtx({ mediaFiles: [] });
+        const ctx = makeCtx({ mediaFiles: [], showMedia: vi.fn() });
         nextMedia.call(ctx);
-        expect(ctx.showDropZone).not.toHaveBeenCalled();
-        const control = makeCtx({ mediaFiles: [], _folderLoadInFlight: false });
+        expect(ctx.showMedia).not.toHaveBeenCalled();
+        const control = makeCtx({ mediaFiles: [], showMedia: vi.fn(), _folderLoadInFlight: false });
         nextMedia.call(control);
-        expect(control.showDropZone).toHaveBeenCalledOnce();
+        expect(control.showMedia).toHaveBeenCalledOnce();
     });
 
     it('previousMedia returns before it acts', () => {
