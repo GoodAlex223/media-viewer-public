@@ -7266,7 +7266,7 @@ class MediaViewer {
                 break;
 
             case 'scoreComplete':
-                this.clearProgressNotification(); // Clear "Scoring" progress
+                if (!this.sorting.isRunning()) this.clearProgressNotification(); // the "Scoring" text, never a sort's card
                 if (message.scores) {
                     // Build filename->path map once for O(1) lookups
                     const filenameToPath = new Map(this.mediaFiles.map((f) => [f.name, f.path]));
