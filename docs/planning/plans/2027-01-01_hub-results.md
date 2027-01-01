@@ -77,8 +77,17 @@ Reported, not repaired (too big, or it changes how the app works):
 - 2027-01-01: third and last `/code-review medium`, on the repairs of the second: five findings, all five hold, and one was serious: with the summary gone, Escape during a running Apply let the next like move another file than the one on screen. Apply is now a file action, as the moves are, so Escape, a folder change and an Undo wait for it. Also repaired: the tournament's own Undo after its special move was undone in Single mode, a notice about an undo history that held nothing, and a file CLIP could not read counts only the AI sort's own tries.
 - 2027-01-01: last runs on the finished code (`0992438`): 4,218 unit tests passed, 1 skipped; full E2E, hidden, one worker: 315 passed, 8 skipped, none failed. The summary with all questions goes to the user; the branch waits on this PC for the answers.
 
+- 2027-01-01, evening: the user's answers to § 5 (below), and ten more fixes for ratings, picks and folder safety joined (`night/exempt-fixes`, merge `a13c898`; four conflicts, both sides kept).
+- 2027-01-01, evening: Apply against a close, both ways. Apply is refused while a close saves. The other way round lost picks, shown end to end: the close quit after 2 s with files half way, and Apply had dropped the save of the last picks. Repaired (`6dcf7dc`): every pick is on disk before the first file moves, and a close waits for Apply up to the 15 s cap. Continue after such a close takes the moved files out in one pass (`6c2d552`).
+- 2027-01-01, evening: full E2E run on the joined branch (`6c2d552`), hidden, one worker: 317 passed, 8 skipped, none failed; the ten fixes had never had one.
+- 2027-01-01, evening: fourth `/code-review medium`, on everything after `17b1cb9`: two findings, both hold. Apply moved files even when the save just before it had failed; it moves nothing then and says so. `CLAUDE.md` still described the old order; corrected.
+
 ## 5. Questions for the user
 
-Collected in § 3's "Pick" column, and the line ceilings: this batch adds lines to `media-viewer.js` and to the renderer as a whole, and both ceilings are full: `media-viewer.js` 9,935 to 10,061 lines, the renderer as a whole 17,295 to 17,494. A push needs both raised.
+Collected in § 3's "Pick" column, and the line ceilings: this batch adds lines to `media-viewer.js` and to the renderer as a whole, and both ceilings are full: `media-viewer.js` 9,935 to 10,088 lines, the renderer as a whole 17,295 to 17,596 (the ten joined fixes included). A push needs both raised.
+
+**Answered 2027-01-01**: January's first ratings group is the drives that go away, with the rating save that is not tried again after an unreachable folder; one running copy only; moves to another drive as their own task, later; the AI sort says how many files got no score and when an emptied folder keeps the old model in use, and bulk labels stay as they are; the hub's numbers for the ranking test hold, no date yet, and the saved caches may be read for it, read only. The line limits are raised once, for everything, after the user has seen the exact numbers; no push before that.
 
 ## 6. Future Improvements
+
+None found: what was noticed went straight into `BACKLOG.md` § [2027-01-01].
