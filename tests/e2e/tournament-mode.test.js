@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { access, rm, writeFile } from 'fs/promises';
+import { access, rename, rm, writeFile } from 'fs/promises';
 import { join } from 'path';
 import { launchApp, closeApp, loadFolder, createTempFixtureDir, waitForMedia } from './helpers/electron-app.js';
 
@@ -394,6 +394,48 @@ test.describe('Tournament Mode', () => {
         );
         const historyLen = await page.evaluate(() => window.mediaViewer.tournament.engine.history.length);
         expect(historyLen).toBe(0); // session-only undo (v2): a resumed engine starts with empty history
+    });
+
+    test('a folder renamed since Save & leave resumes with every pick', async () => {
+        tmpFixtures = await createTempFixtureDir();
+        await tmpFixtures.addFile('red-2.png');
+        const renamed = `${tmpFixtures.dir}-renamed`;
+        const elsewhere = await createTempFixtureDir(['red-1x1.png']);
+        try {
+            await loadFolder(page, tmpFixtures.dir);
+            await waitForMedia(page);
+            await enterAndStartTournament(page, { rounds: 2 });
+            await page.keyboard.press('q');
+            await waitForUserHistory(page, 1);
+            await waitForTournamentIdle(page);
+            await page.evaluate(() => window.mediaViewer.switchMode('single'));
+            await page.locator('#tournamentResumeAccept').click();
+            await page.waitForFunction(() => !window.mediaViewer.isTournamentMode);
+            await loadFolder(page, elsewhere.dir); // nothing of the first folder stays open
+            await waitForMedia(page);
+
+            await rename(tmpFixtures.dir, renamed);
+            await loadFolder(page, renamed);
+            await waitForMedia(page);
+            await page.evaluate(() => window.mediaViewer.switchMode('tournament'));
+            await expect(page.locator('#tournamentResumeTitle')).toHaveText('Resume tournament?');
+            await expect(page.locator('#tournamentResumeBody')).toContainText('1/4 games');
+            await expect(page.locator('#tournamentResumeBody')).not.toContainText('removed');
+            await page.locator('#tournamentResumeAccept').click();
+            await page.waitForFunction(() => window.mediaViewer.isTournamentMode);
+            await waitForTournamentIdle(page);
+
+            await page.keyboard.press('q');
+            await waitForUserHistory(page, 1);
+            await page.evaluate(() => window.mediaViewer.tournament.flush());
+            const { state } = await page.evaluate((dir) => window.electronAPI.readTournamentState(dir), renamed);
+            expect(state.gamesPlayed).toBe(2);
+            expect(state.files).toHaveLength(4);
+            expect(state.files.every((file) => file.startsWith(renamed))).toBe(true);
+        } finally {
+            await elsewhere.cleanup();
+            await rm(renamed, { recursive: true, force: true });
+        }
     });
 
     test('undo button is disabled with an empty stack and enabled after a pick', async () => {
