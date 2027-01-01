@@ -76,3 +76,33 @@ describe('the leave prompt', () => {
         expect(leave).toHaveBeenCalledOnce();
     });
 });
+
+describe('the config prompt', () => {
+    it.each([
+        ['a move runs', { _fileOpInFlight: true }, 'Wait for the move to finish'],
+        [
+            'a folder opens',
+            { _fileOpInFlight: false, _folderLoadInFlight: true },
+            'Wait for the folder to finish loading',
+        ],
+    ])('Start and Cancel wait while %s, and the prompt stays', async (_name, busy, note) => {
+        const ctx = Object.assign(viewer(), busy);
+        extract('showTournamentConfigModal').call(ctx);
+        await els.tournamentConfigStart.onclick();
+        els.tournamentConfigCancel.onclick();
+        expect(notes(ctx)).toEqual([note, note]);
+        expect(ctx.tournament.handleStartClick).not.toHaveBeenCalled();
+        expect(ctx.switchMode).not.toHaveBeenCalled();
+        expect(els.tournamentConfigModal.style.display).toBe('flex');
+    });
+
+    it('control: with nothing running Start starts, and Cancel leaves', async () => {
+        const ctx = Object.assign(viewer(), { _fileOpInFlight: false });
+        extract('showTournamentConfigModal').call(ctx);
+        const cancel = els.tournamentConfigCancel.onclick;
+        await els.tournamentConfigStart.onclick();
+        expect(ctx.tournament.handleStartClick).toHaveBeenCalledOnce();
+        cancel();
+        expect(ctx.switchMode).toHaveBeenCalledWith('single');
+    });
+});

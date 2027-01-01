@@ -6024,6 +6024,8 @@ class MediaViewer {
         };
 
         startBtn.onclick = async () => {
+            // An undo running behind this prompt ends with a render of its own, of files the engine is not on (B67).
+            if (this._refuseIfFileOpInFlight() || this._refuseIfFolderLoadInFlight()) return;
             // switchMode refused a running sort only before enterTournamentMode's state-read await; one can start
             // while this modal is open (PR #85 review #7). Refused here with the modal left open, and the folder
             // order restored again, since an order may have committed behind the modal. Idempotent when nothing is
@@ -6070,6 +6072,7 @@ class MediaViewer {
         };
 
         cancelBtn.onclick = () => {
+            if (this._refuseIfFileOpInFlight() || this._refuseIfFolderLoadInFlight()) return; // switchMode would refuse too
             cleanup();
             this.switchMode('single');
         };
