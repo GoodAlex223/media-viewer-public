@@ -116,7 +116,7 @@ class MediaViewer {
         // later fails again is dropped on that second failure even though it reads to the user as a
         // fresh attempt — intended, since it bounds total attempts against a permanently-broken path.
         this._tournamentRestoreFailures = new WeakMap();
-        this._clipUnreadable = new WeakSet(); // list entries whose picture CLIP could not read; a new listing tries again
+        this._clipFailures = new WeakMap(); // list entry -> how often CLIP could not read it; a new listing starts anew
         // Tournament render owner state (G3) — see showTournamentPair.
         this._tournamentRenderLoop = null;
         this._tournamentRenderDirty = false;
@@ -7438,6 +7438,7 @@ class MediaViewer {
     resetMlModel() {
         // A running AI sort would go on and score with the emptied model, then ask for more ratings (AI Pro hub, C09).
         if (this.isPredictionSorting) this.sorting.abort();
+        this._clipFailures = new WeakMap(); // the user's way to have every file tried again
         this.mlModelState = null;
         this.mlStats = null;
         this.predictionScores = new Map();
@@ -8310,11 +8311,11 @@ class MediaViewer {
 
             // Phase 2 — extract any missing features (drives the SAME card via the sink). A missing CLIP vector counts: a
             // file without one was scored with 512 zeros by a model trained on real vectors (AI Pro hub, B102 H1).
-            // A file that CLIP could not read is not tried again before every sort.
+            // A file that CLIP could not read twice is not tried again before every sort.
             const needsClip =
                 this.enableClipFeatures &&
                 this.clipWorkerReady &&
-                this.mediaFiles.some((f) => !this.clipCache.has(f.path) && !this._clipUnreadable.has(f));
+                this.mediaFiles.some((f) => !this.clipCache.has(f.path) && (this._clipFailures.get(f) ?? 0) < 2);
             if (needsClip || this.mediaFiles.some((f) => !this.featureCache.has(f.path))) {
                 const tExtract = performance.now();
                 // No indeterminate priming needed: startBackgroundFeatureExtraction's head is
@@ -9272,7 +9273,7 @@ class MediaViewer {
                             if (clipVector) {
                                 this.featureCacheStore.putClip(visit, file.path, clipVector);
                             } else if (this.clipWorkerReady && this.enableClipFeatures) {
-                                this._clipUnreadable.add(file); // the AI sort goes on without its vector
+                                this._clipFailures.set(file, (this._clipFailures.get(file) ?? 0) + 1); // see the AI sort
                             }
                         })
                         .catch((err) => {

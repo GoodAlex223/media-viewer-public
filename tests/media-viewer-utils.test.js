@@ -1261,7 +1261,7 @@ describe('handleSortByPrediction lifecycle', () => {
             ],
             originalMediaFiles: [],
             clipCache: new Map(),
-            _clipUnreadable: new WeakSet(),
+            _clipFailures: new WeakMap(),
             featureCache: new Map([
                 ['/d/a.png', new Float32Array(64)],
                 ['/d/b.png', new Float32Array(64)],

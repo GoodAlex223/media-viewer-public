@@ -92,7 +92,7 @@ function makeViewer({ cached = [], withClip = [], ...overrides } = {}) {
         runMlSort: vi.fn(async (allFeatures) => ({ sortedFilenames: Object.keys(allFeatures), scores: {} })),
         resetMlModel: extract('resetMlModel'),
         getCombinedFeatures: extract('getCombinedFeatures'),
-        _clipUnreadable: new WeakSet(),
+        _clipFailures: new WeakMap(),
         cancelBackgroundExtraction: vi.fn(),
         ...overrides,
     };
@@ -188,7 +188,7 @@ describe('the model is reset while the AI sort runs (C09)', () => {
 
 describe('a file that CLIP cannot read (H1)', () => {
     /** Runs the real extraction over b.jpg, whose features are cached and whose CLIP vector never comes. */
-    async function sortTwice(overrides = {}) {
+    async function sortTimes(sorts, overrides = {}) {
         const extraction = extract('startBackgroundFeatureExtraction');
         const clipAsked = vi.fn();
         const ctx = makeViewer({
@@ -212,20 +212,23 @@ describe('a file that CLIP cannot read (H1)', () => {
             ...overrides,
         });
         ctx.featureCacheStore.finishExtractionRun ??= async () => {};
-        await handleSortByPrediction.call(ctx);
-        await handleSortByPrediction.call(ctx);
+        for (let i = 0; i < sorts; i++) await handleSortByPrediction.call(ctx);
         return { ctx, clipAsked };
     }
 
-    it('is tried once, not before every sort of the folder', async () => {
-        const { ctx, clipAsked } = await sortTwice();
-        expect(clipAsked.mock.calls).toEqual([['/open/b.jpg']]);
-        expect(ctx.applyPredictionSortResult).toHaveBeenCalledTimes(2);
+    it('is tried twice, since another program may have held it, then no more before each sort', async () => {
+        const { ctx, clipAsked } = await sortTimes(4);
+        expect(clipAsked.mock.calls).toEqual([['/open/b.jpg'], ['/open/b.jpg']]);
+        expect(ctx.applyPredictionSortResult).toHaveBeenCalledTimes(4);
+
+        ctx.resetMlModel(); // Rebuild model, or CLIP off and on
+        await handleSortByPrediction.call(ctx);
+        expect(clipAsked).toHaveBeenCalledTimes(3);
     });
 
     it('is tried again when the model was unloaded meanwhile: that says nothing about the file', async () => {
         const asked = vi.fn();
-        await sortTwice({
+        await sortTimes(3, {
             async extractClipEmbedding(path) {
                 asked(path);
                 this.clipWorkerReady = false;
@@ -235,11 +238,11 @@ describe('a file that CLIP cannot read (H1)', () => {
                 this.clipWorkerReady = true;
             },
         });
-        expect(asked).toHaveBeenCalledTimes(2);
+        expect(asked).toHaveBeenCalledTimes(3);
     });
 
     it('is not taken for unreadable by a run with CLIP off', async () => {
-        const { ctx } = await sortTwice({ cached: ['a.jpg'], enableClipFeatures: false });
-        expect(ctx._clipUnreadable.has(ctx.mediaFiles[1])).toBe(false);
+        const { ctx } = await sortTimes(2, { cached: ['a.jpg'], enableClipFeatures: false });
+        expect(ctx._clipFailures.has(ctx.mediaFiles[1])).toBe(false);
     });
 });
