@@ -486,4 +486,15 @@ describe('Remove on the notice of a file that could not be loaded', () => {
         await press(ctx);
         expect(screen(ctx)).toBe('b.jpg');
     });
+
+    it('with two files left in Compare mode goes to Single mode and shows the other one (C20)', async () => {
+        const ctx = makeViewer(['a.jpg', 'b.jpg'], { isCompareMode: true });
+        ctx.showMedia();
+        await vi.advanceTimersByTimeAsync(100);
+        fire(ctx.leftMedia, 'load');
+        fire(ctx.rightMedia, 'error');
+        await press(ctx);
+        expect(ctx.isCompareMode).toBe(false);
+        expect(screen(ctx)).toBe('a.jpg');
+    });
 });

@@ -1728,8 +1728,7 @@ class MediaViewer {
                 this.showMedia();
             } else {
                 // Only one file left, switch to single mode
-                this.viewMode = 'single';
-                this.updateViewModeUI();
+                this.switchToSingleModeUI();
                 this.showMedia();
             }
         } else {
