@@ -73,18 +73,20 @@ export class TournamentManager {
         if (!this.engine || !this.engine.isComplete()) {
             return { success: false, error: 'Tournament not complete' };
         }
-        this.cancelPending(); // applied state is irrelevant; don't let a queued write recreate it
         const assignments = {};
         for (const file of this.engine.files) {
             assignments[file] = this.engine.getTier(file);
         }
         const folder = this.host.baseFolderPath;
-        await this.waitForWriteTo(folder); // nor a running one, whose rename would land after the delete (round 3, #4)
+        // Every pick is on disk before the first file moves: a close, a crash or a power cut half way then leaves a saved
+        // tournament to go on with. And no write may land after the delete, and bring the file back (round 3, #4).
+        if (this._persistPending || this.lastWriteFailed) await this.flush();
+        await this.waitForWriteTo(folder);
         const applied = this.engine;
         const result = await window.electronAPI.applyTournamentResults(folder, assignments);
         // Only the tournament it applied: another folder can open, and start its own, while main moves the files.
         if (this.engine !== applied) return result;
-        if (!result.success) this._schedulePersist(folder); // cancelPending may have dropped the last pick's save
+        if (!result.success) this._schedulePersist(folder);
         if (result.success) {
             this.engine = null;
         } else if (result.failed?.length > 0) {

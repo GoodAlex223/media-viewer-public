@@ -135,6 +135,7 @@ class MediaViewer {
         // _refuseIfFileOpInFlight().
         // Not isLoading: render handlers clear that at first paint, and showMedia() itself returns early on it.
         this._fileOpInFlight = false;
+        this._applying = null; // the last Apply's answer from main, for a close to wait for
         // Like-or-skip (G2): the files passed with Next while the AI order is on screen, and that token
         // itself (likeOrSkip.active). Changed only by _onOrderChanged, nextMedia, removeFileFromList and
         // _undoSkipBatch (likeOrSkip.restore) (spec §§ 4–5, 7).
@@ -5822,6 +5823,7 @@ class MediaViewer {
             this.featureCacheStore.flush(),
             this.tournament.flushPending(),
             this.moduleHost.deactivateAll(), // waits for the saves the modules asked for, too
+            this._applying, // it can take longer than the 2 s above; the cap ends this wait, and no pick is lost then
         ]);
     }
 
@@ -6671,7 +6673,8 @@ class MediaViewer {
             if (undoBtn) undoBtn.onclick = null;
             // Escape, a folder change and every other file action wait for main's answer.
             this._fileOpInFlight = true;
-            const result = await this.tournament.handleApply().catch((err) => ({ success: false, error: err.message }));
+            this._applying = this.tournament.handleApply().catch((err) => ({ success: false, error: err.message }));
+            const result = await this._applying;
             this._fileOpInFlight = false;
             cleanup();
             if (result.success) {

@@ -1009,6 +1009,34 @@ describe('member 6: _saveThenAllowClose', () => {
         await closing;
         expect(allowAppClose).toHaveBeenCalledTimes(1);
     });
+
+    describe('while Apply moves the files', () => {
+        function applying() {
+            let finish;
+            const _applying = new Promise((resolve) => (finish = resolve));
+            return { ctx: makeCtx({ _fileOpInFlight: true, _applying }), finish };
+        }
+
+        it('saves the rest after 2 s, and closes only when Apply has ended', async () => {
+            const { ctx, finish } = applying();
+            const closing = saveThenAllowClose.call(ctx);
+            await vi.advanceTimersByTimeAsync(10_000);
+            expect(ctx._bulkRatedSaver.whenIdle).toHaveBeenCalledOnce();
+            expect(ctx.featureCacheStore.flush).toHaveBeenCalledOnce();
+            expect(allowAppClose).not.toHaveBeenCalled();
+            finish();
+            await closing;
+            expect(allowAppClose).toHaveBeenCalledOnce();
+        });
+
+        it('closes at the cap all the same: the saved tournament holds every pick', async () => {
+            const { ctx } = applying();
+            const closing = saveThenAllowClose.call(ctx);
+            await vi.advanceTimersByTimeAsync(15_000);
+            await closing;
+            expect(allowAppClose).toHaveBeenCalledOnce();
+        });
+    });
 });
 
 // v2 P1a (plan C8, Review Focus 4): Restart is a close with a relaunch. It runs the same close flow (the leave prompt,

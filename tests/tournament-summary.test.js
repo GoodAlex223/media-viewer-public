@@ -220,15 +220,17 @@ describe('Apply that fails keeps the last pick (B67)', () => {
                 }),
         ],
         ['no file could be moved', () => ['/open/a.jpg', '/open/b.jpg'].forEach((p) => locked.add(p))],
-    ])('the pick that Apply took out of the queue is saved after all: %s', async (_name, fail) => {
+    ])('it is saved before the files move, and the quit saves what is left: %s', async (_name, fail) => {
         const ctx = finished(['a.jpg', 'b.jpg']);
         ctx.tournament._schedulePersist('/open'); // the last pick, still in the debounce
         fail();
         await els.tournamentSummaryApply.onclick();
         const write = globalThis.window.electronAPI.writeTournamentState;
-        expect(write, 'setup').not.toHaveBeenCalled();
-        await ctx.tournament.flushPending(); // the quit
         expect(write).toHaveBeenCalledOnce();
+        expect(write.mock.lastCall[1].gamesPlayed).toBe(1);
+        await ctx.tournament.flushPending(); // the quit
+        expect(write).toHaveBeenCalledTimes(2);
+        expect(write.mock.lastCall[1].files).toEqual(ctx.mediaFiles.map((f) => f.path));
         expect(write.mock.lastCall[1].gamesPlayed).toBe(1);
     });
 });
@@ -334,9 +336,13 @@ describe('Apply is a file action until main has answered', () => {
         const { ctx, main, done } = await applying();
         await ctx.switchMode('single'); // Escape
         expect(ctx._applyModeSwitch).not.toHaveBeenCalled();
+        let ended = false;
+        ctx._applying.then(() => (ended = true)); // what a close waits for
         expect(messages(ctx)).toEqual(['Wait for the move to finish']);
+        expect(ended).toBe(false);
         main.resolve({ success: false, moved: 1, failed: [{ path: '/open/b.jpg', error: 'EBUSY' }] });
         await done;
+        expect(ended).toBe(true);
         expect(els.tournamentSummaryModal.style.display).toBe('flex');
         await ctx.switchMode('single');
         expect(ctx._applyModeSwitch).toHaveBeenCalledWith('single');

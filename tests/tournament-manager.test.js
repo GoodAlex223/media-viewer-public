@@ -113,6 +113,46 @@ describe('TournamentManager.handleApply', () => {
         await Promise.all([draining, applying]);
         expect(globalThis.window.electronAPI.applyTournamentResults).toHaveBeenCalledOnce();
     });
+
+    // A close, a crash or a power cut half way leaves the saved tournament to go on with, so it must hold every pick.
+    it.each([
+        ['a pick whose save is not due yet', { success: true }],
+        ['a pick whose save has failed', { success: false, error: 'EBUSY' }],
+    ])('saves %s before the first file moves', async (_name, firstAnswer) => {
+        vi.useFakeTimers();
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            const tm = new TournamentManager(makeHost(['a.jpg', 'b.jpg']));
+            await tm.handleStartClick('/test/folder', 1);
+            const { electronAPI } = globalThis.window;
+            const write = (electronAPI.writeTournamentState = vi.fn(async () => ({ success: true })));
+            write.mockResolvedValueOnce(firstAnswer);
+            const pair = tm.engine.getCurrentPair();
+            await tm.handlePairResult(pair.left, pair.right);
+            if (!firstAnswer.success) await vi.advanceTimersByTimeAsync(1000); // the save came due, and failed
+            const before = write.mock.calls.length;
+            await tm.handleApply();
+            expect(write).toHaveBeenCalledTimes(before + 1);
+            expect(write.mock.lastCall[1].gamesPlayed).toBe(1);
+            expect(write.mock.invocationCallOrder.at(-1)).toBeLessThan(
+                electronAPI.applyTournamentResults.mock.invocationCallOrder[0]
+            );
+        } finally {
+            vi.useRealTimers();
+            vi.restoreAllMocks();
+        }
+    });
+
+    it('writes nothing when every pick is saved', async () => {
+        const tm = new TournamentManager(makeHost(['a.jpg', 'b.jpg']));
+        await tm.handleStartClick('/test/folder', 1);
+        const pair = tm.engine.getCurrentPair();
+        await tm.handlePairResult(pair.left, pair.right);
+        await tm.flush();
+        const write = (globalThis.window.electronAPI.writeTournamentState = vi.fn(async () => ({ success: true })));
+        await tm.handleApply();
+        expect(write).not.toHaveBeenCalled();
+    });
 });
 
 describe('TournamentManager.handleDiscard', () => {
