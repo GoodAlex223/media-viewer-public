@@ -6590,10 +6590,12 @@ class MediaViewer {
             if (this._refuseIfFileOpInFlight()) {
                 return;
             }
+            const folder = this.baseFolderPath;
             const result = await this.tournament.handleApply();
             cleanup();
             if (result.success) {
                 this.showNotification(`Moved ${result.moved} files into tier folders`, 'success');
+                if (this.baseFolderPath !== folder) return; // another folder opened meanwhile: its screen stays
                 this.exitTournamentMode();
                 // Reload first so mediaFiles + UI reflect the now-empty top-level folder,
                 // then switchMode (no media to show → drop zone already visible).

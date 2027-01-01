@@ -77,8 +77,10 @@ export class TournamentManager {
         }
         const folder = this.host.baseFolderPath;
         await this.waitForWriteTo(folder); // nor a running one, whose rename would land after the delete (round 3, #4)
+        const applied = this.engine;
         const result = await window.electronAPI.applyTournamentResults(folder, assignments);
-        if (result.success) {
+        // Only the tournament it applied: another folder can open, and start its own, while main moves the files.
+        if (result.success && this.engine === applied) {
             this.engine = null;
         }
         return result;
