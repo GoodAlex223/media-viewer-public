@@ -264,3 +264,39 @@ describe('a failed Apply leaves the summary on screen', () => {
         expect(els.tournamentSummaryModal.style.display).toBe('none');
     });
 });
+
+describe('leaving the tournament from its summary (Escape)', () => {
+    it('takes the summary off the screen: over single mode it held back every key', async () => {
+        const ctx = Object.assign(finished(['a.jpg', 'b.jpg']), {
+            exitTournamentMode: extract('exitTournamentMode'),
+            tournamentChrome: [],
+            mediaContainer: { classList: { remove: () => {} } },
+            setSortControlsVisible: () => {},
+        });
+        ctx.exitTournamentMode();
+        expect(els.tournamentSummaryModal.style.display).toBe('none');
+        expect(ctx.tournament.engine).not.toBeNull(); // the Tournament button brings it back
+    });
+
+    it.each([
+        ['the tournament was left', (ctx) => (ctx.isTournamentMode = false)],
+        [
+            'another one was started in the same folder',
+            async (ctx) => {
+                ctx.tournament.releaseEngine();
+                await ctx.tournament.handleStartClick('/open', 1);
+            },
+        ],
+    ])('an Apply that fails after %s opens no summary', async (_name, meanwhile) => {
+        const ctx = finished(['a.jpg', 'b.jpg']);
+        const main = deferred();
+        globalThis.window.electronAPI.applyTournamentResults.mockReturnValueOnce(main.promise);
+        const applying = els.tournamentSummaryApply.onclick();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        await meanwhile(ctx);
+        main.resolve({ success: false, moved: 1, failed: [{ path: '/open/b.jpg', error: 'EBUSY' }] });
+        await applying;
+        expect(els.tournamentSummaryModal.style.display).toBe('none');
+        expect(messages(ctx)).toContain('Apply failed: 1 files (EBUSY)');
+    });
+});

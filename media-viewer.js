@@ -5924,6 +5924,9 @@ class MediaViewer {
     // keydown handler) neutralizes the one consequence that matters today.
     exitTournamentMode() {
         this.isTournamentMode = false;
+        // Escape leaves from the summary too: over single mode it would hold back every key.
+        const summary = document.getElementById('tournamentSummaryModal');
+        if (summary) summary.style.display = 'none';
         const overlay = document.getElementById('tournamentOverlay');
         if (overlay) overlay.style.display = 'none';
         this.tournamentChrome?.forEach((c) => c.hide()); // drop .show + clear pending timers
@@ -6649,6 +6652,7 @@ class MediaViewer {
                 return;
             }
             const folder = this.baseFolderPath;
+            const { engine } = this.tournament;
             applyBtn.onclick = discardBtn.onclick = null; // one Apply at a time, and no Undo of it half way
             if (undoBtn) undoBtn.onclick = null;
             const result = await this.tournament.handleApply();
@@ -6669,7 +6673,7 @@ class MediaViewer {
                     'error'
                 );
                 // With what is left: the pair on screen is gone, and no key acts on it.
-                if (this.baseFolderPath === folder && this.tournament.engine) this.showTournamentSummaryModal();
+                if (this.isTournamentMode && this.tournament.engine === engine) this.showTournamentSummaryModal();
             }
         };
 
