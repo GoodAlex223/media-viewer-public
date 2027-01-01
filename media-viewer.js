@@ -4252,6 +4252,13 @@ class MediaViewer {
         this.zoom.createPopover(side, zoomWrapper, zoomBtn);
     }
 
+    // Each side holds its picture or its video's metadata, or has failed. One rule for both load handlers: each took the
+    // other kind for loaded, so a key acted on a picture and a video before both were on screen (AI Pro hub, C15).
+    _bothSidesLoaded() {
+        const loaded = (media) => (media.tagName === 'VIDEO' ? media.readyState >= 1 || media.error : media.complete);
+        return [this.leftMedia, this.rightMedia].every((media) => !media || loaded(media));
+    }
+
     setupCompareImageHandlers(media, file, side, opts = {}) {
         const listeners = side === 'left' ? this.videoEventListenersLeft : this.videoEventListenersRight;
 
@@ -4268,12 +4275,7 @@ class MediaViewer {
                 // Setup zoom events for the loaded image
                 this.zoom.attachToMedia(media, side);
 
-                // Check if both media are loaded
-                const bothLoaded =
-                    (!this.leftMedia || this.leftMedia.complete || this.leftMedia.tagName === 'VIDEO') &&
-                    (!this.rightMedia || this.rightMedia.complete || this.rightMedia.tagName === 'VIDEO');
-
-                if (bothLoaded) {
+                if (this._bothSidesLoaded()) {
                     this.hideLoadingSpinner();
                     this.isLoading = false;
                     this.mediaNavigationInProgress = false;
@@ -4323,12 +4325,7 @@ class MediaViewer {
                 // Setup zoom events for the loaded video
                 this.zoom.attachToMedia(media, side);
 
-                // Check if both media are loaded
-                const bothLoaded =
-                    (!this.leftMedia || this.leftMedia.tagName !== 'VIDEO' || this.leftMedia.readyState >= 1) &&
-                    (!this.rightMedia || this.rightMedia.tagName !== 'VIDEO' || this.rightMedia.readyState >= 1);
-
-                if (bothLoaded) {
+                if (this._bothSidesLoaded()) {
                     this.hideLoadingSpinner();
                     this.isLoading = false;
                     this.mediaNavigationInProgress = false;

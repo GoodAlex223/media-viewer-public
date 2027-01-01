@@ -1,7 +1,7 @@
 // What is on screen after an action: the real MediaViewer methods on page-harness.js's made-up page. Most of these are
 // the AI Pro hub's checks C13 to C24 (2026-12-30), each red before its repair.
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { makeViewer, installPage, removePage, step, pageMedia, screen } from './page-harness.js';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { makeViewer, installPage, removePage, step, fire, finishLoads, pageMedia, screen } from './page-harness.js';
 import { TournamentEngine, SwissStrategy } from '../tournament-engine.js';
 
 beforeEach(installPage);
@@ -73,5 +73,36 @@ describe('a move that fails draws again what it tore down (C17)', () => {
         const ctx = await comparing();
         await step(ctx, ctx.moveToSpecialFolder('left'));
         expect(screen(ctx)).toBe('b.jpg | c.jpg');
+    });
+});
+
+describe('a pair takes no action until both sides are on screen (C15)', () => {
+    it.each([
+        ['the picture first', ['a.jpg', 'b.mp4', 'c.jpg', 'd.jpg'], 0, 'load', 'a.jpg | empty'],
+        ['the video first', ['a.jpg', 'b.mp4', 'c.jpg', 'd.jpg'], 1, 'loadedmetadata', 'empty | b.mp4'],
+        ['the left of two pictures', ['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg'], 0, 'load', 'a.jpg | empty'],
+    ])('%s: a like moves nothing', async (_name, names, loaded, event, seen) => {
+        const ctx = makeViewer(names, { isCompareMode: true });
+        ctx.showMedia();
+        await vi.advanceTimersByTimeAsync(100);
+        fire(pageMedia(ctx)[loaded], event);
+        expect(screen(ctx), 'setup').toBe(seen);
+        await step(ctx, ctx.handleLeftLike());
+        expect(ctx.moved).toEqual([]);
+
+        finishLoads(ctx); // and once both are there, the same press counts
+        await step(ctx, ctx.handleLeftLike());
+        expect(ctx.moved).toEqual(names.slice(0, 2));
+    });
+
+    it('a video that cannot load does not hold the pair: the picture beside it still ends the loading', async () => {
+        const ctx = makeViewer(['a.jpg', 'b.mp4', 'c.jpg'], { isCompareMode: true });
+        ctx.showMedia();
+        await vi.advanceTimersByTimeAsync(100);
+        const [picture, video] = pageMedia(ctx);
+        fire(video, 'error');
+        fire(picture, 'load');
+        expect(ctx.isLoading).toBe(false);
+        expect(ctx.updatePredictionBadges).toHaveBeenCalled();
     });
 });
