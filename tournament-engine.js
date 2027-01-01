@@ -385,6 +385,15 @@ export class SwissStrategy {
         }
     }
 
+    // Every file but `keep` (a Set) leaves a completed tournament: nobody waits for an opponent, so unlike removeFile it
+    // has no free win to give, and one pass is enough.
+    retainFiles(keep) {
+        this.files = this.files.filter((f) => keep.has(f));
+        this.winCounts = new Map([...this.winCounts].filter(([f]) => keep.has(f)));
+        this.byes = new Set([...this.byes].filter((f) => keep.has(f)));
+        this.playedPairs = new Set([...this.playedPairs].filter((key) => key.split('|').every((f) => keep.has(f))));
+    }
+
     isComplete() {
         return this.currentRound >= this.options.rounds && this.roundQueue.length === 0;
     }
@@ -623,6 +632,15 @@ export class TournamentEngine {
         if (i === -1) return false;
         this.history.splice(i, 1);
         return true;
+    }
+
+    // A completed tournament goes on with `kept` only, after an Apply that moved the rest. removeFile file by file walks
+    // every played pair each time: about two minutes for 24,000 files. Its undo stack goes, as with any untracked removal.
+    retainFiles(kept) {
+        const keep = new Set(kept);
+        this.files = this.files.filter((f) => keep.has(f));
+        this.strategy.retainFiles(keep);
+        this.clearHistory();
     }
 
     isComplete() {

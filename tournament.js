@@ -89,7 +89,7 @@ export class TournamentManager {
             // finish (AI Pro hub, C02). The caller takes them off the list.
             const failed = new Set(result.failed.map((f) => f.path));
             result.movedPaths = applied.files.filter((f) => !failed.has(f));
-            this.reconcileWithFiles(failed);
+            applied.retainFiles(failed);
         }
         return result;
     }
