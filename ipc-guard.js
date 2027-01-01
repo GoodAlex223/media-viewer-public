@@ -12,6 +12,15 @@ const { isCleanAbsolute, asciiFold, createMediaReadRule } = require('./path-gran
 const { APP_SCHEME } = require('./app-protocol');
 
 const DEFAULT_REJECT = Object.freeze({ success: false, error: 'Not permitted' });
+
+// A kind's answer that passes the argument with `value` in place of what the page sent: a content read's handler gets
+// the file the rule approved. Any other truthy answer passes the argument as the page wrote it.
+class Resolved {
+    constructor(value) {
+        this.value = value;
+    }
+}
+
 // How long one call may hold its order key before the next call with that key starts (see handle's orderKey).
 const ORDER_TURN_MS = 30000;
 
@@ -62,8 +71,14 @@ function createIpcGuard({ ipcMain, grants, tempDirs, expectedUrl, logger, isMedi
     const isString = (v) => typeof v === 'string';
     // Content reads (JXL decode, video probe, keyframes, CLIP) go through the one media-read rule
     // the app scheme's media door also uses (path-grants.js). Without isMediaFile it refuses all.
+    // The handler gets the file the rule resolved, as the media door does: opening the page's own
+    // string would follow a link pointed elsewhere after the check. A plain file swapped for a link
+    // in that moment is still followed (the accepted check-then-read race, I1 spec § 11).
     const resolveMediaRead = createMediaReadRule({ grants, isMediaFile });
-    const mediaRead = async (v) => isString(v) && (await resolveMediaRead(v)) !== null;
+    const mediaRead = async (v) => {
+        const target = isString(v) ? await resolveMediaRead(v) : null;
+        return target !== null && new Resolved(target);
+    };
     const isMediaName = (v) => typeof isMediaFile === 'function' && isMediaFile(path.extname(v).toLowerCase());
     const grantedEntry = async (v) => isString(v) && (await grants.resolveEntry(v)) !== null;
     const kinds = {
@@ -96,38 +111,55 @@ function createIpcGuard({ ipcMain, grants, tempDirs, expectedUrl, logger, isMedi
         if (!Array.isArray(v) || v.length > maxLength) {
             return false;
         }
-        for (const item of v) {
-            if (!(await kind(item, args))) {
+        let resolved = null;
+        for (const [i, item] of v.entries()) {
+            const verdict = await kind(item, args);
+            if (!verdict) {
                 return false;
             }
+            if (verdict instanceof Resolved) {
+                resolved ??= [...v];
+                resolved[i] = verdict.value;
+            }
         }
-        return true;
+        return resolved === null || new Resolved(resolved);
     };
     const shape = (spec) => async (v, args) => {
         if (v === null || typeof v !== 'object' || Array.isArray(v)) {
             return false;
         }
+        let resolved = null;
         for (const [key, kind] of Object.entries(spec)) {
-            if (!(await kind(v[key], args))) {
+            const verdict = await kind(v[key], args);
+            if (!verdict) {
                 return false;
             }
-        }
-        return true;
-    };
-
-    async function check(event, argKinds, args) {
-        if (!isTrustedSender(event)) {
-            return 'untrusted sender';
-        }
-        if (args.length > argKinds.length) {
-            return `expected at most ${argKinds.length} argument(s), got ${args.length}`;
-        }
-        for (let i = 0; i < argKinds.length; i++) {
-            if (!(await argKinds[i](args[i], args))) {
-                return `argument ${i} rejected (${describe(args[i])})`;
+            if (verdict instanceof Resolved) {
+                resolved = { ...(resolved ?? v), [key]: verdict.value };
             }
         }
-        return null;
+        return resolved === null || new Resolved(resolved);
+    };
+
+    // `reason` says why the call is refused, or is null, and then `passed` holds the handler's arguments.
+    async function check(event, argKinds, args) {
+        if (!isTrustedSender(event)) {
+            return { reason: 'untrusted sender' };
+        }
+        if (args.length > argKinds.length) {
+            return { reason: `expected at most ${argKinds.length} argument(s), got ${args.length}` };
+        }
+        const passed = [...args];
+        for (let i = 0; i < argKinds.length; i++) {
+            const verdict = await argKinds[i](args[i], args);
+            if (!verdict) {
+                return { reason: `argument ${i} rejected (${describe(args[i])})` };
+            }
+            if (verdict instanceof Resolved) {
+                passed[i] = verdict.value;
+            }
+        }
+        return { reason: null, passed };
     }
 
     const rejectWith = (rejectValue) => {
@@ -168,12 +200,12 @@ function createIpcGuard({ ipcMain, grants, tempDirs, expectedUrl, logger, isMedi
     // arguments, so it must only read them, never trust them.
     function handle(channel, argKinds, fn, { rejectValue = DEFAULT_REJECT, orderKey = null } = {}) {
         const guarded = async (event, args) => {
-            const reason = await check(event, argKinds, args);
+            const { reason, passed } = await check(event, argKinds, args);
             if (reason !== null) {
                 logger.warn('ipc-guard', `Refused ${channel}: ${reason}`);
                 return rejectWith(rejectValue);
             }
-            return fn(event, ...args);
+            return fn(event, ...passed);
         };
         ipcMain.handle(channel, (event, ...args) => {
             const key = orderKey ? orderKey(args) : null;
@@ -240,8 +272,20 @@ function tierDirMatches(realTier, realRoot, tierName) {
     return path.dirname(realTier) === realRoot && asciiFold(path.basename(realTier)) === asciiFold(tierName);
 }
 
+// Windows' MAX_PATH counts the end mark: a program that keeps to it opens 259 characters at most.
+const WINDOWS_MAX_PATH = 260;
+
+// `p` as the bundled ffprobe can open it. Version 4.0.2 answers "No such file or directory" for a path of 260
+// characters or more unless it carries the \\?\ prefix (measured, on a drive and on a \\server\share path). A content
+// read gets its file's real path, which can be that long though the path the page sent was not: a folder opened through
+// a junction, a subst drive or a mapped one. A shorter path is passed as it is.
+function externalToolPath(p, platform = process.platform) {
+    return platform === 'win32' && p.length >= WINDOWS_MAX_PATH ? path.win32.toNamespacedPath(p) : p;
+}
+
 module.exports = {
     createIpcGuard,
+    externalToolPath,
     isPlainBasename,
     tierAssignmentsKind,
     tierDirMatches,

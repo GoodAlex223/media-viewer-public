@@ -3,6 +3,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { stubModuleHost } from './feature-cache-harness.js';
 import { SortState } from '../core/sorting.js';
+import * as LikeOrSkip from '../like-or-skip.js';
+import { TournamentManager } from '../tournament.js';
 import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
@@ -114,6 +116,186 @@ describe('member 1: nothing acts on files while a folder opens', () => {
         expect(reached(ctx)).toBe(false);
         expect(ctx._fileOpInFlight).toBe(false);
         expect(ctx.showNotification).not.toHaveBeenCalled();
+    });
+
+    // BACKLOG 2026-11-03 "File actions are not refused during the save at quit": the file moved, and its label change
+    // could miss the quit's save. Quiet: "Saving before closing" is on screen after 300 ms.
+    describe('nor while the app saves before it closes', () => {
+        const CLOSING = { _folderLoadInFlight: false, _closeSaveInFlight: true };
+
+        it.each(QUIET)('%s refuses quietly and takes no flag', async (name, args, reached, over = {}) => {
+            const ctx = makeCtx({ ...over, ...CLOSING });
+            await extract(name).apply(ctx, args);
+            expect(reached(ctx)).toBe(false);
+            expect(ctx._fileOpInFlight).toBe(false);
+            expect(ctx.showNotification).not.toHaveBeenCalled();
+        });
+
+        it('an undo refuses quietly, and keeps its entry', async () => {
+            const entry = { fileName: 'c.jpg', originalPath: '/f/c.jpg', newPath: '/liked/c.jpg' };
+            const ctx = makeCtx({ ...CLOSING, isCompareMode: false, moveHistory: [entry] });
+            await extract('handleCancel').call(ctx);
+            expect(ctx.moveHistory).toEqual([entry]);
+            expect(ctx.signalUserActivity).not.toHaveBeenCalled(); // the first thing past the guards
+            expect(ctx.showNotification).not.toHaveBeenCalled();
+        });
+
+        function tournamentCtx(over = {}) {
+            const engine = {
+                getCurrentPair: () => ({ left: 'L', right: 'R' }),
+                peekUndoEntry: vi.fn(() => ({ kind: 'pick' })),
+                undoUserAction: vi.fn(),
+            };
+            return makeCtx({
+                ...CLOSING,
+                isTournamentMode: true,
+                _bothSidesLoaded: () => true,
+                updateFolderInfo: vi.fn(),
+                showTournamentPair: vi.fn(async () => {}),
+                tournament: {
+                    engine,
+                    handlePairResult: vi.fn(async () => true),
+                    handlePairDraw: vi.fn(async () => true),
+                    _schedulePersist: vi.fn(),
+                },
+                ...over,
+            });
+        }
+
+        it.each([
+            ['handleTournamentPick', ['L', 'R'], (c) => c.tournament.handlePairResult],
+            ['handleTournamentDraw', ['win'], (c) => c.tournament.handlePairDraw],
+            ['handleTournamentUndo', [], (c) => c.tournament.engine.undoUserAction],
+        ])('%s records nothing, and the pair stays', async (name, args, acts) => {
+            const ctx = tournamentCtx();
+            await extract(name).apply(ctx, args);
+            expect(acts(ctx)).not.toHaveBeenCalled();
+            expect(ctx.showTournamentPair).not.toHaveBeenCalled();
+            expect(ctx.showNotification).not.toHaveBeenCalled();
+
+            const control = tournamentCtx({ _closeSaveInFlight: false });
+            await extract(name).apply(control, args);
+            expect(acts(control)).toHaveBeenCalledOnce();
+        });
+
+        it("the summary's Apply moves nothing, and the summary stays", async () => {
+            const els = {};
+            const el = () => ({ style: {}, append: vi.fn(), replaceChildren: vi.fn() });
+            globalThis.document = { getElementById: (id) => (els[id] ??= el()), createElement: el };
+            try {
+                const handleApply = vi.fn(async () => ({ success: false, error: 'control' }));
+                const engine = {
+                    getTierBreakdown: () => ({ 0: 1 }),
+                    strategy: { options: { rounds: 1 } },
+                    peekUndoKind: () => null,
+                };
+                const showTournamentSummaryModal = extract('showTournamentSummaryModal');
+                const ctx = tournamentCtx({ tournament: { engine, handleApply }, showTournamentSummaryModal });
+                ctx.showTournamentSummaryModal();
+                await els.tournamentSummaryApply.onclick();
+                expect(handleApply).not.toHaveBeenCalled();
+                expect(els.tournamentSummaryModal.style.display).toBe('flex');
+                expect(ctx.showNotification).not.toHaveBeenCalled();
+                ctx._closeSaveInFlight = false;
+                await els.tournamentSummaryApply.onclick();
+                expect(handleApply).toHaveBeenCalledOnce();
+            } finally {
+                delete globalThis.document;
+            }
+        });
+
+        // Everything a move reaches up to the first change on disk, which fails and so ends it.
+        const MOVES = [
+            ['moveCurrentFile', ['like'], { isCompareMode: false }],
+            ['moveToSpecialFolder', [], { isCompareMode: false }],
+            ['moveComparePair', ['left', 'like', 'dislike'], {}],
+            ['dislikeSkippedFiles', [], { isCompareMode: false }],
+        ];
+
+        function moveCtx(over = {}) {
+            const ctx = makeCtx({
+                _folderLoadInFlight: false,
+                _closeSaveInFlight: false,
+                areFoldersConfigured: () => true,
+                _refuseIfNeedsRegrant: () => false,
+                customLikeFolder: '/liked',
+                customDislikeFolder: '/disliked',
+                likeOrSkip: { active: true, skippedIn: (list) => list.slice(0, 1) },
+                featureCache: new Map(),
+                getCombinedFeatures: () => null,
+                showBulkDislikeConfirm: vi.fn(async () => true),
+                showFolderCreationDialog: vi.fn(async () => true),
+                updateFolderInfo: vi.fn(),
+                updateNavigationInfo: vi.fn(),
+                updateDislikeSkippedButton: vi.fn(),
+                _updateResortChip: vi.fn(),
+                _redrawAfterFailedMove: vi.fn(async () => {}),
+                showError: vi.fn(),
+                showMedia: vi.fn(async () => {}),
+                ...over,
+            });
+            Object.defineProperty(ctx, 'compareLeftFile', { value: files[0] });
+            ctx.compareRightFile = files[1];
+            Object.assign(globalThis.window.electronAPI, {
+                path: { basename: (p) => p.slice(p.lastIndexOf('/') + 1) },
+                checkFolderExists: vi.fn(async () => false),
+                createFolder: vi.fn(async () => ({ success: false, error: 'stop' })),
+            });
+            return ctx;
+        }
+
+        beforeEach(() => {
+            vi.spyOn(console, 'error').mockImplementation(() => {});
+            globalThis.LikeOrSkip = LikeOrSkip; // media-viewer.js imports it as a namespace
+            moveFile.mockResolvedValue({ success: false, error: 'stop' });
+        });
+        afterEach(() => {
+            vi.restoreAllMocks();
+            delete globalThis.LikeOrSkip;
+        });
+
+        it.each(MOVES)('%s: Create answered after the close began does nothing', async (name, args, over) => {
+            const { electronAPI } = globalThis.window;
+            const control = moveCtx(over);
+            await extract(name).apply(control, args);
+            expect(electronAPI.createFolder).toHaveBeenCalled();
+
+            const ctx = moveCtx(over);
+            ctx.showFolderCreationDialog = vi.fn(async () => {
+                ctx._closeSaveInFlight = true; // the window's X, with the dialog open
+                return true;
+            });
+            await extract(name).apply(ctx, args);
+            expect(ctx.showFolderCreationDialog).toHaveBeenCalledOnce();
+            expect(electronAPI.createFolder).not.toHaveBeenCalled();
+            expect(moveFile).not.toHaveBeenCalled();
+            expect(ctx.mediaFiles).toEqual(files);
+            expect(ctx._fileOpInFlight).toBe(false); // the quit waits for it
+            expect(ctx.showError).not.toHaveBeenCalled();
+        });
+
+        it('dislikeSkippedFiles: its question answered after the close began does nothing', async () => {
+            const ctx = moveCtx({ isCompareMode: false });
+            ctx.showBulkDislikeConfirm = vi.fn(async () => {
+                ctx._closeSaveInFlight = true;
+                return true;
+            });
+            await extract('dislikeSkippedFiles').call(ctx);
+            expect(globalThis.window.electronAPI.checkFolderExists).not.toHaveBeenCalled();
+            expect(moveFile).not.toHaveBeenCalled();
+            expect(ctx._fileOpInFlight).toBe(false);
+        });
+
+        // Q, then the window's X: the press came first, and the quit waits for it. Refusing here would lose a rating.
+        it.each(MOVES)('%s: a press made before the close still moves its file', async (name, args, over) => {
+            const ctx = moveCtx(over);
+            globalThis.window.electronAPI.checkFolderExists = vi.fn(async () => {
+                ctx._closeSaveInFlight = true;
+                return true;
+            });
+            await extract(name).apply(ctx, args);
+            expect(moveFile).toHaveBeenCalledOnce();
+        });
     });
 
     it('nextMedia returns first thing: not even the empty-list branch runs', () => {
@@ -467,6 +649,37 @@ describe('the tournament prompts (PR #95 review 3, 7)', () => {
         expect(after).toHaveBeenCalledTimes(2); // it still leaves
     });
 
+    // The manager warns of a failed write too; Save & leave's own message says more, and stays.
+    it("Save & leave whose write failed leaves one message on screen, the prompt's own", async () => {
+        const el = () => ({ style: {}, textContent: '', append: vi.fn(), replaceChildren: vi.fn() });
+        const accept = el();
+        els.tournamentResumeAccept = accept;
+        for (const id of ['tournamentResumeTitle', 'tournamentResumeBody', 'tournamentResumeDiscard']) els[id] = el();
+        globalThis.document.createElement = el;
+        const write = vi.fn(async () => ({ success: true }));
+        globalThis.window = { electronAPI: { writeTournamentState: write, path: { basename: () => 'f' } } };
+        try {
+            let onScreen = [];
+            const ctx = {
+                mediaFiles: ['/f/a', '/f/b', '/f/c', '/f/d'].map((p) => ({ path: p })),
+                baseFolderPath: '/f',
+                showNotification: vi.fn((text) => {
+                    onScreen.push(text);
+                    return { remove: () => (onScreen = onScreen.filter((t) => t !== text)) };
+                }),
+                _refuseIfFileOpInFlight: () => false,
+            };
+            ctx.tournament = new TournamentManager(ctx);
+            await ctx.tournament.handleStartClick('/f', 3);
+            write.mockResolvedValue({ success: false, error: 'EBUSY' });
+            extract('showTournamentLeavePrompt').call(ctx, vi.fn());
+            await accept.onclick();
+            expect(onScreen).toEqual(['⚠️ The tournament could not be saved: picks since its last save are lost']);
+        } finally {
+            delete globalThis.window;
+        }
+    });
+
     it('the leave prompt marks a choice as soon as it is made, and clears it with the prompt', () => {
         const body = extract('showTournamentLeavePrompt').toString();
         expect(body.split('this._leaveChoiceMade = true;').length - 1).toBe(2); // Save & leave, Discard
@@ -661,6 +874,7 @@ describe('member 6: _saveThenAllowClose', () => {
         finish();
         await first;
         expect(allowAppClose).toHaveBeenCalledTimes(1);
+        expect(ctx._closeSaveInFlight).toBe(true); // held until the window is gone: no save would follow a late press
     });
 
     it('holds the flag a second close looks at from the first moment', () => {

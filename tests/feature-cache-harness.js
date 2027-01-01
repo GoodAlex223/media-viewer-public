@@ -118,7 +118,8 @@ export class FakeMain {
 
     /**
      * The training step's write of `folder`'s cache, as MlTrainingManager makes it through the host's cacheIo: under
-     * the store's lock, with no basis (it reads and writes in one call). `files` get a fresh entry each.
+     * the store's lock. It sends no basis, so it always lands, as a write does that no other one raced. `files` get a
+     * fresh entry each.
      */
     async trainingWrite(store, folder, files) {
         const release = await store.acquireLock();
