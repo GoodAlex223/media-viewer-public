@@ -102,7 +102,7 @@ export class ProgressCard {
             this.container.appendChild(this.#el);
         }
         const el = this.#el;
-        el.className = 'notification info notification-progress';
+        el.className = 'notification info notification-progress sticky'; // the notifier's prunes leave it alone
 
         if (!el.querySelector('.progress-phase')) {
             // One static literal (no whitespace between the nodes, as before); the lint guard (G1)
