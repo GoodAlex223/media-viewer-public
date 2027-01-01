@@ -4073,6 +4073,10 @@ class MediaViewer {
             if (this.isTournamentMode) this._attachTournamentFailureListener(this.leftMedia, 'left', leftFile);
         }
 
+        // Before the right side's decoding: a left picture that loads meanwhile shows itself, and must stay (C16).
+        this.leftMedia.className = 'media-display';
+        this.leftMedia.style.display = 'none';
+
         // Create right media
         const rightFileUrl = MediaUrl.toMediaUrl(rightFile.path);
         if (rightFile.type.startsWith('image/')) {
@@ -4128,9 +4132,7 @@ class MediaViewer {
             if (this.isTournamentMode) this._attachTournamentFailureListener(this.rightMedia, 'right', rightFile);
         }
 
-        this.leftMedia.className = 'media-display';
         this.rightMedia.className = 'media-display';
-        this.leftMedia.style.display = 'none';
         this.rightMedia.style.display = 'none';
 
         // Add click handlers for fullscreen
@@ -4253,10 +4255,12 @@ class MediaViewer {
     }
 
     // Each side holds its picture or its video's metadata, or has failed. One rule for both load handlers: each took the
-    // other kind for loaded, so a key acted on a picture and a video before both were on screen (AI Pro hub, C15).
+    // other kind for loaded, so a key acted on a picture and a video before both were on screen (AI Pro hub, C15). A JPEG
+    // XL side still decoding has no element, or an <img> with no address, which a browser calls complete (C16).
     _bothSidesLoaded() {
-        const loaded = (media) => (media.tagName === 'VIDEO' ? media.readyState >= 1 || media.error : media.complete);
-        return [this.leftMedia, this.rightMedia].every((media) => !media || loaded(media));
+        const loaded = (media) =>
+            media.tagName === 'VIDEO' ? media.readyState >= 1 || media.error : media.src && media.complete;
+        return [this.leftMedia, this.rightMedia].every((media) => media && loaded(media));
     }
 
     setupCompareImageHandlers(media, file, side, opts = {}) {

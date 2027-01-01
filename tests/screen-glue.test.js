@@ -2,6 +2,7 @@
 // the AI Pro hub's checks C13 to C24 (2026-12-30), each red before its repair.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { makeViewer, installPage, removePage, step, fire, finishLoads, pageMedia, screen } from './page-harness.js';
+import { deferred } from './feature-cache-harness.js';
 import { TournamentEngine, SwissStrategy } from '../tournament-engine.js';
 
 beforeEach(installPage);
@@ -104,5 +105,31 @@ describe('a pair takes no action until both sides are on screen (C15)', () => {
         fire(picture, 'load');
         expect(ctx.isLoading).toBe(false);
         expect(ctx.updatePredictionBadges).toHaveBeenCalled();
+    });
+});
+
+describe('a picture beside a JPEG XL file (C16)', () => {
+    it('a picture that loads during the decoding stays on screen, and nothing acts on the pair before both are', async () => {
+        const decoding = deferred();
+        const ctx = makeViewer(['a.jpg', 'b.jxl', 'c.jpg', 'd.jpg'], {
+            isCompareMode: true,
+            decodeJxl: vi.fn(() => decoding.promise),
+        });
+        const render = ctx.showMedia();
+        await vi.advanceTimersByTimeAsync(100);
+        expect(ctx.decodeJxl, 'setup').toHaveBeenCalled();
+        fire(ctx.leftMedia, 'load');
+        await step(ctx, ctx.handleLeftLike());
+        expect(ctx.moved).toEqual([]);
+
+        decoding.resolve({ frames: [{}] });
+        await step(ctx, render);
+        expect(screen(ctx)).toBe('a.jpg | b.jxl');
+        expect(ctx.isLoading).toBe(false);
+    });
+
+    it('control: a picture that loads after the decoding', async () => {
+        const ctx = await comparing(['a.jpg', 'b.jxl', 'c.jpg']);
+        expect(screen(ctx)).toBe('a.jpg | b.jxl');
     });
 });
