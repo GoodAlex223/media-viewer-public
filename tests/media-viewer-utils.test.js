@@ -7629,7 +7629,7 @@ describe('_fileOpInFlight — one file action at a time (G1)', () => {
     it('moveCurrentFile releases the flag after a failed move', async () => {
         const { api, drain } = gatedApi({ moveResult: { success: false, error: 'ENOENT' } });
         globalThis.window = { electronAPI: api };
-        const ctx = guardCtx();
+        const ctx = guardCtx({ _redrawAfterFailedMove: vi.fn() });
         await drain(moveCurrentFile.call(ctx, 'like'));
         expect(ctx.showError).toHaveBeenCalledWith('Failed to move file: ENOENT');
         expect(ctx._fileOpInFlight).toBe(false);

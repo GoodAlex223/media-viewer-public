@@ -1929,6 +1929,7 @@ class MediaViewer {
             } catch (error) {
                 console.error('Error moving file:', error);
                 this.showError(`Failed to move file: ${error.message}`);
+                await this._redrawAfterFailedMove();
             }
         } finally {
             this._fileOpInFlight = false;
@@ -2148,10 +2149,17 @@ class MediaViewer {
             } catch (error) {
                 console.error('Error moving file to special folder:', error);
                 this.showError(`Failed to move file: ${error.message}`);
+                await this._redrawAfterFailedMove();
             }
         } finally {
             this._fileOpInFlight = false;
         }
+    }
+
+    // A failed move draws again what it tore down first: a pair's panes, or the video. A picture in single mode still stands.
+    async _redrawAfterFailedMove() {
+        if (this.isTournamentMode) await this.showTournamentPair();
+        else if (this.isCompareMode || !this.currentMedia) await this.showMedia();
     }
 
     // New method for thorough video cleanup before file operations
