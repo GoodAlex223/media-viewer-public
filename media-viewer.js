@@ -6727,6 +6727,7 @@ class MediaViewer {
         this.isCompareMode = !this.isCompareMode;
 
         if (this.isCompareMode) {
+            this.compareLeftFile = this.compareRightFile = null; // the pair of an earlier Compare: a key would move it unseen
             this.viewModeLabel.textContent = 'Compare';
             this.controls.style.display = 'none';
             this.compareControls.style.display = 'none'; // Hide old bottom controls (now using overlay controls)

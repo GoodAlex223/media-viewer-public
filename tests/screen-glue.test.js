@@ -662,3 +662,17 @@ describe('Compare chosen in a tournament whose next pair is still loading (B67)'
         expect(screen(ctx)).toBe('a.jpg | b.jpg');
     });
 });
+
+it('a key pressed in the 100 ms before Compare draws its pair moves nothing: the pair before is not on screen', async () => {
+    const ctx = await comparing();
+    await step(ctx, ctx.switchMode('single'));
+    ctx.switchMode('compare');
+    await vi.advanceTimersByTimeAsync(20);
+    expect(screen(ctx), 'setup').toBe('empty');
+    ctx.handleLeftLike();
+    ctx.moveToSpecialFolder('left');
+    await vi.advanceTimersByTimeAsync(600);
+    finishLoads(ctx);
+    expect(ctx.moved).toEqual([]);
+    expect(screen(ctx)).toBe('a.jpg | b.jpg');
+});
