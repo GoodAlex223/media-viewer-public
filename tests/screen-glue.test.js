@@ -411,3 +411,43 @@ describe('a move that cannot be undone does not hold up the undo of the ones bef
         expect(ctx.mediaFiles).toHaveLength(6);
     });
 });
+
+describe('Remove on the notice of a file that could not be loaded', () => {
+    const LETTERS = ['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg', 'e.jpg', 'f.jpg'];
+
+    /** Single mode on the file at `index`, which fails to load: its notice stays open. */
+    async function withNotice(names, index) {
+        const ctx = makeViewer(names, { currentIndex: index });
+        ctx.showMedia();
+        await vi.advanceTimersByTimeAsync(10);
+        fire(pageMedia(ctx)[0], 'error');
+        expect(ctx.notices, 'setup').toHaveLength(1);
+        return ctx;
+    }
+    const press = async (ctx) => {
+        ctx.notices[0]();
+        await step(ctx, null, 350);
+    };
+
+    it('during a tournament takes the file out of it, and the tournament pair stays on screen (C22)', async () => {
+        const ctx = await withNotice(LETTERS, 5);
+        const names = LETTERS.map((n) => `/open/${n}`);
+        ctx.isTournamentMode = true;
+        ctx.tournament.engine = new TournamentEngine(names, new SwissStrategy(), {
+            rounds: 2,
+            round1Pairings: [
+                [names[2], names[4]],
+                [names[0], names[3]],
+                [names[1], names[5]],
+            ],
+        });
+        await step(ctx, ctx.showTournamentPair());
+        expect(screen(ctx), 'setup').toBe('c.jpg | e.jpg');
+        await press(ctx);
+        expect(screen(ctx)).toBe('c.jpg | e.jpg');
+        expect(order(ctx)).toBe('a b c d e');
+        expect(ctx.tournament.engine.files).not.toContain('/open/f.jpg');
+        await step(ctx, ctx.handleLeftLike());
+        expect(ctx.tournament.engine.getTier('/open/c.jpg')).toBe(1);
+    });
+});

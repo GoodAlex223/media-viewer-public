@@ -1698,6 +1698,11 @@ class MediaViewer {
         if (index === -1) {
             return;
         }
+        if (this.isTournamentMode) {
+            // Off the tournament too, and its pair drawn: the list's would be one the engine is not on (AI Pro hub, C22).
+            this._skipFailedTournamentFile(this.mediaFiles[index]);
+            return;
+        }
         this.removeFailedFile(index, side);
     }
 
