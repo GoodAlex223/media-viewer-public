@@ -6601,6 +6601,9 @@ class MediaViewer {
             undoBtn.onclick = async () => {
                 cleanup();
                 await this.handleTournamentUndo();
+                // An undo that failed or was refused drew nothing: the summary stays (AI Pro hub, B135).
+                const closed = this.isTournamentMode && modal.style.display === 'none';
+                if (closed && this.tournament.engine?.isComplete()) this.showTournamentSummaryModal();
             };
         }
 

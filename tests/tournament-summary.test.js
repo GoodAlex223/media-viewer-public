@@ -177,3 +177,31 @@ describe('Apply with a file that another program holds (C02)', () => {
         expect(messages(ctx)).toEqual(['Apply failed: 0 files (Tier folder is a link: _Tier-1)']);
     });
 });
+
+describe("the summary's Undo", () => {
+    /** The last action was a special-folder move, and the file does not come back. */
+    function afterSpecialMove() {
+        const ctx = finished(['a.jpg', 'b.jpg', 'c.jpg']);
+        const move = { fileName: 'a.jpg', originalPath: '/open/a.jpg', newPath: '/special/a.jpg' };
+        ctx.moveHistory.push(move);
+        ctx.tournament.engine.removeFile('/open/a.jpg', { trackUndo: true, kind: 'special', meta: move });
+        ctx.showTournamentSummaryModal();
+        return ctx;
+    }
+
+    it('leaves the summary on screen when the undo failed', async () => {
+        const ctx = afterSpecialMove();
+        await els.tournamentSummaryUndo.onclick();
+        expect(ctx.showError).toHaveBeenCalledWith('Failed to undo move: EBUSY');
+        expect(els.tournamentSummaryModal.style.display).toBe('flex');
+        expect(els.tournamentSummaryApply.onclick).toBeTypeOf('function');
+    });
+
+    it('control: closes it for an undone pick, whose pair is on screen again', async () => {
+        const ctx = finished(['a.jpg', 'b.jpg']);
+        ctx.showTournamentPair = vi.fn(async () => {});
+        await els.tournamentSummaryUndo.onclick();
+        expect(els.tournamentSummaryModal.style.display).toBe('none');
+        expect(ctx.showTournamentPair).toHaveBeenCalledOnce();
+    });
+});
