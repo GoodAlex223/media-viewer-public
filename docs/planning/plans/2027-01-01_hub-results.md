@@ -20,7 +20,7 @@
 - [x] 4. B145 with the 17 ranking tests (no row), then B105 (B66 is left, step 7)
 - [x] 5. B139, six old backlog entries
 - [x] 6. B163, 16 tests
-- [ ] 7. The rest: mutant rounds 5 to 17 (rows A88, A106, A107, A111, A116, A121, B47, B65, B88, B89, B92, B93, B135), reviews (B51, B58, B67), reports (A67, A98 with B9, B22, B23, B31 with B83, B32 with B81, B43)
+- [x] 7. The rest: mutant rounds 5 to 17 (rows A88, A106, A107, A111, A116, A121, B47, B65, B88, B89, B92, B93, B135), reviews (B51, B58, B67), reports (A67, A98 with B9, B22, B23, B31 with B83, B32 with B81, B43)
 - [ ] 8. Backlog, closed copies in `docs/ai-pro/`, a full unit and E2E run, code review, the summary with all questions
 
 ## 3. Rulings
@@ -45,6 +45,7 @@ Repaired here (one commit each, each new line broken once and a test failed):
 | B92's, B65's, B47's, B88's live bugs | The sort card (twice), a stalled video, a crashed worker |
 | B67's and B58's reviews | An Undo that moves a file back is a file action; Compare draws a tournament pair still loading; Start and Cancel wait for a move; one Apply at a time; a failed Apply keeps the last pick; a failed save is tried again at a close or folder switch |
 | Found here | No key for the pair of an earlier Compare |
+| B51's review | The video tools read only the kinds of video the app lists; every video probe has a time limit |
 
 Reported, not repaired (too big, or it changes how the app works):
 
@@ -69,8 +70,8 @@ Reported, not repaired (too big, or it changes how the app works):
 - Scratch tools (this PC, this session): `scratchpad/mut.mjs` breaks lines in a copy, `scratchpad/hubmut.mjs` re-proves the hub's gap tests, `scratchpad/queue.sh` commits prepared steps.
 - 2027-01-01: tests in: one for each of 83 planted bugs (rounds 5 to 18), each shown again to fail with its bug planted; 17 known answers for the ranking script; the hash worker's refused file; an end-to-end test for a renamed folder, which fails without the repair.
 - 2027-01-01: full E2E run before the last two test commits, hidden, one worker: 313 passed, 8 skipped, 1 failed (`app-protocol.test.js` "F12 opens DevTools", the known flake; the file passed alone right after).
-- 2027-01-01: B58 and B67 were read by a helper; what was acted on was checked first-hand. The helper on B51 (perimeter) and B66 (ranking) was stopped at the usage limit with no report: both stay open, without a closed copy.
-- **Left**: B51 and B66; up to three `/code-review medium` on `main..batch/hub-results` (none run yet); the summary with all questions.
+- 2027-01-01: B58 and B67 were read by a helper; what was acted on was checked first-hand. B51 was checked here (two repairs, six backlog entries); B66 was skimmed against January's plan (one point for the to-do entry). All 35 results have a closed copy now.
+- **Left**: up to three `/code-review medium` on `main..batch/hub-results`; what they find; the summary with all questions.
 
 ## 5. Questions for the user
 

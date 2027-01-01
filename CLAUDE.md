@@ -182,7 +182,7 @@ Entry shape: `- [ ] **Short title** — body with context, cross-refs, affected 
   - Fixed-name caches refuse planted links (`assertFixedPath`).
 - **Renderer:** never parses built HTML (lint-enforced).
 - **Saved state:** saved tournament state is validated at load.
-- **Defense in depth:** a CSP, measured by `tests/e2e/security-csp-walk.test.js`, with violations sent to the session log. A navigation lock denies `window.open`. `ffmpeg`/`ffprobe` run via `runMediaTool` (`-protocol_whitelist file`).
+- **Defense in depth:** a CSP, measured by `tests/e2e/security-csp-walk.test.js`, with violations sent to the session log. A navigation lock denies `window.open`. `ffmpeg`/`ffprobe` run via `runMediaTool` (`-protocol_whitelist file`, and `-format_whitelist` for the containers of `isMediaFile`'s videos: a new video type needs its container there).
 - **Re-confirm flow:** folders saved before G1 are re-confirmed once. `refreshFolderGrants` marks them, and moves and the AI sort refuse before any media teardown.
 - **App scheme (G1 I1, [spec](docs/superpowers/specs/2026-10-18-g1-i1-page-load-confinement-design.md)):** the window is served from `app://media-viewer` (`app-protocol.js`). Page-side media loads go through the same read rule as IPC (`createMediaReadRule`). It also serves `core/` and a module's `module.json`, `ui/` and `workers/`, never `main/` code. The CSP is a response header (`APP_CSP` in `main.js`), and renderer network requests are cancelled.
 
