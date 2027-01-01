@@ -89,7 +89,7 @@ export class TournamentManager {
             // finish (AI Pro hub, C02). The caller takes them off the list.
             const failed = new Set(result.failed.map((f) => f.path));
             result.movedPaths = applied.files.filter((f) => !failed.has(f));
-            applied.retainFiles(failed);
+            if (applied.retainFiles(failed) > 0) this.host.showNotification('Tournament undo history cleared', 'info');
         }
         return result;
     }

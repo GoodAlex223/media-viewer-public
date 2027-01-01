@@ -300,3 +300,14 @@ describe('leaving the tournament from its summary (Escape)', () => {
         expect(messages(ctx)).toContain('Apply failed: 1 files (EBUSY)');
     });
 });
+
+it('a failed Apply says that the picks can no longer be undone', async () => {
+    const ctx = finished(['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg']);
+    locked.add('/open/b.jpg');
+    await els.tournamentSummaryApply.onclick();
+    expect(messages(ctx)).toContain('Tournament undo history cleared');
+    expect(els.tournamentSummaryUndo.disabled).toBe(true);
+
+    await els.tournamentSummaryApply.onclick(); // the file is still held, and there is nothing left to clear
+    expect(messages(ctx).filter((text) => text === 'Tournament undo history cleared')).toHaveLength(1);
+});
