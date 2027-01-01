@@ -703,3 +703,37 @@ describe('a bulk rating undone while the move of one of its files waits at the b
         expect(ctx.bulkRatedPairs.size).toBe(0); // and the two can meet again
     });
 });
+
+describe("a tournament's special move undone in Single mode, after Escape from the summary", () => {
+    /** Four files in two pairs: a.jpg went to the special folder, and the tournament over the rest is complete. */
+    async function leftFromTheSummary() {
+        const ctx = await inTournament(
+            ['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg'],
+            [
+                ['a.jpg', 'b.jpg'],
+                ['c.jpg', 'd.jpg'],
+            ]
+        );
+        await step(ctx, ctx.handleTournamentSpecial('left'));
+        const { engine } = ctx.tournament;
+        for (let pair; (pair = engine.getCurrentPair()); ) engine.recordResult(pair.left, pair.right);
+        await step(ctx, ctx.switchMode('single'));
+        expect(ctx.isTournamentMode, 'setup').toBe(false);
+        return { ctx, engine };
+    }
+
+    it('leaves no Undo in the tournament that would look for the file in the special folder', async () => {
+        const { ctx, engine } = await leftFromTheSummary();
+        await step(ctx, ctx.handleCancel());
+        expect(ctx.disk.has('/open/a.jpg')).toBe(true);
+        expect(engine.peekUndoKind()).toBeNull();
+        expect(ctx.notifier.show.mock.calls.map(([text]) => text)).toContain('Tournament undo history cleared');
+    });
+
+    it('control: the undo of another move leaves the picks to be undone', async () => {
+        const { ctx, engine } = await leftFromTheSummary();
+        await step(ctx, ctx.handleLike());
+        await step(ctx, ctx.handleCancel());
+        expect(engine.peekUndoKind()).toBe('pick');
+    });
+});

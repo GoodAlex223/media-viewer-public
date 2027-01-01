@@ -1586,6 +1586,12 @@ class MediaViewer {
             throw new Error(result.error);
         }
         this._followRestoredFile(entry, result); // land where it was actually put back
+        // Escape from the summary keeps the tournament: its own Undo would look for the file where it no longer is.
+        const engine = this.tournament?.engine;
+        if (engine?.history.some((undo) => undo.meta === entry)) {
+            engine.clearHistory();
+            this.showNotification('Tournament undo history cleared', 'info');
+        }
     }
 
     // An undone pair rating's two files back where they were, on their sides (G2, CompareQueue.planPairUndo); returns
