@@ -6639,6 +6639,8 @@ class MediaViewer {
                 return;
             }
             const folder = this.baseFolderPath;
+            applyBtn.onclick = discardBtn.onclick = null; // one Apply at a time, and no Undo of it half way
+            if (undoBtn) undoBtn.onclick = null;
             const result = await this.tournament.handleApply();
             cleanup();
             if (result.success) {

@@ -231,3 +231,22 @@ describe('Apply that fails keeps the last pick (B67)', () => {
         expect(write.mock.lastCall[1].gamesPlayed).toBe(1);
     });
 });
+
+describe("the summary's buttons while Apply moves the files (B67)", () => {
+    it('do nothing: a second Apply would send the same files again and report them as failed', async () => {
+        const ctx = finished(['a.jpg', 'b.jpg']);
+        const main = deferred();
+        const { applyTournamentResults } = globalThis.window.electronAPI;
+        applyTournamentResults.mockReturnValueOnce(main.promise);
+        const applying = els.tournamentSummaryApply.onclick();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        for (const button of ['Apply', 'Discard', 'Undo']) {
+            await els[`tournamentSummary${button}`].onclick?.();
+        }
+        expect(ctx.showTournamentPair).not.toHaveBeenCalled(); // no pick was taken back
+        main.resolve({ success: true, moved: 2, failed: [] });
+        await applying;
+        expect(applyTournamentResults).toHaveBeenCalledOnce();
+        expect(messages(ctx)).toEqual(['Moved 2 files into tier folders']);
+    });
+});
