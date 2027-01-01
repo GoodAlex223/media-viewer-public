@@ -8267,9 +8267,10 @@ class MediaViewer {
                 this.originalMediaFiles = [...this.mediaFiles];
             }
 
-            // Phase 2 — extract any missing features (drives the SAME card via the sink).
-            const uncachedFiles = this.mediaFiles.filter((f) => !this.featureCache.has(f.path));
-            if (uncachedFiles.length > 0) {
+            // Phase 2 — extract any missing features (drives the SAME card via the sink). A missing CLIP vector counts: a
+            // file without one was scored with 512 zeros by a model trained on real vectors (AI Pro hub, B102 H1).
+            const needsClip = this.clipWorkerReady && this.clipVectorsNeedExtraction();
+            if (needsClip || this.mediaFiles.some((f) => !this.featureCache.has(f.path))) {
                 const tExtract = performance.now();
                 // No indeterminate priming needed: startBackgroundFeatureExtraction's head is
                 // await-free, so it reaches showBackgroundExtractionProgress — and through it

@@ -1,0 +1,138 @@
+// The AI sort's run as a whole: the real handleSortByPrediction on a viewer whose training, extraction and scoring are
+// stand-ins. From the AI Pro hub's check C09 (2026-12-29) and its AI-sort hunt's H1 (2026-12-28).
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import {
+    extract,
+    stubFeatureCacheStore,
+    fieldSortState,
+    viewerOrder,
+    stubModuleHost,
+} from './feature-cache-harness.js';
+
+const handleSortByPrediction = extract('handleSortByPrediction');
+
+const savedStorage = globalThis.localStorage;
+beforeEach(() => {
+    globalThis.localStorage = { setItem: vi.fn(), getItem: vi.fn(), removeItem: vi.fn() };
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+});
+afterEach(() => {
+    vi.restoreAllMocks();
+    if (savedStorage === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = savedStorage;
+});
+
+const features = () => new Float32Array(64).fill(0.5);
+const clip = () => new Float32Array(512).fill(0.25);
+
+/** A viewer on `/open` with a.jpg and b.jpg; `cached` and `withClip` name the files whose vectors are in memory. */
+function makeViewer({ cached = [], withClip = [], ...overrides } = {}) {
+    const mediaFiles = ['a.jpg', 'b.jpg'].map((name) => ({ name, path: `/open/${name}`, size: 100, mtimeMs: 1000 }));
+    const ctx = {
+        baseFolderPath: '/open',
+        isMlEnabled: true,
+        isTournamentMode: false,
+        isPredictionSorting: false,
+        isSortedByPrediction: false,
+        isComputingHashes: false,
+        isLoading: false,
+        mediaNavigationInProgress: false,
+        _fileOpInFlight: false,
+        _folderLoadInFlight: false,
+        enableClipFeatures: true,
+        clipWorkerReady: true,
+        clipUnloadTimer: null,
+        sortAbortController: null,
+        sortRunId: 0,
+        featureWorkers: [{}],
+        mediaFiles,
+        originalMediaFiles: [],
+        moveHistory: [],
+        _pendingStaleMark: null,
+        likeOrSkip: { active: false },
+        predictionScores: new Map(),
+        featureMetadata: new Map(),
+        featureCache: new Map(cached.map((n) => [`/open/${n}`, features()])),
+        clipCache: new Map(withClip.map((n) => [`/open/${n}`, clip()])),
+        features: { emitEmbeddingsToggled: vi.fn() },
+        mlModelState: null,
+        mlStats: null,
+        mlWorker: { postMessage: vi.fn() },
+        mlTraining: {
+            ensureTrainedModel: vi.fn(async () => ({
+                source: 'trained',
+                stats: { isReady: true, positiveCount: 3, negativeCount: 3 },
+            })),
+        },
+        _refuseIfFileOpInFlight: () => false,
+        _refuseIfFolderLoadInFlight: () => false,
+        _refuseIfNeedsRegrant: () => false,
+        _sortRunningNotice: () => '',
+        updateSortPredictionButton: vi.fn(),
+        updateSortProgress: vi.fn(),
+        clearProgressNotification: vi.fn(),
+        initClipModel: vi.fn(async () => {}),
+        _acquireClipLease: vi.fn(),
+        _releaseClipLease: vi.fn(),
+        showMlLearningIndicator: vi.fn(),
+        showNotification: vi.fn(),
+        _logSortPerf: vi.fn(),
+        _waitForRenderIdle: vi.fn(async () => true),
+        applyPredictionSortResult: vi.fn(() => true),
+        // As the real one: every file with no vector of a kind that is on.
+        startBackgroundFeatureExtraction: vi.fn(async () => {
+            for (const { path } of mediaFiles) {
+                if (!ctx.featureCache.has(path)) ctx.featureCache.set(path, features());
+                if (ctx.enableClipFeatures && ctx.clipWorkerReady && !ctx.clipCache.has(path)) {
+                    ctx.clipCache.set(path, clip());
+                }
+            }
+        }),
+        runMlSort: vi.fn(async (allFeatures) => ({ sortedFilenames: Object.keys(allFeatures), scores: {} })),
+        resetMlModel: extract('resetMlModel'),
+        getCombinedFeatures: extract('getCombinedFeatures'),
+        clipVectorsNeedExtraction: extract('clipVectorsNeedExtraction'),
+        cancelBackgroundExtraction: vi.fn(),
+        ...overrides,
+    };
+    ctx.sorting = fieldSortState(ctx);
+    ctx.order = viewerOrder(ctx);
+    ctx.moduleHost = stubModuleHost();
+    ctx.featureCacheStore = stubFeatureCacheStore(ctx);
+    ctx.featureCacheStore.needsRead = () => false;
+    return ctx;
+}
+/** Per scored file, whether its CLIP half holds a vector. */
+const clipHalves = (ctx) =>
+    Object.fromEntries(
+        Object.entries(ctx.runMlSort.mock.calls[0][0]).map(([name, v]) => [name, v.slice(64).some((x) => x !== 0)])
+    );
+
+describe('files with the 64 hand-made numbers but no CLIP vector (H1)', () => {
+    it.each([
+        ['none of them has one: the folder was sorted with CLIP off', []],
+        ['one lacks it: a new file that was only looked at', ['a.jpg']],
+    ])('are extracted before the sort: %s', async (_name, withClip) => {
+        const ctx = makeViewer({ cached: ['a.jpg', 'b.jpg'], withClip });
+        await handleSortByPrediction.call(ctx);
+        expect(clipHalves(ctx)).toEqual({ 'a.jpg': true, 'b.jpg': true });
+        expect(ctx.applyPredictionSortResult).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+        ['every vector is in memory', { withClip: ['a.jpg', 'b.jpg'] }],
+        ['CLIP is off', { enableClipFeatures: false }],
+        ['the CLIP model could not be loaded, so no run could add one', { clipWorkerReady: false }],
+    ])('no extraction runs when %s', async (_name, overrides) => {
+        const ctx = makeViewer({ cached: ['a.jpg', 'b.jpg'], ...overrides });
+        await handleSortByPrediction.call(ctx);
+        expect(ctx.startBackgroundFeatureExtraction).not.toHaveBeenCalled();
+        expect(ctx.applyPredictionSortResult).toHaveBeenCalledOnce();
+    });
+
+    it('a file with no numbers at all is still extracted with CLIP off', async () => {
+        const ctx = makeViewer({ cached: ['a.jpg'], enableClipFeatures: false });
+        await handleSortByPrediction.call(ctx);
+        expect(ctx.startBackgroundFeatureExtraction).toHaveBeenCalledOnce();
+    });
+});
