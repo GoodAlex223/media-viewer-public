@@ -140,7 +140,10 @@ const execFileAsync = promisify(execFile);
 // protocol. Measured on the bundled builds: real files, keyframe extraction and Windows drive
 // paths are unaffected. tests/main-hardening.test.js pins that no call bypasses this wrapper.
 function runMediaTool(toolPath, args, options) {
-    return execFileAsync(toolPath, ['-protocol_whitelist', 'file', ...args], options);
+    // The containers of the listed videos (.mp4, .mov, .webm), by what the file holds: a playlist named like a video could
+    // otherwise point the tool at files outside the folder (AI Pro hub, B51).
+    const limits = ['-protocol_whitelist', 'file', '-format_whitelist', 'mov,mp4,matroska,webm'];
+    return execFileAsync(toolPath, [...limits, ...args], options);
 }
 
 // CLIP model for semantic embedding extraction (lazy-loaded)
