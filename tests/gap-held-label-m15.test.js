@@ -24,6 +24,7 @@ describe('M15: undo of a bulk rating whose files left the list', () => {
             ]),
             _heldBulkRated: new Map(),
             bulkRatedPairs: new Set(),
+            moveHistory: [],
             _bulkRatedUnread: false,
             _bulkRatedSaveWarning: { warned: false },
             _bulkRatedSaver: { request },

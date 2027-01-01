@@ -12,7 +12,7 @@ import {
     screen,
     order,
 } from './page-harness.js';
-import { deferred } from './feature-cache-harness.js';
+import { deferred, extract } from './feature-cache-harness.js';
 import { TournamentEngine, SwissStrategy } from '../tournament-engine.js';
 
 beforeEach(installPage);
@@ -675,4 +675,31 @@ it('a key pressed in the 100 ms before Compare draws its pair moves nothing: the
     finishLoads(ctx);
     expect(ctx.moved).toEqual([]);
     expect(screen(ctx)).toBe('a.jpg | b.jpg');
+});
+
+describe('a bulk rating undone while the move of one of its files waits at the bottom of the history', () => {
+    it.each([
+        ['it had no label before', undefined],
+        ['it was rated bad before', 'bad'],
+    ])('the undone label does not come back with the file: %s', async (_name, previous) => {
+        const ctx = makeViewer(['a.jpg', 'b.jpg', 'c.jpg'], {
+            undoBulkRating: extract('undoBulkRating'),
+            restoreFeatureCachesFromHistory: extract('restoreFeatureCachesFromHistory'),
+        });
+        const pair = ctx.bulkPairKey('a.jpg', 'b.jpg');
+        ctx.bulkRated.set('a.jpg', 'good').set('b.jpg', 'good'); // just marked good together
+        ctx.bulkRatedPairs.add(pair);
+        ctx.moveHistory.push({ bothGood: true, bulkFiles: [{ name: 'a.jpg', previous }, { name: 'b.jpg' }] });
+        await step(ctx, ctx.showMedia());
+        await step(ctx, ctx.handleLike()); // a
+        ctx.locked.add('/like/a.jpg');
+        for (let i = 0; i < 3; i++) await step(ctx, ctx.handleCancel()); // fails twice, then the bulk rating's undo
+        expect([...ctx.bulkRated], 'setup').toEqual([]);
+
+        ctx.locked.clear();
+        await step(ctx, ctx.handleCancel());
+        expect(order(ctx)).toBe('a b c');
+        expect(ctx.bulkRated.get('a.jpg')).toBe(previous);
+        expect(ctx.bulkRatedPairs.size).toBe(0); // and the two can meet again
+    });
 });

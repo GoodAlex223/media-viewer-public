@@ -5108,14 +5108,23 @@ class MediaViewer {
     }
 
     async undoBulkRating(lastMove) {
+        const pairKey = this.bulkPairKey(lastMove.bulkFiles[0].name, lastMove.bulkFiles[1].name);
+        const moves = this.moveHistory.flatMap((entry) => entry.files ?? [entry]);
         for (const f of lastMove.bulkFiles) {
+            // A move that waits at the bottom of the history (_parkFailedUndo) holds the file's label and brings it back.
+            const parked = moves.find((move) => move.fileName === f.name && move.bulkBucket);
+            if (parked) {
+                parked.bulkBucket = f.previous;
+                parked.prunedPairKeys = parked.prunedPairKeys?.filter((key) => key !== pairKey);
+                continue;
+            }
             const labels = this._heldBulkRated.has(f.name) ? this._heldBulkRated : this.bulkRated; // member 1
             if (f.previous) labels.set(f.name, f.previous);
             else labels.delete(f.name);
         }
         await this.saveBulkRatedFile();
         // Re-admit the exact combo so it can reappear at its natural extreme position on re-render.
-        this.bulkRatedPairs.delete(this.bulkPairKey(lastMove.bulkFiles[0].name, lastMove.bulkFiles[1].name));
+        this.bulkRatedPairs.delete(pairKey);
         this.showNotification('↩️ Bulk rating undone', 'info');
     }
 
