@@ -82,6 +82,9 @@ Reported, not repaired (too big, or it changes how the app works):
 - 2027-01-01, evening: full E2E run on the joined branch (`6c2d552`), hidden, one worker: 317 passed, 8 skipped, none failed; the ten fixes had never had one.
 - 2027-01-01, evening: fourth `/code-review medium`, on everything after `17b1cb9`: two findings, both hold. Apply moved files even when the save just before it had failed; it moves nothing then and says so. `CLAUDE.md` still described the old order; corrected.
 
+- 2027-01-02, night: 16 commit messages were shortened before any push. No file changed; the later commits have new IDs, and the ones in this plan are the new ones.
+- 2027-01-02, night: both line limits raised once, by the user's approval of the exact numbers: `media-viewer.js` 10,088, the renderer as a whole 17,596. Still no push.
+
 ## 5. Questions for the user
 
 Collected in § 3's "Pick" column, and the line ceilings: this batch adds lines to `media-viewer.js` and to the renderer as a whole, and both ceilings are full: `media-viewer.js` 9,935 to 10,088 lines, the renderer as a whole 17,295 to 17,596 (the ten joined fixes included). A push needs both raised.

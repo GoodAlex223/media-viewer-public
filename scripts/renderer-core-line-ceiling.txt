@@ -15,4 +15,7 @@
 # Raised 17,232 -> 17,295 by G4 (five small app fixes), with the owner's approval of 2026-12-10 (asked with the
 # number): media-viewer.js +24 (above), core/modules-panel.js +25 (rows updated in place), compare-queue.js +14
 # (cursorAfterSkip).
-17295
+# Raised 17,295 -> 17,596 by the AI Pro hub's results with ten joined fixes, with the owner's approval of 2027-01-02
+# (asked with the number): media-viewer.js +153 (above), the rest in tournament-engine.js, tournament.js and
+# ml-training.js.
+17596

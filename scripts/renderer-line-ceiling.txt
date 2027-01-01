@@ -39,4 +39,6 @@
 # Raised 9,911 -> 9,935 by G4 (five small app fixes), with the owner's approval of 2026-12-10 (asked with the number):
 # a pair move that fails after the teardown draws the screen again, and a file skipped at the last pair keeps its
 # partner on screen (showCompareMedia and _retryCompareAfterRemoval).
-9935
+# Raised 9,935 -> 10,088 by the AI Pro hub's results with ten joined fixes, with the owner's approval of 2027-01-02
+# (asked with the number): repairs for ratings and picks, most of them in the render, undo, tournament and close paths.
+10088
