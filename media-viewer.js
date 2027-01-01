@@ -7397,6 +7397,8 @@ class MediaViewer {
      * cache existed and `mlStats = null` alone re-armed the retrain gate.
      */
     resetMlModel() {
+        // A running AI sort would go on and score with the emptied model, then ask for more ratings (AI Pro hub, C09).
+        if (this.isPredictionSorting) this.sorting.abort();
         this.mlModelState = null;
         this.mlStats = null;
         this.predictionScores = new Map();

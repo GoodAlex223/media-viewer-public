@@ -3,6 +3,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
     extract,
+    deferred,
     stubFeatureCacheStore,
     fieldSortState,
     viewerOrder,
@@ -134,5 +135,53 @@ describe('files with the 64 hand-made numbers but no CLIP vector (H1)', () => {
         const ctx = makeViewer({ cached: ['a.jpg'], enableClipFeatures: false });
         await handleSortByPrediction.call(ctx);
         expect(ctx.startBackgroundFeatureExtraction).toHaveBeenCalledOnce();
+    });
+});
+
+describe('the model is reset while the AI sort runs (C09)', () => {
+    /** A sort stopped in its extraction phase, its model trained already. */
+    async function sortInExtraction() {
+        const started = deferred();
+        const gate = deferred();
+        const ctx = makeViewer({
+            startBackgroundFeatureExtraction: vi.fn(async () => {
+                started.resolve();
+                await gate.promise;
+                ctx.featureCache.set('/open/a.jpg', features());
+            }),
+        });
+        const sort = handleSortByPrediction.call(ctx);
+        await started.promise;
+        const finish = async () => {
+            gate.resolve();
+            await sort;
+        };
+        return { ctx, finish };
+    }
+    const notes = (ctx) => ctx.showNotification.mock.calls.map(([text]) => text);
+
+    it('the CLIP switch cancels the sort: it would score with an emptied model', async () => {
+        const { ctx, finish } = await sortInExtraction();
+        extract('_onClipToggleChanged').call(ctx, false);
+        await finish();
+        expect(ctx.runMlSort).not.toHaveBeenCalled();
+        expect(notes(ctx)).toEqual(['Sorting cancelled']);
+        expect(ctx.isPredictionSorting).toBe(false);
+    });
+
+    it("leaves another owner's sort alone", () => {
+        const ctx = makeViewer();
+        const similarity = new AbortController();
+        ctx.sorting = { owner: 'similarity', abort: () => similarity.abort() };
+        ctx.resetMlModel();
+        expect(similarity.signal.aborted).toBe(false);
+        expect(ctx.mlWorker.postMessage).toHaveBeenCalledWith({ type: 'reset' });
+    });
+
+    it('control: a sort that nobody disturbs scores and applies', async () => {
+        const { ctx, finish } = await sortInExtraction();
+        await finish();
+        expect(ctx.runMlSort).toHaveBeenCalledOnce();
+        expect(ctx.applyPredictionSortResult).toHaveBeenCalledOnce();
     });
 });
