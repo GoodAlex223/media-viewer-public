@@ -71,7 +71,8 @@ Reported, not repaired (too big, or it changes how the app works):
 - 2027-01-01: tests in: one for each of 83 planted bugs (rounds 5 to 18), each shown again to fail with its bug planted; 17 known answers for the ranking script; the hash worker's refused file; an end-to-end test for a renamed folder, which fails without the repair.
 - 2027-01-01: full E2E run before the last two test commits, hidden, one worker: 313 passed, 8 skipped, 1 failed (`app-protocol.test.js` "F12 opens DevTools", the known flake; the file passed alone right after).
 - 2027-01-01: B58 and B67 were read by a helper; what was acted on was checked first-hand. B51 was checked here (two repairs, six backlog entries); B66 was skimmed against January's plan (one point for the to-do entry). All 35 results have a closed copy now.
-- **Left**: up to three `/code-review medium` on `main..batch/hub-results`; what they find; the summary with all questions.
+- 2027-01-01: first `/code-review medium` on the whole branch: five findings, all five hold. Two were faults of this batch's own repairs: an undone bulk label came back with a move that waits at the bottom of the history, and a failed Apply on a large folder froze the window (measured: 8 s for 6,000 files, growing with the square). Repaired with the two smaller ones (the summary after a failed Apply, a file CLIP cannot read); the fifth, the missing index rows, is in `docs/README.md`.
+- **Left**: a second `/code-review medium` on what changed since the first; the full E2E run once more; the summary with all questions.
 
 ## 5. Questions for the user
 

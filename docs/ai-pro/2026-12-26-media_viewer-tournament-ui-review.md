@@ -52,4 +52,4 @@ Skip style and wording preferences. Write no other file.
 
 ## Picked up
 
-Kept (row 67). Read by a helper against the code, and every finding acted on was checked again. Repaired: an Undo that moves a file back is a file action, Compare draws a tournament pair that was still loading, Start and Cancel wait for a running move, one Apply at a time. In BACKLOG: a failed Apply closes the summary. Its main finding, a pick for a pair not on screen, is the hub's C01, repaired. See `docs/planning/plans/2027-01-01_hub-results.md`.
+Kept (row 67). Read by a helper against the code, and every finding acted on was checked again. Repaired: an Undo that moves a file back is a file action, Compare draws a tournament pair that was still loading, Start and Cancel wait for a running move, one Apply at a time, and a failed Apply leaves the summary on screen. Its main finding, a pick for a pair not on screen, is the hub's C01, repaired. See `docs/planning/plans/2027-01-01_hub-results.md`.
