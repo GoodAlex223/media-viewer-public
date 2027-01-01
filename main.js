@@ -1256,15 +1256,19 @@ app.whenReady().then(async () => {
                     let duration = 10; // default fallback
                     if (ffprobePath) {
                         try {
-                            const probeResult = await runMediaTool(ffprobePath, [
-                                '-v',
-                                'error',
-                                '-show_entries',
-                                'format=duration',
-                                '-of',
-                                'default=noprint_wrappers=1:nokey=1',
-                                videoPath,
-                            ]);
+                            const probeResult = await runMediaTool(
+                                ffprobePath,
+                                [
+                                    '-v',
+                                    'error',
+                                    '-show_entries',
+                                    'format=duration',
+                                    '-of',
+                                    'default=noprint_wrappers=1:nokey=1',
+                                    videoPath,
+                                ],
+                                { timeout: 10000 } // as the other three: an unanswered probe would hold the run forever
+                            );
                             duration = parseFloat(probeResult.stdout.trim()) || 10;
                         } catch (_e) {
                             // Use default duration

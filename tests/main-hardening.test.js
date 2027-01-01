@@ -70,6 +70,15 @@ describe('ffmpeg and ffprobe open only the containers of the videos the app list
         await runMediaTool(promisify(execFile), ffmpeg, ['-i', file, '-frames:v', '1', frame], { timeout: 15000 });
         expect(fs.statSync(frame).size).toBeGreaterThan(0);
     });
+
+    it('every call has a time limit', () => {
+        const calls = main.split(/runMediaTool\(\s*(?:ffprobePath|ffmpegPath)/).slice(1);
+        expect(calls).toHaveLength(4);
+        for (const call of calls) {
+            // The call's own arguments: up to its closing `);`
+            expect(call.slice(0, call.indexOf(');'))).toMatch(/timeout: \d+/);
+        }
+    });
 });
 
 // G2 PR 2, B2: a truncating writeFile tore these files when the app quit mid-save. Both handlers go through
