@@ -92,7 +92,7 @@ function makeViewer({ cached = [], withClip = [], ...overrides } = {}) {
         runMlSort: vi.fn(async (allFeatures) => ({ sortedFilenames: Object.keys(allFeatures), scores: {} })),
         resetMlModel: extract('resetMlModel'),
         getCombinedFeatures: extract('getCombinedFeatures'),
-        clipVectorsNeedExtraction: extract('clipVectorsNeedExtraction'),
+        _clipUnreadable: new WeakSet(),
         cancelBackgroundExtraction: vi.fn(),
         ...overrides,
     };
@@ -183,5 +183,63 @@ describe('the model is reset while the AI sort runs (C09)', () => {
         await finish();
         expect(ctx.runMlSort).toHaveBeenCalledOnce();
         expect(ctx.applyPredictionSortResult).toHaveBeenCalledOnce();
+    });
+});
+
+describe('a file that CLIP cannot read (H1)', () => {
+    /** Runs the real extraction over b.jpg, whose features are cached and whose CLIP vector never comes. */
+    async function sortTwice(overrides = {}) {
+        const extraction = extract('startBackgroundFeatureExtraction');
+        const clipAsked = vi.fn();
+        const ctx = makeViewer({
+            cached: ['a.jpg', 'b.jpg'],
+            withClip: ['a.jpg'],
+            startBackgroundFeatureExtraction: vi.fn(extraction),
+            extractClipEmbedding: async (path) => (clipAsked(path), null),
+            enqueueFeatureExtraction: async () => {},
+            loadMediaAsImageData: async () => ({}),
+            calculateFeaturePriority: () => 0,
+            awaitExtractionGate: async () => {},
+            recordExtractionCompletion: vi.fn(),
+            showBackgroundExtractionProgress: vi.fn(),
+            hideBackgroundExtractionProgress: vi.fn(),
+            formatElapsed: () => '',
+            _scheduleClipUnload: vi.fn(),
+            requestPredictionScores: vi.fn(),
+            extractionRunId: 0,
+            extractionResumeTimer: null,
+            extractionResumeResolve: null,
+            ...overrides,
+        });
+        ctx.featureCacheStore.finishExtractionRun ??= async () => {};
+        await handleSortByPrediction.call(ctx);
+        await handleSortByPrediction.call(ctx);
+        return { ctx, clipAsked };
+    }
+
+    it('is tried once, not before every sort of the folder', async () => {
+        const { ctx, clipAsked } = await sortTwice();
+        expect(clipAsked.mock.calls).toEqual([['/open/b.jpg']]);
+        expect(ctx.applyPredictionSortResult).toHaveBeenCalledTimes(2);
+    });
+
+    it('is tried again when the model was unloaded meanwhile: that says nothing about the file', async () => {
+        const asked = vi.fn();
+        await sortTwice({
+            async extractClipEmbedding(path) {
+                asked(path);
+                this.clipWorkerReady = false;
+                return null;
+            },
+            async initClipModel() {
+                this.clipWorkerReady = true;
+            },
+        });
+        expect(asked).toHaveBeenCalledTimes(2);
+    });
+
+    it('is not taken for unreadable by a run with CLIP off', async () => {
+        const { ctx } = await sortTwice({ cached: ['a.jpg'], enableClipFeatures: false });
+        expect(ctx._clipUnreadable.has(ctx.mediaFiles[1])).toBe(false);
     });
 });

@@ -263,7 +263,6 @@ describe("an abort reaches the kickoff's extraction (R-F3b)", () => {
             showNotification: vi.fn(),
             initClipModel: vi.fn(async () => {}),
             loadFeatureCache: vi.fn(async () => {}),
-            clipVectorsNeedExtraction: () => false,
             startBackgroundFeatureExtraction: vi.fn(async () => {}),
             cancelBackgroundExtraction: vi.fn(),
             _scheduleClipUnload: vi.fn(),
@@ -287,7 +286,6 @@ describe("an abort reaches the kickoff's extraction (R-F3b)", () => {
         const controller = new AbortController();
         let finishExtraction;
         const ctx = realKickoffCtx({
-            clipVectorsNeedExtraction: () => false,
             startBackgroundFeatureExtraction: vi.fn(() => {
                 const extraction = new Promise((resolve) => {
                     finishExtraction = resolve;
@@ -490,7 +488,6 @@ describe('kickoff: an abort during the model load re-arms the CLIP unload (#10)'
             showNotification: vi.fn(),
             loadFeatureCache: vi.fn(async () => {}),
             initClipModel: vi.fn(async () => {}),
-            clipVectorsNeedExtraction: () => false,
             startBackgroundFeatureExtraction: vi.fn(async () => {}),
             cancelBackgroundExtraction: vi.fn(),
             _scheduleClipUnload: vi.fn(),

@@ -116,6 +116,7 @@ class MediaViewer {
         // later fails again is dropped on that second failure even though it reads to the user as a
         // fresh attempt — intended, since it bounds total attempts against a permanently-broken path.
         this._tournamentRestoreFailures = new WeakMap();
+        this._clipUnreadable = new WeakSet(); // list entries whose picture CLIP could not read; a new listing tries again
         // Tournament render owner state (G3) — see showTournamentPair.
         this._tournamentRenderLoop = null;
         this._tournamentRenderDirty = false;
@@ -8305,7 +8306,11 @@ class MediaViewer {
 
             // Phase 2 — extract any missing features (drives the SAME card via the sink). A missing CLIP vector counts: a
             // file without one was scored with 512 zeros by a model trained on real vectors (AI Pro hub, B102 H1).
-            const needsClip = this.clipWorkerReady && this.clipVectorsNeedExtraction();
+            // A file that CLIP could not read is not tried again before every sort.
+            const needsClip =
+                this.enableClipFeatures &&
+                this.clipWorkerReady &&
+                this.mediaFiles.some((f) => !this.clipCache.has(f.path) && !this._clipUnreadable.has(f));
             if (needsClip || this.mediaFiles.some((f) => !this.featureCache.has(f.path))) {
                 const tExtract = performance.now();
                 // No indeterminate priming needed: startBackgroundFeatureExtraction's head is
@@ -9262,6 +9267,8 @@ class MediaViewer {
                             if (this.extractionRunId !== runId) return;
                             if (clipVector) {
                                 this.featureCacheStore.putClip(visit, file.path, clipVector);
+                            } else if (this.clipWorkerReady && this.enableClipFeatures) {
+                                this._clipUnreadable.add(file); // the AI sort goes on without its vector
                             }
                         })
                         .catch((err) => {

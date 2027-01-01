@@ -1259,7 +1259,8 @@ describe('handleSortByPrediction lifecycle', () => {
                 { name: 'b.png', path: '/d/b.png' },
             ],
             originalMediaFiles: [],
-            clipVectorsNeedExtraction: () => false,
+            clipCache: new Map(),
+            _clipUnreadable: new WeakSet(),
             featureCache: new Map([
                 ['/d/a.png', new Float32Array(64)],
                 ['/d/b.png', new Float32Array(64)],
