@@ -635,12 +635,12 @@ export class TournamentEngine {
     }
 
     // A completed tournament goes on with `kept` only, after an Apply that moved the rest. removeFile file by file walks
-    // every played pair each time: about two minutes for 24,000 files. Its undo stack goes, as with any untracked removal; returns how many picks.
+    // every played pair each time: about two minutes for 24,000 files. Its undo stack goes, as with any untracked removal.
     retainFiles(kept) {
         const keep = new Set(kept);
         this.files = this.files.filter((f) => keep.has(f));
         this.strategy.retainFiles(keep);
-        return this.clearHistory();
+        this.clearHistory();
     }
 
     isComplete() {

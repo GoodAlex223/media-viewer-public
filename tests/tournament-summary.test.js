@@ -308,7 +308,9 @@ it('a failed Apply says that the picks can no longer be undone', async () => {
     expect(messages(ctx)).toContain('Tournament undo history cleared');
     expect(els.tournamentSummaryUndo.disabled).toBe(true);
 
-    await els.tournamentSummaryApply.onclick(); // the file is still held, and there is nothing left to clear
+    // The file is still held, and only the app's own removals are left: nothing that Undo would have taken back.
+    ctx.tournament.engine.history.push({ kind: 'prune', file: '/open/gone.jpg' });
+    await els.tournamentSummaryApply.onclick();
     expect(messages(ctx).filter((text) => text === 'Tournament undo history cleared')).toHaveLength(1);
 });
 
