@@ -8,6 +8,8 @@ import {
     TournamentEngine,
     SwissStrategy,
     validateTournamentState,
+    movedPaths,
+    rebaseTournamentState,
     InvalidTournamentStateError,
 } from './tournament-engine.js';
 
@@ -116,7 +118,8 @@ export class TournamentManager {
     }
 
     validateStateFile(state, currentFiles) {
-        const stateSet = new Set(state.files);
+        const moved = movedPaths(state.files, currentFiles); // the folder's path changed: those files are still here
+        const stateSet = new Set(state.files.map((f) => moved.get(f) ?? f));
         const currentSet = new Set(currentFiles);
         const removed = [...stateSet].filter((f) => !currentSet.has(f));
         const added = [...currentSet].filter((f) => !stateSet.has(f));
@@ -162,7 +165,8 @@ export class TournamentManager {
     // ORIGINAL file set, then reconcile away files that no longer exist on disk. Files added to
     // the folder since the tournament started are simply ignored. Returns { ok, removedCount }.
     async handleResumeReconciled(state, currentFiles) {
-        this.engine = TournamentEngine.deserialize(state, state.files);
+        const here = rebaseTournamentState(state, currentFiles);
+        this.engine = TournamentEngine.deserialize(here, here.files);
         // A flush with no pick yet would otherwise write this folder's tournament over the last folder's save.
         this._persistFolder = this.host.baseFolderPath;
         const removedCount = this.reconcileWithFiles(currentFiles);

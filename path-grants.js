@@ -8,7 +8,7 @@
 // result only as a yes/no: handlers keep acting on the renderer's ORIGINAL string, because
 // substituting the canonical one would change every path load-folder returns for a folder
 // reached through a junction or spelled in another case, and every path-keyed store
-// (feature/sort/bulk caches, a saved tournament's files) would stop matching.
+// (the feature and sort caches, for two) would stop matching.
 
 const path = require('path');
 const nodeFs = require('fs');

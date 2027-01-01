@@ -157,6 +157,81 @@ describe('TournamentManager.validateStateFile', () => {
     });
 });
 
+// B101 H1: a save holds full paths, so a renamed or moved folder, a new drive letter or another spelling of the folder
+// matched no file, and Continue dropped every pick and then saved the empty tournament over them.
+describe('TournamentManager: a saved tournament whose folder path changed', () => {
+    const OLD = ['D:\\old\\a.jpg', 'D:\\old\\b.jpg', 'D:\\old\\c.jpg', 'D:\\old\\d.jpg', 'D:\\old\\e.jpg'];
+    const NEW = OLD.map((f) => f.replace('D:\\old', 'E:\\new'));
+    const moved = (f) => f.replace('D:\\old', 'E:\\new');
+
+    async function savedAfterPicks(picks) {
+        const tm = new TournamentManager(makeHost(OLD));
+        await tm.handleStartClick('D:\\old', 3);
+        for (let i = 0; i < picks; i++) {
+            const { left, right } = tm.engine.getCurrentPair();
+            tm.engine.recordResult(left, right);
+        }
+        return tm.engine.serialize();
+    }
+
+    it('Continue keeps every pick: wins, byes, the queue and the played pairs follow the files', async () => {
+        const saved = await savedAfterPicks(3); // round 1 (two games and a bye) is over, one game of round 2 played
+        const tm = new TournamentManager(makeHost(NEW));
+        const result = await tm.handleResumeReconciled(saved, NEW);
+
+        expect(result).toEqual({ ok: true, removedCount: 0 });
+        const { files, strategyState: now } = tm.engine.serialize();
+        const was = saved.strategyState;
+        expect(files).toEqual(saved.files.map(moved));
+        expect(now.files).toEqual(was.files.map(moved));
+        expect(now.winCounts).toEqual(was.winCounts.map(([f, n]) => [moved(f), n]));
+        expect(now.byes).toEqual(was.byes.map(moved));
+        expect(now.roundQueue).toEqual(was.roundQueue.map((pair) => pair.map(moved)));
+        expect(now.playedPairs).toEqual(was.playedPairs.map((key) => key.split('|').map(moved).join('|')));
+        expect(was.byes.length).toBeGreaterThan(0); // not vacuous
+        expect(now.gamesPlayed).toBe(3);
+    });
+
+    it('still drops a file that left the folder, and says so in the prompt', async () => {
+        const saved = await savedAfterPicks(1);
+        const current = [...NEW.slice(0, 4), 'E:\\new\\z.jpg']; // e.jpg is gone, z.jpg is new
+        const tm = new TournamentManager(makeHost(current));
+
+        expect(tm.validateStateFile(saved, current)).toEqual({
+            valid: false,
+            removed: ['D:\\old\\e.jpg'],
+            added: ['E:\\new\\z.jpg'],
+        });
+        expect((await tm.handleResumeReconciled(saved, current)).removedCount).toBe(1);
+        expect(tm.engine.files).toEqual(NEW.slice(0, 4));
+        tm.cancelPending();
+    });
+
+    it('the prompt reports nothing removed or added when only the folder moved', async () => {
+        const saved = await savedAfterPicks(0);
+        const tm = new TournamentManager(makeHost(NEW));
+        expect(tm.validateStateFile(saved, NEW)).toEqual({ valid: true, removed: [], added: [] });
+    });
+
+    it('re-keys a played pair whose order changes when only one of its files moves', async () => {
+        const saved = await savedAfterPicks(0);
+        saved.strategyState.playedPairs = ['D:\\old\\a.jpg|D:\\old\\b.jpg'];
+        const current = ['E:\\new\\a.jpg', ...OLD.slice(1)];
+        const tm = new TournamentManager(makeHost(current));
+        await tm.handleResumeReconciled(saved, current);
+        expect(tm.engine.serialize().strategyState.playedPairs).toEqual(['D:\\old\\b.jpg|E:\\new\\a.jpg']);
+    });
+
+    it('never moves two saved files onto one: a planted save cannot pair a file with itself', async () => {
+        const saved = await savedAfterPicks(0);
+        const planted = JSON.parse(JSON.stringify(saved).replaceAll('b.jpg', 'x/a.jpg')); // D:\old\x/a.jpg: the same name
+        const tm = new TournamentManager(makeHost(NEW));
+        await tm.handleResumeReconciled(planted, NEW);
+        expect(tm.engine.files.filter((f) => f === 'E:\\new\\a.jpg')).toHaveLength(1);
+        tm.cancelPending();
+    });
+});
+
 describe('TournamentManager.handleResumeReconciled', () => {
     it('resumes and ignores files added since the tournament started', async () => {
         const host = makeHost(['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg']);

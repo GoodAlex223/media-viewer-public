@@ -99,6 +99,41 @@ export function validateTournamentState(json) {
     return json;
 }
 
+// A save holds full paths, but it travels with its folder: after a rename, a move, another drive letter or another
+// spelling of the folder, none of them is listed, and a resume dropped every file with its picks. A tournament covers one
+// folder, so a saved path that is not listed means the listed file of the same name. Saved path -> listed path, for the
+// saved files that moved; never two onto one, so a planted save cannot make a pair of one file.
+export function movedPaths(savedFiles, currentFiles) {
+    const nameOf = (p) => p.split(/[\\/]/).pop();
+    const byName = new Map(currentFiles.map((f) => [nameOf(f), f]));
+    const taken = new Set(savedFiles); // a saved file that is still listed has taken its own name
+    const moved = new Map();
+    for (const f of savedFiles) {
+        const target = byName.get(nameOf(f));
+        if (target === undefined || taken.has(target)) continue;
+        taken.add(target);
+        moved.set(f, target);
+    }
+    return moved;
+}
+
+// A validated save with its moved files under their listed paths (movedPaths).
+export function rebaseTournamentState(json, currentFiles) {
+    const moved = movedPaths(json.files, currentFiles);
+    if (moved.size === 0) return json;
+    const at = (f) => moved.get(f) ?? f;
+    const s = json.strategyState;
+    const strategyState = {
+        ...s,
+        files: s.files.map(at),
+        winCounts: s.winCounts.map(([f, wins]) => [at(f), wins]),
+        playedPairs: s.playedPairs.map((key) => key.split('|').map(at).sort().join('|')), // _pairKey's form
+        byes: s.byes.map(at),
+        roundQueue: s.roundQueue.map((pair) => pair.map(at)),
+    };
+    return { ...json, files: json.files.map(at), strategyState };
+}
+
 export class SwissStrategy {
     constructor() {
         this.files = [];
