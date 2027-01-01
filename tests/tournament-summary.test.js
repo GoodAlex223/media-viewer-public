@@ -140,3 +140,40 @@ describe('Apply that ends after another folder was opened', () => {
         expect(ctx.switchMode).toHaveBeenCalledWith('single');
     });
 });
+
+describe('Apply with a file that another program holds (C02)', () => {
+    it('the files that moved leave the tournament and the list, and a second Apply finishes', async () => {
+        const ctx = finished(['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg']);
+        const { engine } = ctx.tournament;
+        const tier = engine.getTier('/open/b.jpg');
+        locked.add('/open/b.jpg');
+        await els.tournamentSummaryApply.onclick();
+        expect(engine.files).toEqual(['/open/b.jpg']);
+        expect(ctx.mediaFiles.map((f) => f.name)).toEqual(['b.jpg']);
+        expect(messages(ctx)).toContain('Apply failed: 1 files (EBUSY)');
+        expect(ctx.exitTournamentMode).not.toHaveBeenCalled();
+        await ctx.tournament.flush();
+        expect(globalThis.window.electronAPI.writeTournamentState.mock.lastCall[1].files).toEqual(['/open/b.jpg']);
+
+        locked.clear();
+        await ctx.showTournamentPair(); // the Tournament button
+        await els.tournamentSummaryApply.onclick();
+        expect(messages(ctx).at(-1)).toBe('Moved 1 files into tier folders');
+        expect(disk.has(`/open/_Tier-${tier}/b.jpg`)).toBe(true);
+        expect(ctx.tournament.engine).toBeNull();
+    });
+
+    it('an Apply that main refuses as a whole changes nothing', async () => {
+        const ctx = finished(['a.jpg', 'b.jpg']);
+        globalThis.window.electronAPI.applyTournamentResults.mockResolvedValueOnce({
+            success: false,
+            error: 'Tier folder is a link: _Tier-1',
+            moved: [],
+            failed: [],
+        });
+        await els.tournamentSummaryApply.onclick();
+        expect(ctx.tournament.engine.files).toHaveLength(2);
+        expect(ctx.removeFileFromList).not.toHaveBeenCalled();
+        expect(messages(ctx)).toEqual(['Apply failed: 0 files (Tier folder is a link: _Tier-1)']);
+    });
+});

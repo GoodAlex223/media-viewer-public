@@ -6602,8 +6602,10 @@ class MediaViewer {
                 if (this.baseFolderPath) await this.loadFolder(this.baseFolderPath);
                 await this.switchMode('single');
             } else {
+                for (const path of result.movedPaths ?? []) this.removeFileFromList(path, { dropLabel: true });
+                this.updateFolderInfo();
                 this.showNotification(
-                    `Apply failed: ${result.failed?.length ?? 0} files (${result.error ?? 'unknown'})`,
+                    `Apply failed: ${result.failed?.length ?? 0} files (${result.error ?? result.failed?.[0]?.error ?? 'unknown'})`,
                     'error'
                 );
             }

@@ -80,8 +80,15 @@ export class TournamentManager {
         const applied = this.engine;
         const result = await window.electronAPI.applyTournamentResults(folder, assignments);
         // Only the tournament it applied: another folder can open, and start its own, while main moves the files.
-        if (result.success && this.engine === applied) {
+        if (this.engine !== applied) return result;
+        if (result.success) {
             this.engine = null;
+        } else if (result.failed?.length > 0) {
+            // Main moved the rest. They leave the tournament, or a second Apply would try each again, fail on it and never
+            // finish (AI Pro hub, C02). The caller takes them off the list.
+            const failed = new Set(result.failed.map((f) => f.path));
+            result.movedPaths = applied.files.filter((f) => !failed.has(f));
+            this.reconcileWithFiles(failed);
         }
         return result;
     }
