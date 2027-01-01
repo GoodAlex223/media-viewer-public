@@ -1593,6 +1593,18 @@ class MediaViewer {
         return pair;
     }
 
+    // One file of an undone pair rating back at its own index, and the cursor on it. `lost`: the other one, when it is not
+    // listed. Compare mode shows the file on its own side, never past the last pair (PR #104 review round 1, #6).
+    _reinsertLoneOfPair(back, lost, first) {
+        const plan = CompareQueue.planLoneUndo({ back, lost, first }, this._orderGeneration, this.mediaFiles.length);
+        this.mediaFiles.splice(plan.at, 0, this._fileFromHistory(back));
+        const onRight = back.compareSide === 'right' ? 1 : 0;
+        this.currentIndex = this.isCompareMode
+            ? Math.max(0, Math.min(plan.at - onRight, this.mediaFiles.length - 2))
+            : plan.at;
+        if (plan.pairIndex !== null) this.mlComparePairIndex = plan.pairIndex;
+    }
+
     _fileFromHistory(entry) {
         return {
             name: entry.fileName,
@@ -5311,18 +5323,7 @@ class MediaViewer {
                     } else {
                         const [[lost, error]] = failures;
                         const back = lost === firstMove ? secondMove : firstMove;
-                        const plan = CompareQueue.planLoneUndo(
-                            { back, lost, first: firstMove },
-                            this._orderGeneration,
-                            this.mediaFiles.length
-                        );
-                        this.mediaFiles.splice(plan.at, 0, this._fileFromHistory(back));
-                        // Compare mode shows it on its own side, never past the last pair (PR #104 review round 1, #6).
-                        const onRight = this.isCompareMode && back.compareSide === 'right' ? 1 : 0;
-                        this.currentIndex = this.isCompareMode
-                            ? Math.max(0, Math.min(plan.at - onRight, this.mediaFiles.length - 2))
-                            : plan.at;
-                        if (plan.pairIndex !== null) this.mlComparePairIndex = plan.pairIndex;
+                        this._reinsertLoneOfPair(back, lost, firstMove);
                         this.showError(
                             `Could not restore ${lost.fileName}: ${error.message}. Press Undo to try it again`
                         );
@@ -5346,14 +5347,20 @@ class MediaViewer {
                 try {
                     await this._moveBackFromHistory(undoMove);
 
-                    // Insert file back at current position to maintain order
-                    this.mediaFiles.splice(this.currentIndex, 0, this._fileFromHistory(undoMove));
+                    if (Number.isInteger(undoMove.listIndex)) {
+                        // One file of a pair rating, its partner listed: the other never moved, or came back before it
+                        // (AI Pro hub, C18, C19). At the cursor it landed before its partner.
+                        this._reinsertLoneOfPair(undoMove, {}, undoMove.pairOf ?? undoMove);
+                    } else {
+                        // Insert file back at current position to maintain order
+                        this.mediaFiles.splice(this.currentIndex, 0, this._fileFromHistory(undoMove));
+                    }
 
                     this.restoreFeatureCachesFromHistory(undoMove);
                     this.showNotification(`✅ Restored ${undoMove.fileName}`, 'success');
                     this.updateFolderInfo();
 
-                    // currentIndex already points to the restored file's position
+                    // currentIndex points to the restored file's position
                     await this.showMedia();
                 } catch (error) {
                     console.error('Error undoing move:', error);

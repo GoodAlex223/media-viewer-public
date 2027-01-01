@@ -234,6 +234,7 @@ function withUndoHelpers(method) {
         this._refuseIfFolderLoadInFlight ??= extractMethod('_refuseIfFolderLoadInFlight');
         this._fileFromHistory ??= extractMethod('_fileFromHistory');
         this._reinsertUndonePair ??= extractMethod('_reinsertUndonePair');
+        this._reinsertLoneOfPair ??= extractMethod('_reinsertLoneOfPair');
         const api = globalThis.window?.electronAPI;
         if (api) {
             api.path = { basename: (p) => p.slice(p.lastIndexOf('/') + 1), ...api.path };
@@ -2334,11 +2335,12 @@ describe('handleCancel feature restore', () => {
     });
 
     it('every undo that puts a file back on the list gives it the mtime its history entry recorded (review #6)', () => {
-        // Source check over the list restores (handleCancel's: the single file, the special move's file, a pair undo's
-        // lone file that came back, and the pair's two through _reinsertUndonePair (G2); the tournament's one): each goes
-        // through _fileFromHistory, which carries the mtimeMs.
+        // Source check over the list restores (handleCancel's: the single file, the special move's file, one file of a
+        // pair through _reinsertLoneOfPair, and the pair's two through _reinsertUndonePair (G2); the tournament's one):
+        // each goes through _fileFromHistory, which carries the mtimeMs.
         for (const [name, sites] of [
-            ['handleCancel', 3],
+            ['handleCancel', 2],
+            ['_reinsertLoneOfPair', 1],
             ['_reinsertUndonePair', 2],
             ['handleTournamentUndo', 1],
         ]) {

@@ -1,7 +1,17 @@
 // What is on screen after an action: the real MediaViewer methods on page-harness.js's made-up page. Most of these are
 // the AI Pro hub's checks C13 to C24 (2026-12-30), each red before its repair.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { makeViewer, installPage, removePage, step, fire, finishLoads, pageMedia, screen } from './page-harness.js';
+import {
+    makeViewer,
+    installPage,
+    removePage,
+    step,
+    fire,
+    finishLoads,
+    pageMedia,
+    screen,
+    order,
+} from './page-harness.js';
 import { deferred } from './feature-cache-harness.js';
 import { TournamentEngine, SwissStrategy } from '../tournament-engine.js';
 
@@ -259,5 +269,61 @@ describe('a mode switch while a file is loading (C13, C14)', () => {
         await step(ctx, ctx.switchMode('compare'));
         expect(screen(ctx)).toBe('a.jpg | b.jpg');
         expect(ctx.isLoading).toBe(false);
+    });
+});
+
+describe('the undo of one file of a pair rating puts it back in its own place (C18, C19)', () => {
+    /** Rates the pair on screen with `held` kept by another program, then lets it go. */
+    async function rateWithHeld(ctx, held, rate) {
+        ctx.locked.add(held);
+        await step(ctx, rate(ctx));
+        ctx.locked.clear();
+    }
+
+    it.each([
+        ['the first pair, right file moved', 0, '/open/a.jpg', (ctx) => ctx.handleRightLike(), 'a.jpg | b.jpg'],
+        ['the first pair, left file moved', 0, '/open/b.jpg', (ctx) => ctx.handleLeftLike(), 'a.jpg | b.jpg'],
+        ['the last pair, right file moved', 2, '/open/c.jpg', (ctx) => ctx.handleRightLike(), 'c.jpg | d.jpg'],
+        ['the last pair, left file moved', 2, '/open/d.jpg', (ctx) => ctx.handleLeftLike(), 'c.jpg | d.jpg'],
+    ])('after a rating of which only half went through: %s (C18)', async (_name, currentIndex, held, rate, pair) => {
+        const ctx = await comparing(undefined, { currentIndex });
+        expect(screen(ctx), 'setup').toBe(pair);
+        await rateWithHeld(ctx, held, rate);
+        expect(ctx.moved, 'setup').toHaveLength(1);
+        await step(ctx, ctx.handleCancel());
+        expect(`${order(ctx)}; ${screen(ctx)}`).toBe(`a b c d; ${pair}`);
+    });
+
+    it.each([
+        ['the first pair, right file held', 0, '/dislike/b.jpg', 'a.jpg | b.jpg'],
+        ['the first pair, left file held', 0, '/like/a.jpg', 'a.jpg | b.jpg'],
+        ['the last pair, right file held', 2, '/dislike/d.jpg', 'c.jpg | d.jpg'],
+        ['the last pair, left file held', 2, '/like/c.jpg', 'c.jpg | d.jpg'],
+    ])('after an undo that brought back only one of the two: %s (C19)', async (_name, currentIndex, held, pair) => {
+        const ctx = await comparing(undefined, { currentIndex });
+        await step(ctx, ctx.handleLeftLike());
+        ctx.locked.add(held);
+        await step(ctx, ctx.handleCancel());
+        expect(ctx.mediaFiles, 'setup').toHaveLength(3);
+        ctx.locked.clear();
+        await step(ctx, ctx.handleCancel());
+        expect(`${order(ctx)}; ${screen(ctx)}`).toBe(`a b c d; ${pair}`);
+    });
+
+    it('after a new order it goes to the end: its old place means nothing there', async () => {
+        const ctx = await comparing();
+        await rateWithHeld(ctx, '/open/b.jpg', (c) => c.handleLeftLike());
+        ctx.mediaFiles = ctx.mediaFiles.toReversed(); // d c b
+        ctx._orderGeneration++;
+        await step(ctx, ctx.handleCancel());
+        expect(`${order(ctx)}; ${screen(ctx)}`).toBe('d c b a; b.jpg | a.jpg');
+    });
+
+    it('control: a single-mode move still comes back at the cursor', async () => {
+        const ctx = makeViewer(['a.jpg', 'b.jpg', 'c.jpg'], { currentIndex: 1 });
+        await step(ctx, ctx.showMedia());
+        await step(ctx, ctx.handleLike());
+        await step(ctx, ctx.handleCancel());
+        expect(`${order(ctx)}; ${screen(ctx)}`).toBe('a b c; b.jpg');
     });
 });

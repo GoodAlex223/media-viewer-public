@@ -12,7 +12,7 @@ const REAL = `showMedia showSingleMedia showCompareMedia _retryCompareAfterRemov
     forceVideoCleanup _redrawAfterFailedMove switchToSingleModeUI switchMode _applyModeSwitch _setModeHighlight
     toggleViewMode nextMedia previousMedia handleLike handleDislike moveCurrentFile handleLeftLike handleLeftDislike
     handleRightLike handleRightDislike moveComparePair moveToSpecialFolder handleCancel _moveBackFromHistory
-    _followRestoredFile _reinsertUndonePair _fileFromHistory _captureUndoFields computeAllComparePairs
+    _followRestoredFile _reinsertUndonePair _reinsertLoneOfPair _fileFromHistory _captureUndoFields computeAllComparePairs
     computeValidComparePairs bulkPairKey _takeRenderTicket _renderLost _settleRevokedRender _waitForRenderIdle
     _refuseIfFileOpInFlight _refuseIfFolderLoadInFlight _refuseIfNeedsRegrant _tournamentPromptOpen
     _removeFailedFileByPath removeFailedFile removeFileFromList _bulkPairKeysReferencing getMediaIndex isJxl

@@ -261,6 +261,7 @@ describe('members 3 and 4: a pair undo', () => {
                 }
             }),
             _reinsertUndonePair: vi.fn(() => ({ left: {}, right: {} })),
+            _reinsertLoneOfPair: extract('_reinsertLoneOfPair'),
             _fileFromHistory: (entry) => ({ name: entry.fileName, path: entry.originalPath }),
             restoreFeatureCachesFromHistory: vi.fn(),
             updateFolderInfo: vi.fn(),
