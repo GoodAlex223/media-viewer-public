@@ -101,6 +101,7 @@ the gate on A1 (v2 spec § 12.3). It reads each folder's `.feature_cache.json` a
 ```
 node $P/real-folders.js --pairs <pairs.json> --out <dir>   # [--folds 5] [--repeats 2] [--trials 8]
 node --test $P/real-folders.selftest.js
+node --test $P/known-answers/*.selftest.js   # 17 small cases with their answers worked out by hand
 ```
 
 `<pairs.json>` is `[{ "like": "<folder>", "dislike": "<folder>" }]`, one entry per context, because like and dislike
