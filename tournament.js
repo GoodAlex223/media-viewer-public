@@ -82,6 +82,9 @@ export class TournamentManager {
         // tournament to go on with. And no write may land after the delete, and bring the file back (round 3, #4).
         if (this._persistPending || this.lastWriteFailed) await this.flush();
         await this.waitForWriteTo(folder);
+        if (this.lastWriteFailed) {
+            return { success: false, error: 'its picks could not be saved first, so nothing was moved' };
+        }
         const applied = this.engine;
         const result = await window.electronAPI.applyTournamentResults(folder, assignments);
         // Only the tournament it applied: another folder can open, and start its own, while main moves the files.
@@ -331,7 +334,7 @@ export class TournamentManager {
         }
     }
 
-    // Drop a pending write without writing (used before delete/apply).
+    // Drop a pending write without writing (used before a delete; Apply writes it first).
     cancelPending() {
         if (this._persistTimer) {
             clearTimeout(this._persistTimer);

@@ -143,6 +143,25 @@ describe('TournamentManager.handleApply', () => {
         }
     });
 
+    it('moves nothing when the picks cannot be saved first, and goes on once they can', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const tm = new TournamentManager(makeHost(['a.jpg', 'b.jpg']));
+        await tm.handleStartClick('/test/folder', 1);
+        const { electronAPI } = globalThis.window;
+        electronAPI.writeTournamentState = vi.fn(async () => ({ success: false, error: 'EPERM' }));
+        const pair = tm.engine.getCurrentPair();
+        await tm.handlePairResult(pair.left, pair.right);
+        const refused = await tm.handleApply();
+        expect(refused).toEqual({ success: false, error: 'its picks could not be saved first, so nothing was moved' });
+        expect(electronAPI.applyTournamentResults).not.toHaveBeenCalled();
+        expect(tm.engine.isComplete()).toBe(true);
+
+        electronAPI.writeTournamentState.mockResolvedValue({ success: true });
+        expect((await tm.handleApply()).success).toBe(true);
+        tm.cancelPending();
+        vi.restoreAllMocks();
+    });
+
     it('writes nothing when every pick is saved', async () => {
         const tm = new TournamentManager(makeHost(['a.jpg', 'b.jpg']));
         await tm.handleStartClick('/test/folder', 1);
