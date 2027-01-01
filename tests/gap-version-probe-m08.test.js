@@ -32,6 +32,7 @@ describe('_probeFeatureVersion: one retry only (M08)', () => {
         const ctx = {
             featureWorkerCount: 1,
             featureWorkers: [],
+            featurePendingTasks: new Map(),
             featureCacheStore: { startAutoSave: vi.fn() },
             shutdownFeaturePool: vi.fn(),
             handleFeatureWorkerMessage: vi.fn(),

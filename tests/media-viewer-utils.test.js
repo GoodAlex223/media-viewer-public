@@ -445,6 +445,7 @@ describe('kickoffBackgroundExtractionIfEnabled', () => {
             enableClipFeatures: true,
             mediaFiles: [{ path: 'a' }],
             featureWorkers: [],
+            featurePendingTasks: new Map(),
             clipWorkerReady: false,
             clipModelDownloading: false,
             initializeFeaturePool: vi.fn(),
@@ -3916,6 +3917,7 @@ describe('initializeFeaturePool version probe (G1)', () => {
         return {
             featureWorkerCount: 1,
             featureWorkers: [],
+            featurePendingTasks: new Map(),
             _featureExtractorVersion: 0,
             _probeFeatureVersion,
             shutdownFeaturePool: () => {},
