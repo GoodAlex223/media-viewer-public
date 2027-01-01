@@ -1029,3 +1029,45 @@ describe('TournamentManager.isLoadableState (G1)', () => {
         expect(() => tm.isLoadableState(trap)).toThrow(RangeError);
     });
 });
+
+describe('TournamentManager: a save that failed is still owed (B58)', () => {
+    /** A one-round tournament of a and b, its only pick made, and every save of it failing. */
+    async function finishedOnFullDisk() {
+        const tm = new TournamentManager(makeHost(['a.jpg', 'b.jpg']));
+        await tm.handleStartClick('/test/folder', 1);
+        const write = globalThis.window.electronAPI.writeTournamentState;
+        globalThis.window.electronAPI.logError = vi.fn();
+        write.mockResolvedValue({ success: false, error: 'ENOSPC' });
+        const { left, right } = tm.engine.getCurrentPair();
+        await tm.handlePairResult(left, right);
+        await tm._drain(); // the debounced save
+        expect(tm.lastWriteFailed).toBe(true);
+        write.mockClear();
+        write.mockResolvedValue({ success: true }); // the disk has room again
+        return { tm, write };
+    }
+
+    it('the quit tries it once more', async () => {
+        const { tm, write } = await finishedOnFullDisk();
+        await tm.flushPending();
+        expect(write.mock.calls.map(([folder, state]) => [folder, state.gamesPlayed])).toEqual([['/test/folder', 1]]);
+        await tm.flushPending();
+        expect(write).toHaveBeenCalledOnce(); // and not again once it is saved
+    });
+
+    it('a folder switch tries it once more, for the folder it was made in', async () => {
+        const { tm, write } = await finishedOnFullDisk();
+        tm.host.baseFolderPath = '/other';
+        tm.releaseEngine();
+        expect(write.mock.calls.map(([folder, state]) => [folder, state.gamesPlayed])).toEqual([['/test/folder', 1]]);
+        await tm.waitForWriteTo('/test/folder');
+        expect(tm.engine).toBeNull();
+    });
+
+    it('a save that fails again does not keep the quit waiting', async () => {
+        const { tm, write } = await finishedOnFullDisk();
+        write.mockResolvedValue({ success: false, error: 'ENOSPC' });
+        await tm.flushPending();
+        expect(write).toHaveBeenCalledOnce();
+    });
+});

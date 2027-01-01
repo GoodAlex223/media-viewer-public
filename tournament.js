@@ -266,7 +266,7 @@ export class TournamentManager {
     // to the folder it was made in, from a snapshot taken here, on that folder's chain, so the quit (flushPending)
     // and a resume's read wait for it. Never awaits.
     releaseEngine() {
-        const owed = this._persistPending && this.engine;
+        const owed = (this._persistPending || this.lastWriteFailed) && this.engine; // a failed save is tried once more
         this.cancelPending();
         if (owed) this._startWrite(this._persistFolder, this.engine.serialize());
         this.engine = null;
@@ -297,8 +297,8 @@ export class TournamentManager {
     // What a quit owes: a queued or running write to any folder, and nothing else. flush() forces a write of the
     // engine as it stands.
     async flushPending() {
-        if (this._persistPending) {
-            await this.flush();
+        if (this._persistPending || this.lastWriteFailed) {
+            await this.flush(); // a completed tournament gets no leave prompt, so a failed last save went unsaid (B58)
         }
         while (this._writes.size > 0) {
             await Promise.all(this._writes.values());
