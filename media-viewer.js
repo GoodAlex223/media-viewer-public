@@ -5466,11 +5466,17 @@ class MediaViewer {
             if (this.mediaFiles.length > 0) {
                 const idx = target ? this.mediaFiles.findIndex((f) => f.path === target.path) : -1;
                 this.currentIndex = idx >= 0 ? idx : 0;
+                // A render still in flight is the old mode's: it may not draw, and its flags may not hold up this one. It
+                // left an empty screen that refused every key, or one file on screen and the cursor on another (C13, C14).
+                this._renderTicket = null;
                 this.showMedia();
             }
         } else if (mode === 'compare') {
             if (this.isTournamentMode) this.exitTournamentMode();
-            if (!this.isCompareMode) await this.toggleViewMode();
+            if (!this.isCompareMode) {
+                this._renderTicket = null; // as above
+                await this.toggleViewMode();
+            }
         } else if (mode === 'tournament') {
             if (this.isCompareMode) this.switchToSingleModeUI();
             await this.enterTournamentMode();

@@ -212,3 +212,52 @@ describe('Tournament mode takes no pick for a pair that is not on screen yet (C0
         expect(ctx.tournament.engine.getTier('/open/f4.jpg')).toBe(1);
     });
 });
+
+describe('a mode switch while a file is loading (C13, C14)', () => {
+    it.each([
+        ['before its element is on the page', 50],
+        ['while its picture loads', 200],
+    ])('Single to Compare, pressed %s, draws the pair, and Next works', async (_name, pressedAfter) => {
+        const ctx = makeViewer(['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg']);
+        await step(ctx, ctx.showMedia());
+        ctx.nextMedia(); // b.jpg: its render waits 150 ms before it puts the picture on the page
+        await vi.advanceTimersByTimeAsync(pressedAfter);
+        expect(ctx.isLoading, 'setup').toBe(true);
+        await step(ctx, ctx.switchMode('compare'), 400);
+        expect(screen(ctx)).toBe('a.jpg | b.jpg');
+        ctx.nextMedia();
+        await step(ctx);
+        expect(screen(ctx)).toBe('c.jpg | d.jpg');
+        expect(pageMedia(ctx)).toHaveLength(2);
+    });
+
+    it('Compare to Single draws the left file of the pair, so a like moves the file on screen', async () => {
+        const ctx = makeViewer(['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg'], { isCompareMode: true, currentIndex: 2 });
+        ctx.showMedia();
+        await vi.advanceTimersByTimeAsync(100);
+        expect(ctx.isLoading, 'setup').toBe(true);
+        await step(ctx, ctx.switchMode('single'));
+        expect(screen(ctx)).toBe('c.jpg');
+        await step(ctx, ctx.handleLike());
+        expect(ctx.moved).toEqual(['c.jpg']);
+    });
+
+    it('Single pressed again while a picture loads draws the file the cursor went to', async () => {
+        const ctx = makeViewer(['a.jpg', 'b.jpg', 'c.jpg']);
+        await step(ctx, ctx.showMedia());
+        ctx.nextMedia();
+        await vi.advanceTimersByTimeAsync(200);
+        await step(ctx, ctx.switchMode('single'));
+        expect(screen(ctx)).toBe(ctx.mediaFiles[ctx.currentIndex].name);
+        expect(pageMedia(ctx)).toHaveLength(1);
+    });
+
+    it('Compare pressed again while its pair loads leaves the pair to finish', async () => {
+        const ctx = makeViewer(['a.jpg', 'b.jpg', 'c.jpg'], { isCompareMode: true });
+        ctx.showMedia();
+        await vi.advanceTimersByTimeAsync(100);
+        await step(ctx, ctx.switchMode('compare'));
+        expect(screen(ctx)).toBe('a.jpg | b.jpg');
+        expect(ctx.isLoading).toBe(false);
+    });
+});
