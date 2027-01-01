@@ -8496,7 +8496,8 @@ class MediaViewer {
 
         // Extract from displayed media elements directly (faster than loading from disk)
         for (const { file, media, side } of filesToExtract) {
-            if (media && (media.complete || media.readyState >= 2)) {
+            // An <img> with no picture yet (a JPEG XL file still decoding) is complete too, and reads as black (C11)
+            if (media && ((media.complete && media.naturalWidth > 0) || media.readyState >= 2)) {
                 try {
                     const features = await this.extractFeaturesFromMediaElement(media);
                     if (features && this.featureCacheStore.putFeature(visit, file.path, features)) {

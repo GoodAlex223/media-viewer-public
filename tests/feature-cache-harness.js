@@ -567,7 +567,7 @@ export async function openFolder(main, host, folder, files) {
 /** The user views mediaFiles[index]: its image is on screen, and the render's priority extraction runs. */
 export async function view(host, index) {
     host.currentIndex = index;
-    host.currentMedia = { complete: true };
+    host.currentMedia = { complete: true, naturalWidth: 1 };
     await host.prioritizeDisplayedFilesExtraction();
 }
 
