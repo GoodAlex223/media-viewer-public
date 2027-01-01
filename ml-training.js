@@ -953,6 +953,7 @@ export class MlTrainingManager {
             const cached = await this._readCachedModel(fingerprint);
             if (cached && !signal?.aborted) {
                 this.onProgress({ phase: 'Loading cached model…' });
+                this.sessionFingerprint = this.sessionStats = null; // as before the training below
                 const loaded = await this._safeLoadModelState(cached.modelState, fingerprint, cached.stats);
                 if (loaded) {
                     this.sessionFingerprint = fingerprint;
@@ -998,6 +999,9 @@ export class MlTrainingManager {
 
         this.onProgress({ phase: 'Training model…' });
         const seed = seedFromFingerprint(fingerprint);
+        // From here the worker no longer holds the session's model. A run that may not be cached left the record standing, and
+        // a return to the earlier set then ranked with this run's model (AI Pro hub, B124 C08).
+        this.sessionFingerprint = this.sessionStats = null;
         const tTrain = this._now();
         const { stats, modelState } = await this.trainModel(likedFeatures, dislikedFeatures, seed);
         perf.trainMs = this._now() - tTrain;
