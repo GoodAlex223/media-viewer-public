@@ -81,6 +81,7 @@ export class TournamentManager {
         const result = await window.electronAPI.applyTournamentResults(folder, assignments);
         // Only the tournament it applied: another folder can open, and start its own, while main moves the files.
         if (this.engine !== applied) return result;
+        if (!result.success) this._schedulePersist(folder); // cancelPending may have dropped the last pick's save
         if (result.success) {
             this.engine = null;
         } else if (result.failed?.length > 0) {

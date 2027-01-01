@@ -205,3 +205,29 @@ describe("the summary's Undo", () => {
         expect(ctx.showTournamentPair).toHaveBeenCalledOnce();
     });
 });
+
+describe('Apply that fails keeps the last pick (B67)', () => {
+    it.each([
+        ['one file is held', () => locked.add('/open/b.jpg')],
+        [
+            'main refuses as a whole',
+            () =>
+                globalThis.window.electronAPI.applyTournamentResults.mockResolvedValueOnce({
+                    success: false,
+                    error: 'Tier folder is a link: _Tier-1',
+                    failed: [],
+                }),
+        ],
+        ['no file could be moved', () => ['/open/a.jpg', '/open/b.jpg'].forEach((p) => locked.add(p))],
+    ])('the pick that Apply took out of the queue is saved after all: %s', async (_name, fail) => {
+        const ctx = finished(['a.jpg', 'b.jpg']);
+        ctx.tournament._schedulePersist('/open'); // the last pick, still in the debounce
+        fail();
+        await els.tournamentSummaryApply.onclick();
+        const write = globalThis.window.electronAPI.writeTournamentState;
+        expect(write, 'setup').not.toHaveBeenCalled();
+        await ctx.tournament.flushPending(); // the quit
+        expect(write).toHaveBeenCalledOnce();
+        expect(write.mock.lastCall[1].gamesPlayed).toBe(1);
+    });
+});
