@@ -1768,8 +1768,8 @@ class MediaViewer {
         this.signalUserActivity();
 
         if (this.isCompareMode) {
-            // In ML sorted mode, navigate through pairs by score
-            if (this.isSortedByPrediction) {
+            // In ML sorted mode, navigate through pairs by score, while showCompareMedia draws them so (AI Pro hub, C23)
+            if (this.isSortedByPrediction && this.predictionScores.size >= 2) {
                 const maxPairIndex = Math.max(0, this.computeValidComparePairs().length - 1);
                 this.mlComparePairIndex = Math.min(this.mlComparePairIndex + 1, maxPairIndex);
             } else {
@@ -1799,8 +1799,8 @@ class MediaViewer {
         this.signalUserActivity();
 
         if (this.isCompareMode) {
-            // In ML sorted mode, navigate through pairs by score
-            if (this.isSortedByPrediction) {
+            // In ML sorted mode, navigate through pairs by score (as nextMedia)
+            if (this.isSortedByPrediction && this.predictionScores.size >= 2) {
                 this.mlComparePairIndex = Math.max(this.mlComparePairIndex - 1, 0);
             } else {
                 // Regular mode: two files back; the first pair before the wrap, so the first file shows (G2)

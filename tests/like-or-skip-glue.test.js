@@ -184,7 +184,11 @@ describe('nextMedia records a skip on the AI order (spec § 5)', () => {
     });
 
     it('records nothing in compare mode', () => {
-        const ctx = navCtx({ isCompareMode: true });
+        const predictionScores = new Map([
+            ['/a', 1],
+            ['/b', 0],
+        ]);
+        const ctx = navCtx({ isCompareMode: true, predictionScores });
         nextMedia.call(ctx);
         expect(ctx.likeOrSkip.skipped.size).toBe(0);
     });

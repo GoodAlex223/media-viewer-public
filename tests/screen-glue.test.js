@@ -498,3 +498,30 @@ describe('Remove on the notice of a file that could not be loaded', () => {
         expect(screen(ctx)).toBe('a.jpg');
     });
 });
+
+describe('Next and Previous in the AI order of Compare mode (C23)', () => {
+    const scored = (...pairs) => new Map(pairs.map(([name, score]) => [`/open/${name}.jpg`, score]));
+    const LETTERS = ['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg', 'e.jpg', 'f.jpg'];
+    const inAiOrder = (predictionScores) => comparing(LETTERS, { isSortedByPrediction: true, predictionScores });
+
+    it.each([
+        ['Next', (ctx) => ctx.nextMedia(), 'c.jpg | d.jpg'],
+        ['Previous', (ctx) => ctx.previousMedia(), 'e.jpg | f.jpg'],
+    ])('%s moves on with fewer than two scored files left, when the pairs follow the list', async (_name, go, seen) => {
+        const ctx = await inAiOrder(scored(['a', 0.9]));
+        expect(screen(ctx), 'setup').toBe('a.jpg | b.jpg');
+        go(ctx);
+        await step(ctx);
+        expect(screen(ctx)).toBe(seen);
+    });
+
+    it('control: with two scored files, Next shows the next AI pair', async () => {
+        const ctx = await inAiOrder(scored(['a', 0.1], ['b', 0.9], ['c', 0.8], ['d', 0.2]));
+        const first = screen(ctx);
+        ctx.nextMedia();
+        await step(ctx);
+        expect(screen(ctx)).not.toBe(first);
+        expect(ctx.mlComparePairIndex).toBe(1);
+        expect(ctx.currentIndex).toBe(0);
+    });
+});
