@@ -241,6 +241,14 @@ describe('a file that CLIP cannot read (H1)', () => {
         expect(asked).toHaveBeenCalledTimes(3);
     });
 
+    it("is tried by the sort itself, however often the similarity sort's extraction failed on it", async () => {
+        const { ctx, clipAsked } = await sortTimes(0);
+        for (let i = 0; i < 2; i++) await ctx.startBackgroundFeatureExtraction();
+        await vi.waitFor(() => expect(clipAsked).toHaveBeenCalledTimes(2));
+        await handleSortByPrediction.call(ctx);
+        expect(clipAsked).toHaveBeenCalledTimes(3);
+    });
+
     it('is not taken for unreadable by a run with CLIP off', async () => {
         const { ctx } = await sortTimes(2, { cached: ['a.jpg'], enableClipFeatures: false });
         expect(ctx._clipFailures.has(ctx.mediaFiles[1])).toBe(false);

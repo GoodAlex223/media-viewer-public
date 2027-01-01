@@ -9281,8 +9281,8 @@ class MediaViewer {
                             if (this.extractionRunId !== runId) return;
                             if (clipVector) {
                                 this.featureCacheStore.putClip(visit, file.path, clipVector);
-                            } else if (this.clipWorkerReady && this.enableClipFeatures) {
-                                this._clipFailures.set(file, (this._clipFailures.get(file) ?? 0) + 1); // see the AI sort
+                            } else if (this.extractionProgressSink && this.clipWorkerReady && this.enableClipFeatures) {
+                                this._clipFailures.set(file, (this._clipFailures.get(file) ?? 0) + 1); // the AI sort's try
                             }
                         })
                         .catch((err) => {
