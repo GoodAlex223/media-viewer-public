@@ -8884,7 +8884,15 @@ class MediaViewer {
             this.featureWorkers[workerIndex] = newWorker;
             console.log(`Feature worker ${workerIndex} respawned`);
 
-            this.dispatchNextFeatureTask();
+            // The file it held fails as any other does, with the same retries. Its promise never settled, so the extraction
+            // run, and an AI sort waiting for it, hung until a restart (AI Pro hub, B88).
+            const held = [...this.featurePendingTasks.values()].find((task) => task.workerIndex === workerIndex);
+            if (held) {
+                const message = 'feature worker crashed';
+                this.handleFeatureWorkerMessage(workerIndex, { type: 'error', id: held.id, message });
+            } else {
+                this.dispatchNextFeatureTask();
+            }
         } catch (err) {
             console.error(`Failed to respawn feature worker ${workerIndex}:`, err);
         }
@@ -8955,6 +8963,7 @@ class MediaViewer {
 
         const task = this.featureTaskQueue.shift();
         availableWorker.busy = true;
+        task.workerIndex = this.featureWorkers.indexOf(availableWorker);
 
         this.featurePendingTasks.set(task.id, task);
 
