@@ -155,17 +155,19 @@ export class TournamentManager {
         if (!this.engine) return 0;
         const currentSet = new Set(currentFiles);
         const removed = this.engine.files.filter((f) => !currentSet.has(f));
-        for (const f of removed) {
-            this.engine.removeFile(f);
-        }
         if (removed.length > 0) {
-            // The prune loop above stays UNTRACKED on purpose: {trackUndo:true} per file would
+            // The prune loop below stays UNTRACKED on purpose: {trackUndo:true} per file would
             // push an O(n) strategy.serialize() snapshot each, and a bulk reconcile can drop
             // hundreds at once — that is the CW-T/PR #55 24k perf win, undone. Instead drop the
             // whole session-only stack once, in O(1). Undoing PAST an untracked removal would
             // otherwise restore engine.files from a stale filesSnapshot but not strategy state,
             // stranding the file at Tier-0.
             const droppedUndo = this.engine.clearHistory();
+            if (this.engine.isComplete()) {
+                this.engine.retainFiles(this.engine.files.filter((f) => currentSet.has(f)));
+            } else {
+                for (const f of removed) this.engine.removeFile(f);
+            }
             if (droppedUndo > 0) {
                 this.host.showNotification(
                     `${removed.length} file${removed.length === 1 ? '' : 's'} left the folder — ` +

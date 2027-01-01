@@ -1019,6 +1019,40 @@ describe('TournamentManager progress + breakdown text', () => {
 });
 
 describe('TournamentManager.reconcileWithFiles', () => {
+    it('takes them out of the pairs still to come of a tournament that goes on', () => {
+        const paths = ['a', 'b', 'c', 'd', 'e', 'f'].map((name) => `/test/folder/${name}.jpg`);
+        const tm = new TournamentManager(makeHost(paths));
+        tm.engine = new TournamentEngine(paths, new SwissStrategy(), { rounds: 2 });
+        const left = paths.slice(1);
+        expect(tm.reconcileWithFiles(left)).toBe(1);
+        const met = new Set();
+        for (let pair; (pair = tm.engine.getCurrentPair()); ) {
+            met.add(pair.left).add(pair.right);
+            tm.engine.recordResult(pair.left, pair.right);
+        }
+        expect([...met].sort()).toEqual(left);
+        tm.cancelPending();
+    });
+
+    // An Apply cut short by a close leaves thousands of moved files. One by one, 5,000 of them took several seconds.
+    it('takes the files of a completed tournament out in one pass, and keeps the wins of the rest', () => {
+        const paths = Array.from({ length: 6000 }, (_, i) => `/test/folder/${i}.jpg`);
+        const tm = new TournamentManager(makeHost(paths));
+        tm.engine = new TournamentEngine(paths, new SwissStrategy(), { rounds: 3 });
+        for (let pair; (pair = tm.engine.getCurrentPair()); ) tm.engine.recordResult(pair.left, pair.right);
+        const left = paths.slice(0, 1000);
+        const tiers = left.map((p) => tm.engine.getTier(p));
+        const start = performance.now();
+        expect(tm.reconcileWithFiles(left)).toBe(5000);
+        expect(performance.now() - start).toBeLessThan(1000);
+        expect(tm.engine.files).toEqual(left);
+        expect(left.map((p) => tm.engine.getTier(p))).toEqual(tiers);
+        expect(new Set(tiers).size).toBeGreaterThan(1);
+        expect(tm.engine.isComplete()).toBe(true);
+        expect(tm.host.showNotification.mock.calls[0][0]).toContain('tournament undo history cleared');
+        tm.cancelPending();
+    });
+
     it('prunes engine files absent from currentFiles and returns the count', async () => {
         const host = makeHost(['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg']);
         const tm = new TournamentManager(host);
