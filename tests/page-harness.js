@@ -19,7 +19,7 @@ const REAL = `showMedia showSingleMedia showCompareMedia _retryCompareAfterRemov
     revokeJxlObjectURLs showNotification showError showLoadingSpinner hideLoadingSpinner exitTournamentMode showDropZone
     showEmptyStateWithUndo showTournamentPair _runTournamentRenderLoop _renderTournamentPairOnce
     _pruneUnlistedEngineFiles showTournamentPairFast _buildTournamentSide _skipFailedTournamentFile
-    _attachTournamentFailureListener _tournamentPairPending _tournamentPickFromSide handleTournamentPick
+    _attachTournamentFailureListener _tournamentPickFromSide handleTournamentPick
     handleTournamentDraw handleTournamentSpecial handleTournamentUndo`.split(/\s+/);
 const STUBS = `updateCompareUndoButton updateBulkRateButtonsVisibility updateDislikeSkippedButton _updateResortChip
     updateSortPredictionButton stopJxlAnimation fitMediaToScreen updateBasicFileInfo updateFileInfoWithDimensions

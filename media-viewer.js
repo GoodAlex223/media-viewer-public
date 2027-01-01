@@ -1945,6 +1945,7 @@ class MediaViewer {
 
         // Shared by all three modes; see moveCurrentFile for why a second file action is refused.
         if (this.isLoading || this._fileOpInFlight || this._folderLoadInFlight || this._tournamentPromptOpen()) return;
+        if (this.isTournamentMode && !this._bothSidesLoaded()) return; // as a pick: _tournamentPickFromSide
         // Before the pane/video cleanup below (G1 re-pick, review C1).
         if (this._refuseIfNeedsRegrant(['special'], 'move')) return;
         this.signalUserActivity();
@@ -6331,7 +6332,7 @@ class MediaViewer {
         if (!this.isTournamentMode || this.isLoading || !this.tournament.engine) return;
         this.signalUserActivity();
         const pair = this.tournament.engine.getCurrentPair();
-        if (!pair) return;
+        if (!pair || !this._bothSidesLoaded()) return;
         try {
             await this.tournament.handlePairDraw(pair.left, pair.right, outcome);
             // Confirmation toast lives INSIDE the try: only show "recorded" after the
@@ -6684,9 +6685,12 @@ class MediaViewer {
         }
     }
 
+    // No pick, draw or special move until the engine's pair is on screen: it would act on files the user has not seen (AI
+    // Pro hub, C01). From the render's teardown until both sides have loaded, _bothSidesLoaded says no. Undo is not held:
+    // it acts on the last action.
     async _tournamentPickFromSide(winnerSide) {
         const pair = this.tournament.engine?.getCurrentPair();
-        if (!pair) return;
+        if (!pair || !this._bothSidesLoaded()) return;
         const winner = winnerSide === 'left' ? pair.left : pair.right;
         const loser = winnerSide === 'left' ? pair.right : pair.left;
         await this.handleTournamentPick(winner, loser);

@@ -4920,6 +4920,7 @@ describe('tournament isLoading guards (Fix 2)', () => {
             showRatingConfirmations: false,
             signalUserActivity: vi.fn(),
             showNotification: vi.fn(),
+            _bothSidesLoaded: () => true,
             showTournamentPair: vi.fn(async () => {}),
             tournament: {
                 engine: { getCurrentPair: () => ({ left: 'L', right: 'R' }) },

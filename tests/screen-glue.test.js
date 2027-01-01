@@ -133,3 +133,82 @@ describe('a picture beside a JPEG XL file (C16)', () => {
         expect(screen(ctx)).toBe('a.jpg | b.jxl');
     });
 });
+
+describe('Tournament mode takes no pick for a pair that is not on screen yet (C01)', () => {
+    const FOUR = ['f0.jpg', 'f1.jpg', 'f2.jpg', 'f3.jpg'];
+    const PAIRS = [
+        ['f0.jpg', 'f1.jpg'],
+        ['f2.jpg', 'f3.jpg'],
+    ];
+    const picks = (ctx) => ctx.tournament.engine.history.length;
+    const ACTIONS = [
+        ['a like', (ctx) => ctx.handleLeftLike()],
+        ['a dislike', (ctx) => ctx.handleRightDislike()],
+        ['a draw', (ctx) => ctx.handleTournamentDraw('win')],
+        ['a special move', (ctx) => ctx.handleTournamentSpecial('left')],
+    ];
+
+    it.each(ACTIONS)('%s pressed while the next pair is still loading does nothing', async (_name, press) => {
+        const ctx = await inTournament(FOUR, PAIRS);
+        await ctx.handleLeftLike(); // its render has ended; the two pictures have not loaded
+        expect(screen(ctx), 'setup').toBe('empty | empty');
+        press(ctx);
+        await vi.advanceTimersByTimeAsync(100);
+        fire(ctx.leftMedia, 'load');
+        press(ctx); // one side is not a pair
+        await vi.advanceTimersByTimeAsync(100);
+        expect(picks(ctx)).toBe(1);
+        expect(ctx.moved).toEqual([]);
+        expect(screen(ctx)).toBe('f2.jpg | empty');
+    });
+
+    it.each(ACTIONS)('control: %s counts once the pair is on screen', async (_name, press) => {
+        const ctx = await inTournament(FOUR, PAIRS);
+        await step(ctx, ctx.handleLeftLike());
+        await step(ctx, press(ctx));
+        expect(picks(ctx)).toBe(2);
+    });
+
+    it.each(ACTIONS)(
+        '%s pressed while a JPEG XL file of the next pair is decoding does nothing',
+        async (_name, press) => {
+            const decoding = deferred();
+            const ctx = await inTournament(['f0.jpg', 'f1.jpg', 'f2.jxl', 'f3.jpg'], [PAIRS[0], ['f2.jxl', 'f3.jpg']], {
+                decodeJxl: vi.fn(() => decoding.promise),
+            });
+            const first = ctx.handleLeftLike();
+            await vi.advanceTimersByTimeAsync(10);
+            fire(ctx.rightMedia, 'load'); // the other side is ready first
+            press(ctx);
+            await vi.advanceTimersByTimeAsync(100);
+            decoding.resolve({ frames: [{}] });
+            await step(ctx, first);
+            expect(picks(ctx)).toBe(1);
+            expect(ctx.moved).toEqual([]);
+            expect(screen(ctx)).toBe('b.jxl | f3.jpg');
+        }
+    );
+
+    it('a second press while the videos of the pair before are still being closed does nothing', async () => {
+        const ctx = await inTournament(['f0.mp4', 'f1.mp4', 'f2.jpg', 'f3.jpg'], [['f0.mp4', 'f1.mp4'], PAIRS[1]]);
+        ctx.handleLeftLike();
+        await vi.advanceTimersByTimeAsync(10);
+        ctx.handleLeftLike(); // a double click
+        await step(ctx);
+        expect(picks(ctx)).toBe(1);
+        expect(screen(ctx)).toBe('f2.jpg | f3.jpg');
+    });
+
+    it('a pick works again after a pair whose file could not be loaded', async () => {
+        const ctx = await inTournament(
+            ['f0.jpg', 'f1.jpg', 'f2.jpg', 'f3.jpg', 'f4.jpg', 'f5.jpg'],
+            [...PAIRS, ['f4.jpg', 'f5.jpg']]
+        );
+        await ctx.handleLeftLike();
+        fire(ctx.leftMedia, 'error'); // f2.jpg is skipped
+        await step(ctx, null, 50);
+        expect(screen(ctx), 'setup').toBe('f4.jpg | f5.jpg');
+        await step(ctx, ctx.handleLeftLike());
+        expect(ctx.tournament.engine.getTier('/open/f4.jpg')).toBe(1);
+    });
+});
