@@ -21,7 +21,7 @@
 - [x] 5. B139, six old backlog entries
 - [x] 6. B163, 16 tests
 - [x] 7. The rest: mutant rounds 5 to 17 (rows A88, A106, A107, A111, A116, A121, B47, B65, B88, B89, B92, B93, B135), reviews (B51, B58, B67), reports (A67, A98 with B9, B22, B23, B31 with B83, B32 with B81, B43)
-- [ ] 8. Backlog, closed copies in `docs/ai-pro/`, a full unit and E2E run, code review, the summary with all questions
+- [x] 8. Backlog, closed copies in `docs/ai-pro/`, a full unit and E2E run, code review, the summary with all questions
 
 ## 3. Rulings
 
@@ -72,10 +72,13 @@ Reported, not repaired (too big, or it changes how the app works):
 - 2027-01-01: full E2E run before the last two test commits, hidden, one worker: 313 passed, 8 skipped, 1 failed (`app-protocol.test.js` "F12 opens DevTools", the known flake; the file passed alone right after).
 - 2027-01-01: B58 and B67 were read by a helper; what was acted on was checked first-hand. B51 was checked here (two repairs, six backlog entries); B66 was skimmed against January's plan (one point for the to-do entry). All 35 results have a closed copy now.
 - 2027-01-01: first `/code-review medium` on the whole branch: five findings, all five hold. Two were faults of this batch's own repairs: an undone bulk label came back with a move that waits at the bottom of the history, and a failed Apply on a large folder froze the window (measured: 8 s for 6,000 files, growing with the square). Repaired with the two smaller ones (the summary after a failed Apply, a file CLIP cannot read); the fifth, the missing index rows, is in `docs/README.md`.
-- **Left**: a second `/code-review medium` on what changed since the first; the full E2E run once more; the summary with all questions.
+- 2027-01-01: full E2E run (hidden, one worker) at `0cfdf50`: 315 passed, 8 skipped, none failed.
+- 2027-01-01: second `/code-review medium`, on the repairs of the first: four findings, all four hold, three of them in those repairs. Repaired: Escape from the summary takes it off the screen (an older fault, which a failed Apply now led to), a failed Apply reopens the summary only for its own tournament, a file CLIP could not read gets a second try and is tried again after a reset, and the cleared undo history is said. The five E2E files they touch: 29 passed.
+- 2027-01-01: third and last `/code-review medium`, on the repairs of the second: five findings, all five hold, and one was serious: with the summary gone, Escape during a running Apply let the next like move another file than the one on screen. Apply is now a file action, as the moves are, so Escape, a folder change and an Undo wait for it. Also repaired: the tournament's own Undo after its special move was undone in Single mode, a notice about an undo history that held nothing, and a file CLIP could not read counts only the AI sort's own tries.
+- 2027-01-01: last runs on the finished code (`0992438`): 4,218 unit tests passed, 1 skipped; full E2E, hidden, one worker: 315 passed, 8 skipped, none failed. The summary with all questions goes to the user; the branch waits on this PC for the answers.
 
 ## 5. Questions for the user
 
-Collected in § 3's "Pick" column, and the line ceilings: this batch adds lines to `media-viewer.js` and to the renderer as a whole, and both ceilings are full: `media-viewer.js` 9,935 to 10,029 lines, the renderer as a whole 17,295 to 17,442. A push needs both raised.
+Collected in § 3's "Pick" column, and the line ceilings: this batch adds lines to `media-viewer.js` and to the renderer as a whole, and both ceilings are full: `media-viewer.js` 9,935 to 10,061 lines, the renderer as a whole 17,295 to 17,494. A push needs both raised.
 
 ## 6. Future Improvements
