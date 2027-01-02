@@ -196,7 +196,9 @@ export class MlTrainingManager {
      * featureCache/clipCache/featureMetadata, which belong to the source folder and are
      * persisted by its own store (feature-cache-store.js).
      *
-     * Returns `{ entries, diskCount, aborted, unreadable }`. `unreadable` is main's third kind of
+     * Returns `{ entries, diskCount, aborted, unreadable, gen, whole }`. `gen` is main's count of the
+     * writes to this file, which the save sends back as its basis. `whole` is true when the read got
+     * every entry main has, or there was nothing to get. `unreadable` is main's third kind of
      * failed open (spec my call 2): the file exists but could not be read, as opposed to no file or
      * a corrupt one. The caller still extracts everything; main then saves only a copy that covers
      * the folder. `aborted` is true only when the load loop
@@ -236,15 +238,19 @@ export class MlTrainingManager {
 
         const release = await this.cacheIo.acquireLock();
         let diskCount = 0;
+        let received = 0;
         let aborted = false;
+        let gen;
         try {
             const opened = await this.cacheIo.open(folderPath);
+            gen = opened?.gen;
             if (!opened?.success) {
-                return { entries, diskCount: 0, aborted: false, unreadable: !!opened?.unreadable };
+                const whole = !!(opened?.notFound || opened?.corrupt);
+                return { entries, diskCount: 0, aborted: false, unreadable: !!opened?.unreadable, gen, whole };
             }
             if (expectedVersion !== undefined && opened.version !== expectedVersion) {
                 await this.cacheIo.close();
-                return { entries, diskCount: 0, aborted: false, unreadable: false };
+                return { entries, diskCount: 0, aborted: false, unreadable: false, gen, whole: true };
             }
             diskCount = opened.count || 0;
             const report =
@@ -259,6 +265,7 @@ export class MlTrainingManager {
                     break;
                 }
                 const chunk = await this.cacheIo.chunk(offset, CHUNK_SIZE);
+                received += (chunk.names || chunk.entries || []).length;
                 report?.(Math.min(offset + CHUNK_SIZE, diskCount));
                 if (chunk.vecBuf) {
                     // Binary shape: .slice() gives each entry its own compact 64/512 copy --
@@ -307,12 +314,13 @@ export class MlTrainingManager {
         } finally {
             release();
         }
-        return { entries, diskCount, aborted, unreadable: false };
+        return { entries, diskCount, aborted, unreadable: false, gen, whole: received === diskCount };
     }
 
     /**
-     * Persist one training folder's vectors. Returns false when the shrink guard or main refused, or the
-     * write failed.
+     * Persist one training folder's vectors. Returns true only when they were written: false when the shrink
+     * guard or main refused, or the write failed, and null when main refused because someone else wrote the
+     * file after the read that answered `basisGen` (`stale`), so the caller can merge and try again.
      * @param {number} diskCount entries last seen on disk FOR THIS FOLDER — the guard is
      *   per-cache, so a legitimately small like folder cannot be blocked by a large dislike one.
      * @param {number} [scanCount=Infinity] file count from the live folder scan this save
@@ -328,7 +336,13 @@ export class MlTrainingManager {
      * [key, value] pair (`for (const [key, value] of entries)`) -- a flat {name, ...} object is
      * not iterable and throws. Mirrors feature-cache-store.js's `batch.push([name, entry])`.
      */
-    async _saveVectorCache(folderPath, entries, diskCount, scanCount = Infinity, { readFailed = false } = {}) {
+    async _saveVectorCache(
+        folderPath,
+        entries,
+        diskCount,
+        scanCount = Infinity,
+        { readFailed = false, basisGen } = {}
+    ) {
         if (!folderPath || !entries || entries.size === 0) return false;
 
         // DATA-LOSS GUARD: never replace a substantially populated on-disk cache with a
@@ -357,6 +371,7 @@ export class MlTrainingManager {
                 featureDim: FEATURE_DIM,
                 clipDim: CLIP_DIM,
                 fileCount: scanCount,
+                basisGen,
             });
             if (!opened?.success) return false;
 
@@ -391,7 +406,7 @@ export class MlTrainingManager {
             const closed = await this.cacheIo.writeClose();
             if (closed?.refused) {
                 this._reportRefusal(folderPath, closed, { readFailed });
-                return false;
+                return closed.refused === 'stale' ? null : false;
             }
             if (!closed?.success) throw new Error(closed?.error || 'write-close failed');
             return true;
@@ -415,7 +430,8 @@ export class MlTrainingManager {
     /**
      * Main refused a training folder's save (spec § 7.3): it never read this file and the write does not cover
      * the folder, or the write would shrink the file past the renderer's own rule. The cache on disk is unchanged.
-     * Logged every time; shown once per folder per session.
+     * Logged every time; shown once per folder per session. A `stale` refusal is only logged: the file holds newer
+     * work than this save, so nothing on disk was lost, and what training extracted is extracted again.
      */
     _reportRefusal(folderPath, { refused, seen, written }, { readFailed = false } = {}) {
         // After a failed read, `unseen` means the copy does not cover the folder (a file failed extraction, or CLIP
@@ -426,7 +442,7 @@ export class MlTrainingManager {
             `Feature-cache save refused by main (${refused}) for ${folderPath}: seen ${seen}, written ${written}` +
                 (afterFailedRead ? ' — after a failed read' : '')
         );
-        if (this._refusalWarned.has(folderPath)) return;
+        if (refused === 'stale' || this._refusalWarned.has(folderPath)) return;
         this._refusalWarned.add(folderPath);
         const name = String(folderPath).split(/[\\/]/).filter(Boolean).pop() || folderPath;
         this.notify(
@@ -435,6 +451,35 @@ export class MlTrainingManager {
                 : refusalMessage({ refused, seen, written, label: `Training cache for "${name}"` }),
             'warning'
         );
+    }
+
+    /**
+     * The one retry after a `stale` refusal: the folder is also the source folder, and its visit wrote the file
+     * after training read it. Reads the file again, merges it into `entries` and saves on that read's basis. The
+     * entry on disk wins, except over the same file's entry when only that one has a CLIP vector.
+     *
+     * The folder is listed again first. The read drops every name its list lacks, so with the first scan's list
+     * it would drop the visit's entry for a file added since. When the listing or the read is not whole, nothing
+     * is written: the newer file stays, and the next sort extracts training's files again. Never throws. A cancelled
+     * sort does not stop it, as it does not stop a save that has begun.
+     */
+    async _mergeAndSave(folderPath, entries) {
+        try {
+            const listed = await this.loadFolder(folderPath);
+            if (!listed?.success) return;
+            const disk = await this._loadVectorCache(folderPath, listed.files);
+            if (!disk.whole) return;
+            for (const [name, theirs] of disk.entries) {
+                const ours = entries.get(name);
+                const isSameFile = ours?.size === theirs.size && ours.mtimeMs === theirs.mtimeMs;
+                if (!isSameFile || !hasClip(ours.clip) || hasClip(theirs.clip)) entries.set(name, theirs);
+            }
+            await this._saveVectorCache(folderPath, entries, disk.diskCount, listed.files.length, {
+                basisGen: disk.gen,
+            });
+        } catch (err) {
+            this.logError(`Training vector cache save failed for ${folderPath}: ${err.message}`);
+        }
     }
 
     static MODEL_CACHE_VERSION = 1;
@@ -559,7 +604,7 @@ export class MlTrainingManager {
         // Per-folder timings and counts for the perf line (G3 spec § 7), returned on every path.
         const stats = { loadMs: 0, diskCount: 0, misses: 0, failed: 0, noClip: 0, featuresMs: 0, clipMs: 0, saveMs: 0 };
         const tLoad = this._now();
-        const { entries, diskCount, aborted, unreadable } = await this._loadVectorCache(
+        const { entries, diskCount, aborted, unreadable, gen } = await this._loadVectorCache(
             folderPath,
             files,
             signal,
@@ -656,7 +701,11 @@ export class MlTrainingManager {
             const tSave = this._now();
             // When main never read this file (unreadable), it allows the write only if every media file in the
             // folder has an entry with a CLIP vector (spec § 7.2, review #2).
-            await this._saveVectorCache(folderPath, entries, diskCount, files.length, { readFailed: unreadable });
+            const saved = await this._saveVectorCache(folderPath, entries, diskCount, files.length, {
+                readFailed: unreadable,
+                basisGen: gen,
+            });
+            if (saved === null) await this._mergeAndSave(folderPath, entries);
             stats.saveMs = this._now() - tSave;
         }
         return { rows, clipMissing, failed, aborted: false, stats };
@@ -953,6 +1002,7 @@ export class MlTrainingManager {
             const cached = await this._readCachedModel(fingerprint);
             if (cached && !signal?.aborted) {
                 this.onProgress({ phase: 'Loading cached model…' });
+                this.sessionFingerprint = this.sessionStats = null; // as before the training below
                 const loaded = await this._safeLoadModelState(cached.modelState, fingerprint, cached.stats);
                 if (loaded) {
                     this.sessionFingerprint = fingerprint;
@@ -998,6 +1048,9 @@ export class MlTrainingManager {
 
         this.onProgress({ phase: 'Training model…' });
         const seed = seedFromFingerprint(fingerprint);
+        // From here the worker no longer holds the session's model. A run that may not be cached left the record standing, and
+        // a return to the earlier set then ranked with this run's model (AI Pro hub, B124 C08).
+        this.sessionFingerprint = this.sessionStats = null;
         const tTrain = this._now();
         const { stats, modelState } = await this.trainModel(likedFeatures, dislikedFeatures, seed);
         perf.trainMs = this._now() - tTrain;

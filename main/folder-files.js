@@ -8,12 +8,10 @@
 
 const path = require('path');
 const { asciiFold } = require('../path-grants');
+const { readBounded } = require('../atomic-write');
 const { CORE_RESERVED_FOLDER_FILES } = require('./module-registry');
 
 const NOT_PERMITTED = 'Not permitted';
-const READ_CHUNK_BYTES = 64 * 1024;
-
-class TooLargeError extends Error {}
 
 // Where `value` holds something JSON would not give back as it is, or null. JSON.stringify writes a Map, a Set, a typed
 // array or a Date as {} or a string, NaN and Infinity as null, and drops an undefined property, all with no error, and
@@ -92,39 +90,6 @@ function createFolderFiles({ fs, registry, assertPath, writer, readRecoveryCopy,
         return registry.folderFileDecl(owner, name);
     }
 
-    // A file's text, read through one handle and never past maxBytes + 1 bytes, so a file that grows after its size
-    // check costs main no more memory than its cap. Throws TooLargeError over the cap.
-    async function readBounded(filePath, maxBytes) {
-        const fh = await fs.open(filePath, 'r');
-        try {
-            const st = await fh.stat();
-            if (!st.isFile()) {
-                throw new Error('not a file');
-            }
-            if (st.size > maxBytes) {
-                throw new TooLargeError('too large');
-            }
-            const chunks = [];
-            let total = 0;
-            while (total <= maxBytes) {
-                const want = Math.min(Math.max(st.size + 1 - total, READ_CHUNK_BYTES), maxBytes + 1 - total);
-                const buf = Buffer.alloc(want);
-                const { bytesRead } = await fh.read(buf, 0, want, total);
-                if (bytesRead === 0) {
-                    break;
-                }
-                chunks.push(buf.subarray(0, bytesRead));
-                total += bytesRead;
-            }
-            if (total > maxBytes) {
-                throw new TooLargeError('too large'); // it grew since the check
-            }
-            return Buffer.concat(chunks, total).toString('utf8');
-        } finally {
-            await fh.close();
-        }
-    }
-
     /** @returns {Promise<{ status: 'ok', value: any, recovered: boolean } | { status: 'absent' } | { status: 'unreadable', reason: string }>} */
     async function read(owner, folder, name) {
         const decl = declOf(owner, name);
@@ -134,14 +99,14 @@ function createFolderFiles({ fs, registry, assertPath, writer, readRecoveryCopy,
         const filePath = path.join(folder, name);
         try {
             await assertPath(filePath);
-            const text = await readBounded(filePath, decl.maxBytes);
+            const text = await readBounded(fs, filePath, decl.maxBytes);
             try {
                 return { status: 'ok', value: JSON.parse(text), recovered: false };
             } catch (err) {
                 // A torn file: the writer's in-place write of a held-open file was cut short, and its tmp is the last
                 // whole copy (atomic-write.js). Only for a file that does not parse: a missing one stays missing. A
                 // tmp over the cap is skipped like a torn one.
-                const capped = { ...fs, readFile: (p) => readBounded(p, decl.maxBytes) };
+                const capped = { ...fs, readFile: (p) => readBounded(fs, p, decl.maxBytes) };
                 const value = await readRecoveryCopy(filePath, { fs: capped, assertPath, parse: JSON.parse });
                 if (value === null) {
                     return { status: 'unreadable', reason: 'does not parse' };

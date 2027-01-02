@@ -444,6 +444,41 @@ Requests for the owner's weekly AI Pro sitting, read by the AI Pro hub; every fi
 | [Planted bugs, round 2 (2026-12-19)](ai-pro/2026-12-19-media_viewer-mutants-2.md) | Gemini-planted bugs, run against the unit suite, written by the hub; picked up 2026-12-22 |
 | [Planted bugs, round 3 (2026-12-19)](ai-pro/2026-12-19-media_viewer-mutants-3.md) | Gemini-planted bugs, run against the unit suite, written by the hub; picked up 2026-12-22 |
 | [Planted bugs, round 4 (2026-12-20)](ai-pro/2026-12-20-media_viewer-mutants-4.md) | Gemini-planted bugs, run against the unit suite, written by the hub; picked up 2026-12-22 |
+| [Native JPEG XL in browsers and Electron (2026-12-19)](ai-pro/2026-12-19-media_viewer-jxl-native.md) | Claude Duet table, written by the hub; closed unread 2027-01-01, no plan for it yet |
+| [Lossy compression to a target (2026-12-20)](ai-pro/2026-12-20-media_viewer-lossy-compression.md) | Gemini Deep Research, written by the hub; closed unread 2027-01-01, no plan for it yet |
+| [Planted bugs, round 5 (2026-12-20)](ai-pro/2026-12-20-media_viewer-mutants-5.md) | Gemini-planted bugs, run against the unit suite, written by the hub; picked up 2027-01-01 |
+| [Planted bugs, round 6 (2026-12-20)](ai-pro/2026-12-20-media_viewer-mutants-6.md) | Gemini-planted bugs, run against the unit suite, written by the hub; picked up 2027-01-01 |
+| [Planted bugs, round 7 (2026-12-20)](ai-pro/2026-12-20-media_viewer-mutants-7.md) | Gemini-planted bugs, run against the unit suite, written by the hub; picked up 2027-01-01 |
+| [Planted bugs, round 8 (2026-12-20)](ai-pro/2026-12-20-media_viewer-mutants-8.md) | Gemini-planted bugs, run against the unit suite, written by the hub; picked up 2027-01-01 |
+| [Planted bugs, round 9 (2026-12-21)](ai-pro/2026-12-21-media_viewer-mutants-9.md) | Gemini-planted bugs, run against the unit suite, written by the hub; picked up 2027-01-01 |
+| [Planted bugs, round 10 (2026-12-22)](ai-pro/2026-12-22-media_viewer-mutants-10.md) | Gemini-planted bugs, run against the unit suite, written by the hub; picked up 2027-01-01 |
+| [Lossy compression, fact-check (2026-12-23)](ai-pro/2026-12-23-media_viewer-lossy-compression-fact-check.md) | Claude Duet fact-check, written by the hub; closed unread 2027-01-01, no plan for it yet |
+| [Image-text models for text search (2026-12-24)](ai-pro/2026-12-24-media_viewer-multilingual-search-models.md) | Claude Duet table, written by the hub; closed unread 2027-01-01, no plan for it yet |
+| [A Telegram bot for a desktop media app (2026-12-24)](ai-pro/2026-12-24-media_viewer-telegram-bot-limits.md) | Claude Duet report, written by the hub; closed unread 2027-01-01, no plan for it yet |
+| [Showing media from links (2026-12-25)](ai-pro/2026-12-25-media_viewer-media-from-links.md) | Gemini Deep Research, written by the hub; closed unread 2027-01-01, no plan for it yet |
+| [Local image and video upscalers (2026-12-25)](ai-pro/2026-12-25-media_viewer-upscalers.md) | Gemini Deep Research, written by the hub; closed unread 2027-01-01, no plan for it yet |
+| [Planted bugs, round 11 (2026-12-26)](ai-pro/2026-12-26-media_viewer-mutants-11.md) | Gemini-planted bugs, run against the unit suite, written by the hub; picked up 2027-01-01 |
+| [Planted bugs, round 12 (2026-12-26)](ai-pro/2026-12-26-media_viewer-mutants-12.md) | Gemini-planted bugs, run against the unit suite, written by the hub; picked up 2027-01-01 |
+| [The main process, a security read (2026-12-26)](ai-pro/2026-12-26-media_viewer-perimeter-review.md) | Gemini review, written by the hub; picked up 2027-01-01 |
+| [The ranking test's script (2026-12-26)](ai-pro/2026-12-26-media_viewer-ranking-review.md) | Gemini review, written by the hub; picked up 2027-01-01 |
+| [A cut-off that keeps 99% of likes (2026-12-26)](ai-pro/2026-12-26-media_viewer-recall-guaranteed-filtering.md) | Gemini Deep Research, written by the hub; picked up 2027-01-01 |
+| [Tournament engine and order (2026-12-26)](ai-pro/2026-12-26-media_viewer-tournament-review.md) | Gemini review, written by the hub; picked up 2027-01-01 |
+| [Tournament screens (2026-12-26)](ai-pro/2026-12-26-media_viewer-tournament-ui-review.md) | Gemini review, written by the hub; picked up 2027-01-01 |
+| [Bug hunt: the AI sort (2026-12-28)](ai-pro/2026-12-28-media_viewer-ai-sort-hunt.md) | Claude API hunt, written by the hub; picked up 2027-01-01 |
+| [Bug hunt: lost ratings, picks and files (2026-12-28)](ai-pro/2026-12-28-media_viewer-lost-ratings-hunt.md) | Claude API hunt, written by the hub; picked up 2027-01-01 |
+| [Showing media from links, fact-check (2026-12-28)](ai-pro/2026-12-28-media_viewer-media-from-links-fact-check.md) | Claude Duet fact-check, written by the hub; closed unread 2027-01-01, no plan for it yet |
+| [Planted bugs, round 13 (2026-12-28)](ai-pro/2026-12-28-media_viewer-mutants-13.md) | Gemini-planted bugs, run against the unit suite, written by the hub; picked up 2027-01-01 |
+| [Planted bugs, round 14 (2026-12-28)](ai-pro/2026-12-28-media_viewer-mutants-14.md) | Gemini-planted bugs, run against the unit suite, written by the hub; picked up 2027-01-01 |
+| [Local upscalers, fact-check (2026-12-28)](ai-pro/2026-12-28-media_viewer-upscalers-fact-check.md) | Claude Duet fact-check, written by the hub; closed unread 2027-01-01, no plan for it yet |
+| [Twelve findings of the two hunts, each put to a test (2026-12-29)](ai-pro/2026-12-29-media_viewer-findings-check.md) | Gemini tests, written by the hub; picked up 2027-01-01 |
+| [Planted bugs, round 15 (2026-12-29)](ai-pro/2026-12-29-media_viewer-mutants-15.md) | Gemini-planted bugs, run against the unit suite, written by the hub; picked up 2027-01-01 |
+| [Planted bugs, round 16 (2026-12-29)](ai-pro/2026-12-29-media_viewer-mutants-16.md) | Gemini-planted bugs, run against the unit suite, written by the hub; picked up 2027-01-01 |
+| [A cut-off that keeps 99% of likes, fact-check (2026-12-29)](ai-pro/2026-12-29-media_viewer-recall-guaranteed-filtering-fact-check.md) | Claude Duet fact-check, written by the hub; picked up 2027-01-01 |
+| [Telling two rankers apart with few ratings (2026-12-30)](ai-pro/2026-12-30-media_viewer-compare-two-rankers.md) | Gemini Deep Research, written by the hub; picked up 2027-01-01 |
+| [Twelve compare-mode findings, each put to a test (2026-12-30)](ai-pro/2026-12-30-media_viewer-findings-check-2.md) | Gemini tests, written by the hub; picked up 2027-01-01 |
+| [Planted bugs, round 17 (2026-12-30)](ai-pro/2026-12-30-media_viewer-mutants-17.md) | Gemini-planted bugs, run against the unit suite, written by the hub; picked up 2027-01-01 |
+| [Thirty old backlog entries against the code (2026-12-30)](ai-pro/2026-12-30-media_viewer-old-entries.md) | Gemini reading, written by the hub; picked up 2027-01-01 |
+| [Planted bugs, round 18 (2026-12-31)](ai-pro/2026-12-31-media_viewer-mutants-18.md) | Gemini-planted bugs, run against the unit suite, written by the hub; picked up 2027-01-01 |
 
 ## Security Audits
 

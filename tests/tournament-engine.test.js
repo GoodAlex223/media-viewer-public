@@ -886,3 +886,38 @@ describe('tournament state checks at the load boundary only, with membership (de
         expect(() => validateTournamentState(s)).toThrow(InvalidTournamentStateError);
     });
 });
+
+describe('TournamentEngine.retainFiles', () => {
+    /** A completed three-round tournament of n files, every left file picked. */
+    function completed(n) {
+        const files = Array.from({ length: n }, (_, i) => `C:\\pictures\\p${i}.jpg`);
+        const engine = new TournamentEngine(files, new SwissStrategy(), { rounds: 3 });
+        for (let pair; (pair = engine.getCurrentPair()); ) engine.recordResult(pair.left, pair.right);
+        return { engine, files };
+    }
+
+    it('keeps the given files with their wins, byes and played pairs, and nothing of the others', () => {
+        const { engine, files } = completed(9);
+        const before = engine.serialize().strategyState;
+        const kept = files.filter((f) => f !== before.byes[0]).slice(0, 5); // one file with a bye leaves
+        engine.retainFiles(kept);
+        const { files: left, strategyState: now } = engine.serialize();
+        const isKept = (f) => kept.includes(f);
+        expect(left).toEqual(kept);
+        expect(now.files).toEqual(before.files.filter(isKept));
+        expect(now.winCounts).toEqual(before.winCounts.filter(([f]) => isKept(f)));
+        expect(now.byes).toEqual(before.byes.filter(isKept));
+        expect(now.playedPairs).toEqual(before.playedPairs.filter((key) => key.split('|').every(isKept)));
+        expect(now.playedPairs.length).toBeLessThan(before.playedPairs.length); // not vacuous
+        expect(now.byes.length).toBeLessThan(before.byes.length);
+        expect(engine.isComplete()).toBe(true);
+        expect(engine.history).toEqual([]); // an undo would bring a removed file back
+    });
+
+    it('takes the files out in one pass: file by file, 6,000 of them took about eight seconds', () => {
+        const { engine, files } = completed(6000);
+        const start = performance.now();
+        engine.retainFiles([files[0]]);
+        expect(performance.now() - start).toBeLessThan(1000);
+    });
+});

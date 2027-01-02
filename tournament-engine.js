@@ -99,6 +99,41 @@ export function validateTournamentState(json) {
     return json;
 }
 
+// A save holds full paths, but it travels with its folder: after a rename, a move, another drive letter or another
+// spelling of the folder, none of them is listed, and a resume dropped every file with its picks. A tournament covers one
+// folder, so a saved path that is not listed means the listed file of the same name. Saved path -> listed path, for the
+// saved files that moved; never two onto one, so a planted save cannot make a pair of one file.
+export function movedPaths(savedFiles, currentFiles) {
+    const nameOf = (p) => p.split(/[\\/]/).pop();
+    const byName = new Map(currentFiles.map((f) => [nameOf(f), f]));
+    const taken = new Set(savedFiles); // a saved file that is still listed has taken its own name
+    const moved = new Map();
+    for (const f of savedFiles) {
+        const target = byName.get(nameOf(f));
+        if (target === undefined || taken.has(target)) continue;
+        taken.add(target);
+        moved.set(f, target);
+    }
+    return moved;
+}
+
+// A validated save with its moved files under their listed paths (movedPaths).
+export function rebaseTournamentState(json, currentFiles) {
+    const moved = movedPaths(json.files, currentFiles);
+    if (moved.size === 0) return json;
+    const at = (f) => moved.get(f) ?? f;
+    const s = json.strategyState;
+    const strategyState = {
+        ...s,
+        files: s.files.map(at),
+        winCounts: s.winCounts.map(([f, wins]) => [at(f), wins]),
+        playedPairs: s.playedPairs.map((key) => key.split('|').map(at).sort().join('|')), // _pairKey's form
+        byes: s.byes.map(at),
+        roundQueue: s.roundQueue.map((pair) => pair.map(at)),
+    };
+    return { ...json, files: json.files.map(at), strategyState };
+}
+
 export class SwissStrategy {
     constructor() {
         this.files = [];
@@ -350,6 +385,15 @@ export class SwissStrategy {
         }
     }
 
+    // Every file but `keep` (a Set) leaves a completed tournament: nobody waits for an opponent, so unlike removeFile it
+    // has no free win to give, and one pass is enough.
+    retainFiles(keep) {
+        this.files = this.files.filter((f) => keep.has(f));
+        this.winCounts = new Map([...this.winCounts].filter(([f]) => keep.has(f)));
+        this.byes = new Set([...this.byes].filter((f) => keep.has(f)));
+        this.playedPairs = new Set([...this.playedPairs].filter((key) => key.split('|').every((f) => keep.has(f))));
+    }
+
     isComplete() {
         return this.currentRound >= this.options.rounds && this.roundQueue.length === 0;
     }
@@ -588,6 +632,15 @@ export class TournamentEngine {
         if (i === -1) return false;
         this.history.splice(i, 1);
         return true;
+    }
+
+    // A completed tournament goes on with `kept` only, after an Apply that moved the rest. removeFile file by file walks
+    // every played pair each time: about two minutes for 24,000 files. Its undo stack goes, as with any untracked removal.
+    retainFiles(kept) {
+        const keep = new Set(kept);
+        this.files = this.files.filter((f) => keep.has(f));
+        this.strategy.retainFiles(keep);
+        this.clearHistory();
     }
 
     isComplete() {

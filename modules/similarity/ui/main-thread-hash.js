@@ -59,7 +59,9 @@ export function hashImageUrl(url, { wantPixels = false } = {}) {
 export function hashFile(filePath, { isJxl, decodeJxl, releaseVideo, toMediaUrl }) {
     return new Promise((resolve, reject) => {
         const isVideo = isVideoPath(filePath); // the pool's own test, so a video is never routed to a worker
+        let video = null;
         const timeout = setTimeout(() => {
+            if (video) releaseVideo(video); // or it goes on loading the file (AI Pro hub, B47)
             reject(new Error('Timeout: processing took too long'));
         }, MAIN_ROUTE_TIMEOUT_MS);
 
@@ -69,7 +71,7 @@ export function hashFile(filePath, { isJxl, decodeJxl, releaseVideo, toMediaUrl 
 
         if (isVideo) {
             // Extract first frame from video
-            const video = document.createElement('video');
+            video = document.createElement('video');
             video.preload = 'metadata';
             video.muted = true;
 

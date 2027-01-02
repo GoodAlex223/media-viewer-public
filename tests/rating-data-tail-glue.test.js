@@ -192,6 +192,7 @@ describe('member 1: every removal is classified', () => {
             'currentFile.path, { dropLabel: true }', // moveCurrentFile
             'fileToMove.path, { dropLabel: true }', // moveToSpecialFolder
             'm.originalPath, { deferBulkSave: true, dropLabel: true }', // dislikeSkippedFiles
+            'path, { dropLabel: true }', // the summary's Apply: what main moved before a file failed
             'primaryFile.path, { dropLabel: true }', // moveComparePair: the first moved, the second failed
             'leftFile.path, { dropLabel: true }', // moveComparePair
             'rightFile.path, { dropLabel: true }',
@@ -261,6 +262,8 @@ describe('members 3 and 4: a pair undo', () => {
                 }
             }),
             _reinsertUndonePair: vi.fn(() => ({ left: {}, right: {} })),
+            _reinsertLoneOfPair: extract('_reinsertLoneOfPair'),
+            _parkFailedUndo: () => {},
             _fileFromHistory: (entry) => ({ name: entry.fileName, path: entry.originalPath }),
             restoreFeatureCachesFromHistory: vi.fn(),
             updateFolderInfo: vi.fn(),

@@ -18,6 +18,7 @@ beforeEach(() => {
             writeTournamentState: vi.fn().mockResolvedValue({ success: true }),
             deleteTournamentState: vi.fn().mockResolvedValue({ success: true }),
             applyTournamentResults: vi.fn().mockResolvedValue({ success: true, moved: 2, failed: [] }),
+            path: { basename: (p) => p.slice(p.lastIndexOf('/') + 1) },
         },
     };
 });
@@ -112,6 +113,65 @@ describe('TournamentManager.handleApply', () => {
         await Promise.all([draining, applying]);
         expect(globalThis.window.electronAPI.applyTournamentResults).toHaveBeenCalledOnce();
     });
+
+    // A close, a crash or a power cut half way leaves the saved tournament to go on with, so it must hold every pick.
+    it.each([
+        ['a pick whose save is not due yet', { success: true }],
+        ['a pick whose save has failed', { success: false, error: 'EBUSY' }],
+    ])('saves %s before the first file moves', async (_name, firstAnswer) => {
+        vi.useFakeTimers();
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            const tm = new TournamentManager(makeHost(['a.jpg', 'b.jpg']));
+            await tm.handleStartClick('/test/folder', 1);
+            const { electronAPI } = globalThis.window;
+            const write = (electronAPI.writeTournamentState = vi.fn(async () => ({ success: true })));
+            write.mockResolvedValueOnce(firstAnswer);
+            const pair = tm.engine.getCurrentPair();
+            await tm.handlePairResult(pair.left, pair.right);
+            if (!firstAnswer.success) await vi.advanceTimersByTimeAsync(1000); // the save came due, and failed
+            const before = write.mock.calls.length;
+            await tm.handleApply();
+            expect(write).toHaveBeenCalledTimes(before + 1);
+            expect(write.mock.lastCall[1].gamesPlayed).toBe(1);
+            expect(write.mock.invocationCallOrder.at(-1)).toBeLessThan(
+                electronAPI.applyTournamentResults.mock.invocationCallOrder[0]
+            );
+        } finally {
+            vi.useRealTimers();
+            vi.restoreAllMocks();
+        }
+    });
+
+    it('moves nothing when the picks cannot be saved first, and goes on once they can', async () => {
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const tm = new TournamentManager(makeHost(['a.jpg', 'b.jpg']));
+        await tm.handleStartClick('/test/folder', 1);
+        const { electronAPI } = globalThis.window;
+        electronAPI.writeTournamentState = vi.fn(async () => ({ success: false, error: 'EPERM' }));
+        const pair = tm.engine.getCurrentPair();
+        await tm.handlePairResult(pair.left, pair.right);
+        const refused = await tm.handleApply();
+        expect(refused).toEqual({ success: false, error: 'its picks could not be saved first, so nothing was moved' });
+        expect(electronAPI.applyTournamentResults).not.toHaveBeenCalled();
+        expect(tm.engine.isComplete()).toBe(true);
+
+        electronAPI.writeTournamentState.mockResolvedValue({ success: true });
+        expect((await tm.handleApply()).success).toBe(true);
+        tm.cancelPending();
+        vi.restoreAllMocks();
+    });
+
+    it('writes nothing when every pick is saved', async () => {
+        const tm = new TournamentManager(makeHost(['a.jpg', 'b.jpg']));
+        await tm.handleStartClick('/test/folder', 1);
+        const pair = tm.engine.getCurrentPair();
+        await tm.handlePairResult(pair.left, pair.right);
+        await tm.flush();
+        const write = (globalThis.window.electronAPI.writeTournamentState = vi.fn(async () => ({ success: true })));
+        await tm.handleApply();
+        expect(write).not.toHaveBeenCalled();
+    });
 });
 
 describe('TournamentManager.handleDiscard', () => {
@@ -154,6 +214,81 @@ describe('TournamentManager.validateStateFile', () => {
         expect(result.valid).toBe(false);
         expect(result.removed).toEqual(['c.jpg']);
         expect(result.added).toEqual(['d.jpg']);
+    });
+});
+
+// B101 H1: a save holds full paths, so a renamed or moved folder, a new drive letter or another spelling of the folder
+// matched no file, and Continue dropped every pick and then saved the empty tournament over them.
+describe('TournamentManager: a saved tournament whose folder path changed', () => {
+    const OLD = ['D:\\old\\a.jpg', 'D:\\old\\b.jpg', 'D:\\old\\c.jpg', 'D:\\old\\d.jpg', 'D:\\old\\e.jpg'];
+    const NEW = OLD.map((f) => f.replace('D:\\old', 'E:\\new'));
+    const moved = (f) => f.replace('D:\\old', 'E:\\new');
+
+    async function savedAfterPicks(picks) {
+        const tm = new TournamentManager(makeHost(OLD));
+        await tm.handleStartClick('D:\\old', 3);
+        for (let i = 0; i < picks; i++) {
+            const { left, right } = tm.engine.getCurrentPair();
+            tm.engine.recordResult(left, right);
+        }
+        return tm.engine.serialize();
+    }
+
+    it('Continue keeps every pick: wins, byes, the queue and the played pairs follow the files', async () => {
+        const saved = await savedAfterPicks(3); // round 1 (two games and a bye) is over, one game of round 2 played
+        const tm = new TournamentManager(makeHost(NEW));
+        const result = await tm.handleResumeReconciled(saved, NEW);
+
+        expect(result).toEqual({ ok: true, removedCount: 0 });
+        const { files, strategyState: now } = tm.engine.serialize();
+        const was = saved.strategyState;
+        expect(files).toEqual(saved.files.map(moved));
+        expect(now.files).toEqual(was.files.map(moved));
+        expect(now.winCounts).toEqual(was.winCounts.map(([f, n]) => [moved(f), n]));
+        expect(now.byes).toEqual(was.byes.map(moved));
+        expect(now.roundQueue).toEqual(was.roundQueue.map((pair) => pair.map(moved)));
+        expect(now.playedPairs).toEqual(was.playedPairs.map((key) => key.split('|').map(moved).join('|')));
+        expect(was.byes.length).toBeGreaterThan(0); // not vacuous
+        expect(now.gamesPlayed).toBe(3);
+    });
+
+    it('still drops a file that left the folder, and says so in the prompt', async () => {
+        const saved = await savedAfterPicks(1);
+        const current = [...NEW.slice(0, 4), 'E:\\new\\z.jpg']; // e.jpg is gone, z.jpg is new
+        const tm = new TournamentManager(makeHost(current));
+
+        expect(tm.validateStateFile(saved, current)).toEqual({
+            valid: false,
+            removed: ['D:\\old\\e.jpg'],
+            added: ['E:\\new\\z.jpg'],
+        });
+        expect((await tm.handleResumeReconciled(saved, current)).removedCount).toBe(1);
+        expect(tm.engine.files).toEqual(NEW.slice(0, 4));
+        tm.cancelPending();
+    });
+
+    it('the prompt reports nothing removed or added when only the folder moved', async () => {
+        const saved = await savedAfterPicks(0);
+        const tm = new TournamentManager(makeHost(NEW));
+        expect(tm.validateStateFile(saved, NEW)).toEqual({ valid: true, removed: [], added: [] });
+    });
+
+    it('re-keys a played pair whose order changes when only one of its files moves', async () => {
+        const saved = await savedAfterPicks(0);
+        saved.strategyState.playedPairs = ['D:\\old\\a.jpg|D:\\old\\b.jpg'];
+        const current = ['E:\\new\\a.jpg', ...OLD.slice(1)];
+        const tm = new TournamentManager(makeHost(current));
+        await tm.handleResumeReconciled(saved, current);
+        expect(tm.engine.serialize().strategyState.playedPairs).toEqual(['D:\\old\\b.jpg|E:\\new\\a.jpg']);
+    });
+
+    it('never moves two saved files onto one: a planted save cannot pair a file with itself', async () => {
+        const saved = await savedAfterPicks(0);
+        const planted = JSON.parse(JSON.stringify(saved).replaceAll('b.jpg', 'x/a.jpg')); // D:\old\x/a.jpg: the same name
+        const tm = new TournamentManager(makeHost(NEW));
+        await tm.handleResumeReconciled(planted, NEW);
+        expect(tm.engine.files.filter((f) => f === 'E:\\new\\a.jpg')).toHaveLength(1);
+        tm.cancelPending();
     });
 });
 
@@ -451,6 +586,110 @@ describe('TournamentManager debounced persistence', () => {
             expect(tm.engine).toBeNull();
             await tick();
             expect(globalThis.window.electronAPI.writeTournamentState).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    // BACKLOG 2026-11-22 "A failed `releaseEngine` write is only logged": the pick was lost with a line in the log.
+    describe('a failed write is said on screen, once per folder visit', () => {
+        const FILES = ['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg'];
+        const said = (name) => [`⚠️ Failed to save the tournament for ${name}`, 'warning'];
+        const refused = { success: false, error: 'EBUSY' };
+        let host;
+        let tm;
+        let write;
+
+        beforeEach(async () => {
+            vi.useFakeTimers();
+            globalThis.window.electronAPI.logError = vi.fn();
+            host = makeHost(FILES);
+            Object.assign(host, { baseFolderPath: '/pics/A', currentFolderPath: 'A' });
+            tm = new TournamentManager(host);
+            await tm.handleStartClick('/pics/A', 3);
+            write = globalThis.window.electronAPI.writeTournamentState;
+            write.mockClear();
+        });
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        async function pick() {
+            const pair = tm.engine.getCurrentPair();
+            await tm.handlePairResult(pair.left, pair.right);
+        }
+
+        /** loadFolder's order: the new folder's path and name are set before it releases the engine. */
+        function openFolder(name) {
+            Object.assign(host, { baseFolderPath: `/pics/${name}`, currentFolderPath: name });
+            tm.releaseEngine();
+        }
+
+        it("a folder switch's write that fails names the folder left, not the one opened", async () => {
+            write.mockResolvedValue(refused);
+            await pick();
+            openFolder('B');
+            await vi.advanceTimersByTimeAsync(0);
+            expect(write).toHaveBeenCalledOnce();
+            expect(host.showNotification.mock.calls).toEqual([said('A')]);
+        });
+
+        it('a pick whose write fails says so; later failures of the visit are only logged', async () => {
+            write.mockResolvedValue(refused);
+            await pick();
+            await vi.advanceTimersByTimeAsync(500);
+            expect(host.showNotification.mock.calls).toEqual([said('A')]);
+            await pick();
+            await vi.advanceTimersByTimeAsync(500);
+            await pick();
+            openFolder('B');
+            await vi.advanceTimersByTimeAsync(500);
+            expect(write).toHaveBeenCalledTimes(3);
+            expect(globalThis.window.electronAPI.logError).toHaveBeenCalledTimes(3);
+            expect(host.showNotification).toHaveBeenCalledOnce();
+        });
+
+        it("a late failure leaves the next folder's own warning to it", async () => {
+            const held = [];
+            write.mockImplementation(() => new Promise((resolve) => held.push(resolve)));
+            await pick();
+            openFolder('B');
+            tm.handleStartClick('/pics/B', 3); // not awaited: its first write is held too
+            await vi.advanceTimersByTimeAsync(0);
+            expect(write.mock.calls.map((c) => c[0])).toEqual(['/pics/A', '/pics/B']);
+            held[0](refused);
+            await vi.advanceTimersByTimeAsync(0);
+            held[1](refused);
+            await vi.advanceTimersByTimeAsync(0);
+            expect(host.showNotification.mock.calls).toEqual([said('A'), said('B')]);
+        });
+
+        it('a write that lands says nothing', async () => {
+            await pick();
+            await vi.advanceTimersByTimeAsync(500);
+            await pick();
+            openFolder('B');
+            await vi.advanceTimersByTimeAsync(0);
+            expect(write).toHaveBeenCalledTimes(2);
+            expect(host.showNotification).not.toHaveBeenCalled();
+        });
+
+        // The next write of the folder waits for this one: were it to reject, that pick would never be written.
+        it('a warning that cannot be shown does not cost the next pick', async () => {
+            host.showNotification.mockImplementation(() => {
+                throw new Error('no container');
+            });
+            let fail;
+            write.mockImplementationOnce(() => new Promise((resolve) => (fail = resolve)));
+            await pick();
+            await vi.advanceTimersByTimeAsync(500); // this write is held...
+            await pick();
+            openFolder('B'); // ...and the next pick's is queued behind it
+            fail(refused);
+            await tm.flushPending();
+            expect(host.showNotification).toHaveBeenCalledOnce();
+            expect(write.mock.calls.map(([folder, state]) => [folder, state.gamesPlayed])).toEqual([
+                ['/pics/A', 1],
+                ['/pics/A', 2],
+            ]);
         });
     });
 
@@ -799,6 +1038,40 @@ describe('TournamentManager progress + breakdown text', () => {
 });
 
 describe('TournamentManager.reconcileWithFiles', () => {
+    it('takes them out of the pairs still to come of a tournament that goes on', () => {
+        const paths = ['a', 'b', 'c', 'd', 'e', 'f'].map((name) => `/test/folder/${name}.jpg`);
+        const tm = new TournamentManager(makeHost(paths));
+        tm.engine = new TournamentEngine(paths, new SwissStrategy(), { rounds: 2 });
+        const left = paths.slice(1);
+        expect(tm.reconcileWithFiles(left)).toBe(1);
+        const met = new Set();
+        for (let pair; (pair = tm.engine.getCurrentPair()); ) {
+            met.add(pair.left).add(pair.right);
+            tm.engine.recordResult(pair.left, pair.right);
+        }
+        expect([...met].sort()).toEqual(left);
+        tm.cancelPending();
+    });
+
+    // An Apply cut short by a close leaves thousands of moved files. One by one, 5,000 of them took several seconds.
+    it('takes the files of a completed tournament out in one pass, and keeps the wins of the rest', () => {
+        const paths = Array.from({ length: 6000 }, (_, i) => `/test/folder/${i}.jpg`);
+        const tm = new TournamentManager(makeHost(paths));
+        tm.engine = new TournamentEngine(paths, new SwissStrategy(), { rounds: 3 });
+        for (let pair; (pair = tm.engine.getCurrentPair()); ) tm.engine.recordResult(pair.left, pair.right);
+        const left = paths.slice(0, 1000);
+        const tiers = left.map((p) => tm.engine.getTier(p));
+        const start = performance.now();
+        expect(tm.reconcileWithFiles(left)).toBe(5000);
+        expect(performance.now() - start).toBeLessThan(1000);
+        expect(tm.engine.files).toEqual(left);
+        expect(left.map((p) => tm.engine.getTier(p))).toEqual(tiers);
+        expect(new Set(tiers).size).toBeGreaterThan(1);
+        expect(tm.engine.isComplete()).toBe(true);
+        expect(tm.host.showNotification.mock.calls[0][0]).toContain('tournament undo history cleared');
+        tm.cancelPending();
+    });
+
     it('prunes engine files absent from currentFiles and returns the count', async () => {
         const host = makeHost(['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg']);
         const tm = new TournamentManager(host);
@@ -952,5 +1225,47 @@ describe('TournamentManager.isLoadableState (G1)', () => {
             },
         });
         expect(() => tm.isLoadableState(trap)).toThrow(RangeError);
+    });
+});
+
+describe('TournamentManager: a save that failed is still owed (B58)', () => {
+    /** A one-round tournament of a and b, its only pick made, and every save of it failing. */
+    async function finishedOnFullDisk() {
+        const tm = new TournamentManager(makeHost(['a.jpg', 'b.jpg']));
+        await tm.handleStartClick('/test/folder', 1);
+        const write = globalThis.window.electronAPI.writeTournamentState;
+        globalThis.window.electronAPI.logError = vi.fn();
+        write.mockResolvedValue({ success: false, error: 'ENOSPC' });
+        const { left, right } = tm.engine.getCurrentPair();
+        await tm.handlePairResult(left, right);
+        await tm._drain(); // the debounced save
+        expect(tm.lastWriteFailed).toBe(true);
+        write.mockClear();
+        write.mockResolvedValue({ success: true }); // the disk has room again
+        return { tm, write };
+    }
+
+    it('the quit tries it once more', async () => {
+        const { tm, write } = await finishedOnFullDisk();
+        await tm.flushPending();
+        expect(write.mock.calls.map(([folder, state]) => [folder, state.gamesPlayed])).toEqual([['/test/folder', 1]]);
+        await tm.flushPending();
+        expect(write).toHaveBeenCalledOnce(); // and not again once it is saved
+    });
+
+    it('a folder switch tries it once more, for the folder it was made in', async () => {
+        const { tm, write } = await finishedOnFullDisk();
+        tm.host.baseFolderPath = '/other';
+        tm.releaseEngine();
+        expect(write.mock.calls.map(([folder, state]) => [folder, state.gamesPlayed])).toEqual([['/test/folder', 1]]);
+        await tm.waitForWriteTo('/test/folder');
+        expect(tm.engine).toBeNull();
+    });
+
+    it('a save that fails again does not keep the quit waiting', async () => {
+        const { tm, write } = await finishedOnFullDisk();
+        write.mockResolvedValue({ success: false, error: 'ENOSPC' });
+        await tm.flushPending();
+        expect(write).toHaveBeenCalledOnce();
     });
 });

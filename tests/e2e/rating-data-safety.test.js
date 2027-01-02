@@ -63,6 +63,82 @@ test.describe('G3 rating data safety', () => {
         }
     });
 
+    test.describe('the window closed while Apply moves the files', () => {
+        /** A finished tournament of six files, its Apply just pressed, on a disk that takes 700 ms for each of them. */
+        async function applying() {
+            source = await createTempFixtureDir();
+            for (const name of ['red-2.png', 'red-3.png', 'red-4.png']) await source.addFile(name);
+            await loadFolder(page, source.dir);
+            await waitForMedia(page);
+            await waitForIdle(page);
+            await electronApp.evaluate(() => {
+                const { promises } = process.getBuiltinModule('fs');
+                const { rename } = promises;
+                promises.rename = async (from, to) => {
+                    if (to.includes('_Tier-')) await new Promise((resolve) => setTimeout(resolve, 700));
+                    return rename(from, to);
+                };
+            });
+            await page.evaluate(() => window.mediaViewer.switchMode('tournament'));
+            await page.locator('#tournamentRoundsSelect').fill('1');
+            await page.locator('#tournamentConfigStart').click();
+            await page.waitForFunction(() => window.mediaViewer.isTournamentMode);
+            await waitForIdle(page);
+            // Apply comes before the last pick's save is due (500 ms).
+            const winners = await page.evaluate(async () => {
+                const mv = window.mediaViewer;
+                const picked = [];
+                for (let pair; (pair = mv.tournament.engine.getCurrentPair()); ) {
+                    picked.push(window.electronAPI.path.basename(pair.left));
+                    await mv.handleTournamentPick(pair.left, pair.right);
+                }
+                document.getElementById('tournamentSummaryApply').click();
+                return picked;
+            });
+            expect(winners).toHaveLength(3);
+            return winners.sort();
+        }
+        const close = () => electronApp.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
+
+        async function expectTiers(winners) {
+            expect(await mediaIn(source.dir)).toEqual([]);
+            expect((await mediaIn(join(source.dir, '_Tier-1'))).sort()).toEqual(winners);
+            expect(await mediaIn(join(source.dir, '_Tier-0'))).toHaveLength(3);
+        }
+
+        test('the close waits for it, so every file is in its tier', async () => {
+            const winners = await applying();
+            const closed = electronApp.waitForEvent('close');
+            await close();
+            await closed;
+            await expectTiers(winners);
+        });
+
+        test('a second close quits half way, and the next start goes on with every pick', async () => {
+            const winners = await applying();
+            const closed = electronApp.waitForEvent('close');
+            await close();
+            await page.getByText('Saving before closing').waitFor();
+            const pictures = async () => (await mediaIn(source.dir)).filter((name) => name.endsWith('.png'));
+            await expect.poll(async () => (await pictures()).length).toBeLessThan(6);
+            await close();
+            await closed;
+            const left = await pictures();
+            expect(left.length).toBeGreaterThan(1); // it did stop half way
+
+            await closeApp(electronApp);
+            ({ electronApp, page } = await launchApp());
+            await loadFolder(page, source.dir);
+            await waitForMedia(page);
+            await waitForIdle(page);
+            await page.evaluate(() => window.mediaViewer.switchMode('tournament'));
+            await page.locator('#tournamentResumeAccept').click();
+            await page.locator('#tournamentSummaryApply').click();
+            await expect.poll(() => mediaIn(source.dir)).toEqual([]);
+            await expectTiers(winners);
+        });
+    });
+
     test.describe('member 1: nothing acts on files while a folder opens', () => {
         test('a rating press after the new list is in place moves nothing the user has not seen', async () => {
             await open();

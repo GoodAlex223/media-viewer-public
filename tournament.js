@@ -8,6 +8,8 @@ import {
     TournamentEngine,
     SwissStrategy,
     validateTournamentState,
+    movedPaths,
+    rebaseTournamentState,
     InvalidTournamentStateError,
 } from './tournament-engine.js';
 
@@ -26,6 +28,9 @@ export class TournamentManager {
         this._persistPending = false;
         this._persistFolder = null;
         this.lastWriteFailed = false;
+        // A failed write is said once per folder visit: releaseEngine makes a new one, and a write keeps the one of the
+        // visit it started in, as a ratings save does. `note` is it on screen: Save & leave says more, and removes it.
+        this.writeWarning = { warned: false, note: null };
         // One write chain per folder (PR #104 review round 2, #2): folder -> its last queued write. Writes to one
         // folder run in order; a hung write to another folder holds up nothing here.
         this._writes = new Map();
@@ -68,16 +73,33 @@ export class TournamentManager {
         if (!this.engine || !this.engine.isComplete()) {
             return { success: false, error: 'Tournament not complete' };
         }
-        this.cancelPending(); // applied state is irrelevant; don't let a queued write recreate it
         const assignments = {};
         for (const file of this.engine.files) {
             assignments[file] = this.engine.getTier(file);
         }
         const folder = this.host.baseFolderPath;
-        await this.waitForWriteTo(folder); // nor a running one, whose rename would land after the delete (round 3, #4)
+        // Every pick is on disk before the first file moves: a close, a crash or a power cut half way then leaves a saved
+        // tournament to go on with. And no write may land after the delete, and bring the file back (round 3, #4).
+        if (this._persistPending || this.lastWriteFailed) await this.flush();
+        await this.waitForWriteTo(folder);
+        if (this.lastWriteFailed) {
+            return { success: false, error: 'its picks could not be saved first, so nothing was moved' };
+        }
+        const applied = this.engine;
         const result = await window.electronAPI.applyTournamentResults(folder, assignments);
+        // Only the tournament it applied: another folder can open, and start its own, while main moves the files.
+        if (this.engine !== applied) return result;
+        if (!result.success) this._schedulePersist(folder);
         if (result.success) {
             this.engine = null;
+        } else if (result.failed?.length > 0) {
+            // Main moved the rest. They leave the tournament, or a second Apply would try each again, fail on it and never
+            // finish (AI Pro hub, C02). The caller takes them off the list.
+            const failed = new Set(result.failed.map((f) => f.path));
+            result.movedPaths = applied.files.filter((f) => !failed.has(f));
+            const hadUndo = applied.peekUndoKind() !== null;
+            applied.retainFiles(failed);
+            if (hadUndo) this.host.showNotification('Tournament undo history cleared', 'info');
         }
         return result;
     }
@@ -116,7 +138,8 @@ export class TournamentManager {
     }
 
     validateStateFile(state, currentFiles) {
-        const stateSet = new Set(state.files);
+        const moved = movedPaths(state.files, currentFiles); // the folder's path changed: those files are still here
+        const stateSet = new Set(state.files.map((f) => moved.get(f) ?? f));
         const currentSet = new Set(currentFiles);
         const removed = [...stateSet].filter((f) => !currentSet.has(f));
         const added = [...currentSet].filter((f) => !stateSet.has(f));
@@ -135,17 +158,19 @@ export class TournamentManager {
         if (!this.engine) return 0;
         const currentSet = new Set(currentFiles);
         const removed = this.engine.files.filter((f) => !currentSet.has(f));
-        for (const f of removed) {
-            this.engine.removeFile(f);
-        }
         if (removed.length > 0) {
-            // The prune loop above stays UNTRACKED on purpose: {trackUndo:true} per file would
+            // The prune loop below stays UNTRACKED on purpose: {trackUndo:true} per file would
             // push an O(n) strategy.serialize() snapshot each, and a bulk reconcile can drop
             // hundreds at once — that is the CW-T/PR #55 24k perf win, undone. Instead drop the
             // whole session-only stack once, in O(1). Undoing PAST an untracked removal would
             // otherwise restore engine.files from a stale filesSnapshot but not strategy state,
             // stranding the file at Tier-0.
             const droppedUndo = this.engine.clearHistory();
+            if (this.engine.isComplete()) {
+                this.engine.retainFiles(this.engine.files.filter((f) => currentSet.has(f)));
+            } else {
+                for (const f of removed) this.engine.removeFile(f);
+            }
             if (droppedUndo > 0) {
                 this.host.showNotification(
                     `${removed.length} file${removed.length === 1 ? '' : 's'} left the folder — ` +
@@ -162,7 +187,8 @@ export class TournamentManager {
     // ORIGINAL file set, then reconcile away files that no longer exist on disk. Files added to
     // the folder since the tournament started are simply ignored. Returns { ok, removedCount }.
     async handleResumeReconciled(state, currentFiles) {
-        this.engine = TournamentEngine.deserialize(state, state.files);
+        const here = rebaseTournamentState(state, currentFiles);
+        this.engine = TournamentEngine.deserialize(here, here.files);
         // A flush with no pick yet would otherwise write this folder's tournament over the last folder's save.
         this._persistFolder = this.host.baseFolderPath;
         const removedCount = this.reconcileWithFiles(currentFiles);
@@ -213,10 +239,11 @@ export class TournamentManager {
         await this._startWrite(this._persistFolder, this.engine.serialize());
     }
 
-    // One write of `state` to `folder`, queued behind that folder's chain. Never rejects; a failure is logged and
-    // sets lastWriteFailed. On settling it re-drains a pick that arrived meanwhile.
+    // One write of `state` to `folder`, queued behind that folder's chain. Never rejects; a failure is logged, said
+    // on screen and sets lastWriteFailed. On settling it re-drains a pick that arrived meanwhile.
     _startWrite(folder, state) {
         const before = this._writes.get(folder);
+        const warning = this.writeWarning;
         // Async, so a synchronous throw from the bridge rejects instead of reaching `finally` before `write` exists
         // (PR #104 review round 2, #4). An unqueued write still starts at once.
         const call = async () => window.electronAPI.writeTournamentState(folder, state);
@@ -231,6 +258,7 @@ export class TournamentManager {
                 window.electronAPI?.logError?.(
                     'Tournament persist failed: ' + (err && err.message ? err.message : err)
                 );
+                this._warnWriteFailed(folder, warning);
             } finally {
                 // A later write to this folder may have queued behind this one: that one is now its chain.
                 if (this._writes.get(folder) === write) this._writes.delete(folder);
@@ -239,6 +267,19 @@ export class TournamentManager {
         })();
         this._writes.set(folder, write);
         return write;
+    }
+
+    // Never throws: the folder's next write waits for the failed one, and would be lost with it.
+    _warnWriteFailed(folder, warning) {
+        if (warning.warned) return;
+        warning.warned = true;
+        try {
+            // The folder written, not the host's: a folder load has set the next one's name before it releases this one.
+            const text = `⚠️ Failed to save the tournament for ${window.electronAPI.path.basename(folder)}`;
+            warning.note = this.host.showNotification(text, 'warning');
+        } catch (err) {
+            window.electronAPI?.logError?.('Tournament write warning failed: ' + err.message);
+        }
     }
 
     // Tournament entry waits for its own folder's writes only: another folder's may hang on a slow share (PR #104
@@ -253,9 +294,10 @@ export class TournamentManager {
     // to the folder it was made in, from a snapshot taken here, on that folder's chain, so the quit (flushPending)
     // and a resume's read wait for it. Never awaits.
     releaseEngine() {
-        const owed = this._persistPending && this.engine;
+        const owed = (this._persistPending || this.lastWriteFailed) && this.engine; // a failed save is tried once more
         this.cancelPending();
         if (owed) this._startWrite(this._persistFolder, this.engine.serialize());
+        this.writeWarning = { warned: false, note: null };
         this.engine = null;
     }
 
@@ -284,15 +326,15 @@ export class TournamentManager {
     // What a quit owes: a queued or running write to any folder, and nothing else. flush() forces a write of the
     // engine as it stands.
     async flushPending() {
-        if (this._persistPending) {
-            await this.flush();
+        if (this._persistPending || this.lastWriteFailed) {
+            await this.flush(); // a completed tournament gets no leave prompt, so a failed last save went unsaid (B58)
         }
         while (this._writes.size > 0) {
             await Promise.all(this._writes.values());
         }
     }
 
-    // Drop a pending write without writing (used before delete/apply).
+    // Drop a pending write without writing (used before a delete; Apply writes it first).
     cancelPending() {
         if (this._persistTimer) {
             clearTimeout(this._persistTimer);

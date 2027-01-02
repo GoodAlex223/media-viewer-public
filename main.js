@@ -25,11 +25,11 @@ const {
     checkClose,
 } = require('./feature-cache-ledger');
 const { createGrantStore, createTempDirRegistry, isInsideDir, createMediaReadRule } = require('./path-grants');
-const { createIpcGuard, tierAssignmentsKind, tierDirMatches } = require('./ipc-guard');
+const { createIpcGuard, externalToolPath, tierAssignmentsKind, tierDirMatches } = require('./ipc-guard');
 const { createAppProtocol, isBlockedEgress, APP_SCHEME, APP_HOST } = require('./app-protocol');
 const { migrateStorage } = require('./storage-migration');
 const { readClipImage } = require('./clip-image');
-const { createAtomicWriter, readRecoveryCopy } = require('./atomic-write');
+const { createAtomicWriter, readBounded, readRecoveryCopy } = require('./atomic-write');
 const { createModuleRegistry } = require('./main/module-registry');
 const { createFolderFiles } = require('./main/folder-files');
 const { registerModuleIpc } = require('./main/module-ipc');
@@ -59,6 +59,10 @@ const FOLDER_CACHE_FILES = Object.freeze({
     sort: '.sort_cache.json',
     feature: '.feature_cache.json',
 });
+
+// The most main reads of a .bulk_rated.json, or of one of its recovery copies. Far above any real one (it holds only
+// file names, as .sort_cache.json does, which has the same cap): a file over it cannot be read by the app at all.
+const BULK_RATED_MAX_BYTES = 64 * 1024 * 1024;
 
 // The app is served from its own scheme (G1 I1), so the page can load only what app-protocol.js
 // allows: the app's own files and media from granted folders. The one page this app shows is
@@ -140,7 +144,10 @@ const execFileAsync = promisify(execFile);
 // protocol. Measured on the bundled builds: real files, keyframe extraction and Windows drive
 // paths are unaffected. tests/main-hardening.test.js pins that no call bypasses this wrapper.
 function runMediaTool(toolPath, args, options) {
-    return execFileAsync(toolPath, ['-protocol_whitelist', 'file', ...args], options);
+    // The containers of the listed videos (.mp4, .mov, .webm), by what the file holds: a playlist named like a video could
+    // otherwise point the tool at files outside the folder (AI Pro hub, B51).
+    const limits = ['-protocol_whitelist', 'file', '-format_whitelist', 'mov,mp4,matroska,webm'];
+    return execFileAsync(toolPath, [...limits, ...args], options);
 }
 
 // CLIP model for semantic embedding extraction (lazy-loaded)
@@ -711,7 +718,8 @@ app.whenReady().then(async () => {
         const filePath = path.join(folderPath, '.bulk_rated.json');
         try {
             await assertFixedPath(filePath);
-            const text = await fs.readFile(filePath, 'utf-8');
+            // Over the cap this throws, and the answer is "could not read": the page then saves nothing over the file.
+            const text = await readBounded(fs, filePath, BULK_RATED_MAX_BYTES);
             const json = JSON.parse(text);
             return { success: true, data: json };
         } catch (err) {
@@ -722,7 +730,13 @@ app.whenReady().then(async () => {
             // copy (atomic-write.js, the user's ruling on PR #87 review #2). Only for a file that does not parse: a
             // missing one stays missing, so ratings the user deleted are not brought back.
             if (err instanceof SyntaxError) {
-                const data = await readRecoveryCopy(filePath, { fs, assertPath: assertFixedPath, parse: JSON.parse });
+                const data = await readRecoveryCopy(filePath, {
+                    fs,
+                    assertPath: assertFixedPath,
+                    parse: JSON.parse,
+                    maxBytes: BULK_RATED_MAX_BYTES,
+                    maxCopies: 10,
+                });
                 if (data !== null) {
                     logger.warn('main', `.bulk_rated.json did not parse (${err.message}); read its last whole copy`);
                     return { success: true, data, recovered: true };
@@ -1157,7 +1171,8 @@ app.whenReady().then(async () => {
         }
 
         try {
-            const args = ['-v', 'quiet', '-print_format', 'json', '-show_format', '-show_streams', videoPath];
+            const input = externalToolPath(videoPath);
+            const args = ['-v', 'quiet', '-print_format', 'json', '-show_format', '-show_streams', input];
 
             const { stdout } = await runMediaTool(ffprobePath, args, {
                 timeout: 10000, // 10 second timeout
@@ -1253,15 +1268,19 @@ app.whenReady().then(async () => {
                     let duration = 10; // default fallback
                     if (ffprobePath) {
                         try {
-                            const probeResult = await runMediaTool(ffprobePath, [
-                                '-v',
-                                'error',
-                                '-show_entries',
-                                'format=duration',
-                                '-of',
-                                'default=noprint_wrappers=1:nokey=1',
-                                videoPath,
-                            ]);
+                            const probeResult = await runMediaTool(
+                                ffprobePath,
+                                [
+                                    '-v',
+                                    'error',
+                                    '-show_entries',
+                                    'format=duration',
+                                    '-of',
+                                    'default=noprint_wrappers=1:nokey=1',
+                                    externalToolPath(videoPath),
+                                ],
+                                { timeout: 10000 } // as the other three: an unanswered probe would hold the run forever
+                            );
                             duration = parseFloat(probeResult.stdout.trim()) || 10;
                         } catch (_e) {
                             // Use default duration

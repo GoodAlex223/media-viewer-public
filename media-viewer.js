@@ -116,6 +116,7 @@ class MediaViewer {
         // later fails again is dropped on that second failure even though it reads to the user as a
         // fresh attempt — intended, since it bounds total attempts against a permanently-broken path.
         this._tournamentRestoreFailures = new WeakMap();
+        this._clipFailures = new WeakMap(); // list entry -> how often CLIP could not read it; a new listing starts anew
         // Tournament render owner state (G3) — see showTournamentPair.
         this._tournamentRenderLoop = null;
         this._tournamentRenderDirty = false;
@@ -134,6 +135,7 @@ class MediaViewer {
         // _refuseIfFileOpInFlight().
         // Not isLoading: render handlers clear that at first paint, and showMedia() itself returns early on it.
         this._fileOpInFlight = false;
+        this._applying = null; // the last Apply's answer from main, for a close to wait for
         // Like-or-skip (G2): the files passed with Next while the AI order is on screen, and that token
         // itself (likeOrSkip.active). Changed only by _onOrderChanged, nextMedia, removeFileFromList and
         // _undoSkipBatch (likeOrSkip.restore) (spec §§ 4–5, 7).
@@ -307,12 +309,14 @@ class MediaViewer {
         // (spec G3 D2): reset empty on each folder load, never persisted. Suppresses re-showing the
         // same pair in AI-sorted compare.
         this.bulkRatedPairs = new Set();
-        // saveBulkRatedFile's once-per-visit warning: loadFolder makes a new one per visit, and a save keeps the one of
-        // the visit it started in, so a late failure warns for its own folder (PR #87 review #8)
+        // saveBulkRatedFile's once-per-visit warning, and its retries: loadFolder makes a new one per visit, and a save
+        // keeps the one of the visit it started in, so a late failure warns for its own folder (PR #87 review #8)
         this._bulkRatedSaveWarning = { warned: false };
         this._bulkRatedSaver = new CoalescingSaver((folder, payload) => this._writeBulkRated(folder, payload));
         this._bulkRatedUnread = false; // this visit's read failed: saving would replace ratings it never saw
-        this._closeSaveInFlight = false; // a close is saving what it owes
+        // A close is saving what it owes: file actions and picks are refused, quietly, since their label or pick could
+        // miss that save. Never cleared: main closes the window at the end. One already running is waited for (2 s).
+        this._closeSaveInFlight = false;
         this._closeSaveNoteShown = false; // and has said so: a second close now quits at once
         this._leaveChoiceMade = false; // the leave prompt is writing the user's choice: a further close quits at once
 
@@ -1564,8 +1568,13 @@ class MediaViewer {
     _followRestoredFile(move, moveResult) {
         const restoredPath = moveResult?.targetPath;
         if (!restoredPath || restoredPath === move.originalPath) return;
+        const oldName = move.fileName;
         move.originalPath = restoredPath;
         move.fileName = window.electronAPI.path.basename(restoredPath);
+        // A bulk rating made before the move finds its label by name, and the label comes back under the new one (B89).
+        for (const file of this.moveHistory.flatMap((entry) => entry.bulkFiles ?? [])) {
+            if (file.name === oldName) file.name = move.fileName;
+        }
     }
 
     // An undo puts a file back where it came from, whichever folder is open (G3 member 1). Throws when the move fails,
@@ -1580,6 +1589,12 @@ class MediaViewer {
             throw new Error(result.error);
         }
         this._followRestoredFile(entry, result); // land where it was actually put back
+        // Escape from the summary keeps the tournament: its own Undo would look for the file where it no longer is.
+        const engine = this.tournament?.engine;
+        if (engine?.history.some((undo) => undo.meta === entry)) {
+            engine.clearHistory();
+            this.showNotification('Tournament undo history cleared', 'info');
+        }
     }
 
     // An undone pair rating's two files back where they were, on their sides (G2, CompareQueue.planPairUndo); returns
@@ -1591,6 +1606,18 @@ class MediaViewer {
         this.currentIndex = plan.cursor;
         if (plan.pairIndex !== null) this.mlComparePairIndex = plan.pairIndex;
         return pair;
+    }
+
+    // One file of an undone pair rating back at its own index, and the cursor on it. `lost`: the other one, when it is not
+    // listed. Compare mode shows the file on its own side, never past the last pair (PR #104 review round 1, #6).
+    _reinsertLoneOfPair(back, lost, first) {
+        const plan = CompareQueue.planLoneUndo({ back, lost, first }, this._orderGeneration, this.mediaFiles.length);
+        this.mediaFiles.splice(plan.at, 0, this._fileFromHistory(back));
+        const onRight = back.compareSide === 'right' ? 1 : 0;
+        this.currentIndex = this.isCompareMode
+            ? Math.max(0, Math.min(plan.at - onRight, this.mediaFiles.length - 2))
+            : plan.at;
+        if (plan.pairIndex !== null) this.mlComparePairIndex = plan.pairIndex;
     }
 
     _fileFromHistory(entry) {
@@ -1686,6 +1713,11 @@ class MediaViewer {
         if (index === -1) {
             return;
         }
+        if (this.isTournamentMode) {
+            // Off the tournament too, and its pair drawn: the list's would be one the engine is not on (AI Pro hub, C22).
+            this._skipFailedTournamentFile(this.mediaFiles[index]);
+            return;
+        }
         this.removeFailedFile(index, side);
     }
 
@@ -1693,11 +1725,12 @@ class MediaViewer {
         if (index < 0 || index >= this.mediaFiles.length) return;
 
         const filePath = this.mediaFiles[index].path;
+        if (index < this.currentIndex) this.currentIndex--; // the file on screen stays (AI Pro hub, C21)
         this.removeFileFromList(filePath);
 
         // Handle navigation after removal
         if (this.mediaFiles.length === 0) {
-            this.showDropZone();
+            this.showMedia(); // the empty screen that offers Undo, or the start screen
             return;
         }
 
@@ -1710,8 +1743,7 @@ class MediaViewer {
                 this.showMedia();
             } else {
                 // Only one file left, switch to single mode
-                this.viewMode = 'single';
-                this.updateViewModeUI();
+                this.switchToSingleModeUI();
                 this.showMedia();
             }
         } else {
@@ -1741,7 +1773,7 @@ class MediaViewer {
         // the list may simply not be in place yet (G3 member 1).
         if (this._folderLoadInFlight) return;
         if (this.mediaFiles.length === 0) {
-            this.showDropZone();
+            this.showMedia(); // the empty screen that offers Undo, or the start screen
             return;
         }
 
@@ -1751,8 +1783,8 @@ class MediaViewer {
         this.signalUserActivity();
 
         if (this.isCompareMode) {
-            // In ML sorted mode, navigate through pairs by score
-            if (this.isSortedByPrediction) {
+            // In ML sorted mode, navigate through pairs by score, while showCompareMedia draws them so (AI Pro hub, C23)
+            if (this.isSortedByPrediction && this.predictionScores.size >= 2) {
                 const maxPairIndex = Math.max(0, this.computeValidComparePairs().length - 1);
                 this.mlComparePairIndex = Math.min(this.mlComparePairIndex + 1, maxPairIndex);
             } else {
@@ -1782,8 +1814,8 @@ class MediaViewer {
         this.signalUserActivity();
 
         if (this.isCompareMode) {
-            // In ML sorted mode, navigate through pairs by score
-            if (this.isSortedByPrediction) {
+            // In ML sorted mode, navigate through pairs by score (as nextMedia)
+            if (this.isSortedByPrediction && this.predictionScores.size >= 2) {
                 this.mlComparePairIndex = Math.max(this.mlComparePairIndex - 1, 0);
             } else {
                 // Regular mode: two files back; the first pair before the wrap, so the first file shows (G2)
@@ -1816,7 +1848,7 @@ class MediaViewer {
         // in place before its first file is on screen. And one behind a tournament prompt: entry has reset the cursor
         // with no render, and focus can reach the rating buttons (PR #95 round 2).
         if (this._fileOpInFlight || this._folderLoadInFlight || this._tournamentPromptOpen()) return;
-        if (this.mediaFiles.length === 0 || this.isLoading) return;
+        if (this.mediaFiles.length === 0 || this.isLoading || this._closeSaveInFlight) return;
         if (!this.areFoldersConfigured()) {
             this.showNotification('Configure like/dislike folders in Settings (F1)', 'error');
             return;
@@ -1863,7 +1895,7 @@ class MediaViewer {
                 }
                 if (!folderExists) {
                     const shouldCreate = await this.showFolderCreationDialog(targetFolderPath);
-                    if (!shouldCreate) return;
+                    if (!shouldCreate || this._closeSaveInFlight) return;
 
                     const createResult = await window.electronAPI.createFolder(targetFolderPath);
                     if (!createResult.success) {
@@ -1929,6 +1961,7 @@ class MediaViewer {
             } catch (error) {
                 console.error('Error moving file:', error);
                 this.showError(`Failed to move file: ${error.message}`);
+                await this._redrawAfterFailedMove();
             }
         } finally {
             this._fileOpInFlight = false;
@@ -1944,6 +1977,8 @@ class MediaViewer {
 
         // Shared by all three modes; see moveCurrentFile for why a second file action is refused.
         if (this.isLoading || this._fileOpInFlight || this._folderLoadInFlight || this._tournamentPromptOpen()) return;
+        if (this._closeSaveInFlight) return;
+        if (this.isTournamentMode && !this._bothSidesLoaded()) return; // as a pick: _tournamentPickFromSide
         // Before the pane/video cleanup below (G1 re-pick, review C1).
         if (this._refuseIfNeedsRegrant(['special'], 'move')) return;
         this.signalUserActivity();
@@ -1992,7 +2027,7 @@ class MediaViewer {
                     return;
                 }
                 if (!folderExists) {
-                    if (!(await this.showFolderCreationDialog(targetFolderPath))) return;
+                    if (!(await this.showFolderCreationDialog(targetFolderPath)) || this._closeSaveInFlight) return;
                     const createResult = await window.electronAPI.createFolder(targetFolderPath);
                     if (!createResult.success) {
                         throw new Error(createResult.error);
@@ -2148,10 +2183,17 @@ class MediaViewer {
             } catch (error) {
                 console.error('Error moving file to special folder:', error);
                 this.showError(`Failed to move file: ${error.message}`);
+                await this._redrawAfterFailedMove();
             }
         } finally {
             this._fileOpInFlight = false;
         }
+    }
+
+    // A failed move draws again what it tore down first: a pair's panes, or the video. A picture in single mode still stands.
+    async _redrawAfterFailedMove() {
+        if (this.isTournamentMode) await this.showTournamentPair();
+        else if (this.isCompareMode || !this.currentMedia) await this.showMedia();
     }
 
     // New method for thorough video cleanup before file operations
@@ -2980,6 +3022,7 @@ class MediaViewer {
             this._abortInFlightPredictionSort();
             this.featureCacheStore.endVisit();
             this.moduleHost.endVisit();
+            if (this._bulkRatedSaveWarning?.blocked) this.saveBulkRatedFile(); // once more, for the folder being left
             this._bulkRatedSaveWarning = { warned: false }; // a failed .bulk_rated.json write warns once per visit
 
             if (result.files.length === 0) {
@@ -3410,6 +3453,7 @@ class MediaViewer {
         this.cancelBackgroundExtraction();
         this.featureCacheStore.endVisit();
         this.moduleHost.endVisit();
+        if (this._bulkRatedSaveWarning?.blocked) this.saveBulkRatedFile(); // once more, while the folder is still set
         this.mediaFiles = [];
         this.currentIndex = 0;
         this.currentMedia = null;
@@ -4065,6 +4109,10 @@ class MediaViewer {
             if (this.isTournamentMode) this._attachTournamentFailureListener(this.leftMedia, 'left', leftFile);
         }
 
+        // Before the right side's decoding: a left picture that loads meanwhile shows itself, and must stay (C16).
+        this.leftMedia.className = 'media-display';
+        this.leftMedia.style.display = 'none';
+
         // Create right media
         const rightFileUrl = MediaUrl.toMediaUrl(rightFile.path);
         if (rightFile.type.startsWith('image/')) {
@@ -4120,9 +4168,7 @@ class MediaViewer {
             if (this.isTournamentMode) this._attachTournamentFailureListener(this.rightMedia, 'right', rightFile);
         }
 
-        this.leftMedia.className = 'media-display';
         this.rightMedia.className = 'media-display';
-        this.leftMedia.style.display = 'none';
         this.rightMedia.style.display = 'none';
 
         // Add click handlers for fullscreen
@@ -4244,6 +4290,15 @@ class MediaViewer {
         this.zoom.createPopover(side, zoomWrapper, zoomBtn);
     }
 
+    // Each side holds its picture or its video's metadata, or has failed. One rule for both load handlers: each took the
+    // other kind for loaded, so a key acted on a picture and a video before both were on screen (AI Pro hub, C15). A JPEG
+    // XL side still decoding has no element, or an <img> with no address, which a browser calls complete (C16).
+    _bothSidesLoaded() {
+        const loaded = (media) =>
+            media.tagName === 'VIDEO' ? media.readyState >= 1 || media.error : media.src && media.complete;
+        return [this.leftMedia, this.rightMedia].every((media) => media && loaded(media));
+    }
+
     setupCompareImageHandlers(media, file, side, opts = {}) {
         const listeners = side === 'left' ? this.videoEventListenersLeft : this.videoEventListenersRight;
 
@@ -4260,12 +4315,7 @@ class MediaViewer {
                 // Setup zoom events for the loaded image
                 this.zoom.attachToMedia(media, side);
 
-                // Check if both media are loaded
-                const bothLoaded =
-                    (!this.leftMedia || this.leftMedia.complete || this.leftMedia.tagName === 'VIDEO') &&
-                    (!this.rightMedia || this.rightMedia.complete || this.rightMedia.tagName === 'VIDEO');
-
-                if (bothLoaded) {
+                if (this._bothSidesLoaded()) {
                     this.hideLoadingSpinner();
                     this.isLoading = false;
                     this.mediaNavigationInProgress = false;
@@ -4315,12 +4365,7 @@ class MediaViewer {
                 // Setup zoom events for the loaded video
                 this.zoom.attachToMedia(media, side);
 
-                // Check if both media are loaded
-                const bothLoaded =
-                    (!this.leftMedia || this.leftMedia.tagName !== 'VIDEO' || this.leftMedia.readyState >= 1) &&
-                    (!this.rightMedia || this.rightMedia.tagName !== 'VIDEO' || this.rightMedia.readyState >= 1);
-
-                if (bothLoaded) {
+                if (this._bothSidesLoaded()) {
                     this.hideLoadingSpinner();
                     this.isLoading = false;
                     this.mediaNavigationInProgress = false;
@@ -4918,7 +4963,7 @@ class MediaViewer {
         if (this._fileOpInFlight || this._folderLoadInFlight || this.isLoading || this._tournamentPromptOpen()) {
             return;
         }
-        if (this.isCompareMode || this.isTournamentMode || !this.likeOrSkip.active) {
+        if (this._closeSaveInFlight || this.isCompareMode || this.isTournamentMode || !this.likeOrSkip.active) {
             return;
         }
         // A sort still running would reorder mediaFiles under the batch, dialog open or not. Any owner's (PR #1 review #1).
@@ -4953,7 +4998,7 @@ class MediaViewer {
             const folderName = window.electronAPI.path.basename(targetFolderPath);
 
             const confirmed = await this.showBulkDislikeConfirm({ count: batch.length, folderName, includesOnScreen });
-            if (!confirmed) {
+            if (!confirmed || this._closeSaveInFlight) {
                 return;
             }
 
@@ -4965,7 +5010,7 @@ class MediaViewer {
                     return;
                 }
                 if (!folderExists) {
-                    if (!(await this.showFolderCreationDialog(targetFolderPath))) {
+                    if (!(await this.showFolderCreationDialog(targetFolderPath)) || this._closeSaveInFlight) {
                         return;
                     }
                     const createResult = await window.electronAPI.createFolder(targetFolderPath);
@@ -5076,14 +5121,23 @@ class MediaViewer {
     }
 
     async undoBulkRating(lastMove) {
+        const pairKey = this.bulkPairKey(lastMove.bulkFiles[0].name, lastMove.bulkFiles[1].name);
+        const moves = this.moveHistory.flatMap((entry) => entry.files ?? [entry]);
         for (const f of lastMove.bulkFiles) {
+            // A move that waits at the bottom of the history (_parkFailedUndo) holds the file's label and brings it back.
+            const parked = moves.find((move) => move.fileName === f.name && move.bulkBucket);
+            if (parked) {
+                parked.bulkBucket = f.previous;
+                parked.prunedPairKeys = parked.prunedPairKeys?.filter((key) => key !== pairKey);
+                continue;
+            }
             const labels = this._heldBulkRated.has(f.name) ? this._heldBulkRated : this.bulkRated; // member 1
             if (f.previous) labels.set(f.name, f.previous);
             else labels.delete(f.name);
         }
         await this.saveBulkRatedFile();
         // Re-admit the exact combo so it can reappear at its natural extreme position on re-render.
-        this.bulkRatedPairs.delete(this.bulkPairKey(lastMove.bulkFiles[0].name, lastMove.bulkFiles[1].name));
+        this.bulkRatedPairs.delete(pairKey);
         this.showNotification('↩️ Bulk rating undone', 'info');
     }
 
@@ -5175,7 +5229,7 @@ class MediaViewer {
             this.showNotification('A move is still in progress — press Undo again in a moment', 'info');
             return;
         }
-        if (this._refuseIfFolderLoadInFlight()) {
+        if (this._closeSaveInFlight || this._refuseIfFolderLoadInFlight()) {
             return;
         }
 
@@ -5203,13 +5257,11 @@ class MediaViewer {
         if (this.isLoading || this.mediaNavigationInProgress) return;
         this.signalUserActivity();
 
+        const lastMove = this.moveHistory[this.moveHistory.length - 1];
         // An undo moves files back across awaits too: hold the flag so a Like pressed meanwhile
         // cannot act on a list being restored underneath it.
         this._fileOpInFlight = true;
         try {
-            // Check if last move was a special move in compare mode
-            const lastMove = this.moveHistory[this.moveHistory.length - 1];
-
             // Bulk rating (Both good / Both bad): no file move to reverse, and no model update to
             // reverse either — undoBulkRating only clears the bulkRated/bulkRatedPairs bookkeeping and
             // re-saves. Return to the pair that was bulk-rated (applyBulkRating clamped the cursor when
@@ -5301,18 +5353,7 @@ class MediaViewer {
                     } else {
                         const [[lost, error]] = failures;
                         const back = lost === firstMove ? secondMove : firstMove;
-                        const plan = CompareQueue.planLoneUndo(
-                            { back, lost, first: firstMove },
-                            this._orderGeneration,
-                            this.mediaFiles.length
-                        );
-                        this.mediaFiles.splice(plan.at, 0, this._fileFromHistory(back));
-                        // Compare mode shows it on its own side, never past the last pair (PR #104 review round 1, #6).
-                        const onRight = this.isCompareMode && back.compareSide === 'right' ? 1 : 0;
-                        this.currentIndex = this.isCompareMode
-                            ? Math.max(0, Math.min(plan.at - onRight, this.mediaFiles.length - 2))
-                            : plan.at;
-                        if (plan.pairIndex !== null) this.mlComparePairIndex = plan.pairIndex;
+                        this._reinsertLoneOfPair(back, lost, firstMove);
                         this.showError(
                             `Could not restore ${lost.fileName}: ${error.message}. Press Undo to try it again`
                         );
@@ -5336,14 +5377,20 @@ class MediaViewer {
                 try {
                     await this._moveBackFromHistory(undoMove);
 
-                    // Insert file back at current position to maintain order
-                    this.mediaFiles.splice(this.currentIndex, 0, this._fileFromHistory(undoMove));
+                    if (Number.isInteger(undoMove.listIndex)) {
+                        // One file of a pair rating, its partner listed: the other never moved, or came back before it
+                        // (AI Pro hub, C18, C19). At the cursor it landed before its partner.
+                        this._reinsertLoneOfPair(undoMove, {}, undoMove.pairOf ?? undoMove);
+                    } else {
+                        // Insert file back at current position to maintain order
+                        this.mediaFiles.splice(this.currentIndex, 0, this._fileFromHistory(undoMove));
+                    }
 
                     this.restoreFeatureCachesFromHistory(undoMove);
                     this.showNotification(`✅ Restored ${undoMove.fileName}`, 'success');
                     this.updateFolderInfo();
 
-                    // currentIndex already points to the restored file's position
+                    // currentIndex points to the restored file's position
                     await this.showMedia();
                 } catch (error) {
                     console.error('Error undoing move:', error);
@@ -5352,8 +5399,25 @@ class MediaViewer {
                 }
             }
         } finally {
+            this._parkFailedUndo(lastMove);
             this._fileOpInFlight = false;
         }
+    }
+
+    // A failed undo leaves its entry on top, for another try. After the second failure the entry goes to the bottom of
+    // the history, or every later Undo would stop at it (AI Pro hub, C05). Nothing is given up: it comes up again, last.
+    _parkFailedUndo(entry) {
+        const history = this.moveHistory;
+        if (history.at(-1) !== entry) return;
+        const failures = (this._tournamentRestoreFailures.get(entry) ?? 0) + 1;
+        this._tournamentRestoreFailures.set(entry, failures);
+        const size = CompareQueue.isPairOnTop(history) ? 2 : 1;
+        if (failures < TOURNAMENT_RESTORE_MAX_ATTEMPTS || history.length === size) return;
+        history.unshift(...history.splice(-size));
+        const what = entry.skipBatch
+            ? `${LikeOrSkip.formatCount(entry.files.length, 'file')} are`
+            : `${entry.fileName} is`;
+        this.showNotification(`${what} skipped for now: the next Undo takes the move before it`, 'info');
     }
 
     switchToSingleModeUI() {
@@ -5456,11 +5520,23 @@ class MediaViewer {
             if (this.mediaFiles.length > 0) {
                 const idx = target ? this.mediaFiles.findIndex((f) => f.path === target.path) : -1;
                 this.currentIndex = idx >= 0 ? idx : 0;
+                // A render still in flight is the old mode's: it may not draw, and its flags may not hold up this one. It
+                // left an empty screen that refused every key, or one file on screen and the cursor on another (C13, C14).
+                this._renderTicket = null;
                 this.showMedia();
             }
         } else if (mode === 'compare') {
-            if (this.isTournamentMode) this.exitTournamentMode();
-            if (!this.isCompareMode) await this.toggleViewMode();
+            const wasTournament = this.isTournamentMode;
+            if (wasTournament) this.exitTournamentMode();
+            if (!this.isCompareMode) {
+                this._renderTicket = null; // as above
+                await this.toggleViewMode();
+            } else if (wasTournament && !this._bothSidesLoaded()) {
+                // The tournament's render holds no key back while its pair loads: Compare draws the pair its own way (B67).
+                this._renderTicket = null;
+                this._restoredPairFiles = { left: this.compareLeftFile, right: this.compareRightFile };
+                this.showMedia();
+            }
         } else if (mode === 'tournament') {
             if (this.isCompareMode) this.switchToSingleModeUI();
             await this.enterTournamentMode();
@@ -5589,12 +5665,15 @@ class MediaViewer {
             if (cancelBtn) cancelBtn.onclick = null;
         };
 
+        // Both wait for a file action, whose undo needs the engine they drop: a window close opens this prompt at any time.
         acceptBtn.onclick = async () => {
+            if (this._refuseIfFileOpInFlight()) return;
             this._leaveChoiceMade = true;
             // State is persisted per-pick (debounced); flush any pending write so the latest
             // picks are durable, then drop the in-memory engine (disk is the single source of truth).
             await this.tournament.flush();
             if (this.tournament.lastWriteFailed) {
+                this.tournament.writeWarning?.note?.remove(); // one message: this one says what is lost, and stays
                 this.showNotification(
                     '⚠️ The tournament could not be saved: picks since its last save are lost',
                     'warning',
@@ -5608,6 +5687,7 @@ class MediaViewer {
             await onAfterLeave();
         };
         discardBtn.onclick = async () => {
+            if (this._refuseIfFileOpInFlight()) return;
             this._leaveChoiceMade = true;
             // Best-effort discard: even if deleting the saved state fails (disk/IPC error),
             // still tear down the modal and run the continuation. onAfterLeave may be the
@@ -5737,11 +5817,13 @@ class MediaViewer {
         } catch (err) {
             window.electronAPI.logError?.('stopping extraction before close failed: ' + err.message);
         }
+        if (this._bulkRatedSaveWarning?.blocked) this.saveBulkRatedFile(); // once more; whenIdle below waits for it
         await Promise.allSettled([
             this._bulkRatedSaver.whenIdle(),
             this.featureCacheStore.flush(),
             this.tournament.flushPending(),
             this.moduleHost.deactivateAll(), // waits for the saves the modules asked for, too
+            this._applying, // it can take longer than the 2 s above; the cap ends this wait, and no pick is lost then
         ]);
     }
 
@@ -5857,6 +5939,9 @@ class MediaViewer {
     // keydown handler) neutralizes the one consequence that matters today.
     exitTournamentMode() {
         this.isTournamentMode = false;
+        // Escape leaves from the summary too: over single mode it would hold back every key.
+        const summary = document.getElementById('tournamentSummaryModal');
+        if (summary) summary.style.display = 'none';
         const overlay = document.getElementById('tournamentOverlay');
         if (overlay) overlay.style.display = 'none';
         this.tournamentChrome?.forEach((c) => c.hide()); // drop .show + clear pending timers
@@ -5967,6 +6052,8 @@ class MediaViewer {
         };
 
         startBtn.onclick = async () => {
+            // An undo running behind this prompt ends with a render of its own, of files the engine is not on (B67).
+            if (this._refuseIfFileOpInFlight() || this._refuseIfFolderLoadInFlight()) return;
             // switchMode refused a running sort only before enterTournamentMode's state-read await; one can start
             // while this modal is open (PR #85 review #7). Refused here with the modal left open, and the folder
             // order restored again, since an order may have committed behind the modal. Idempotent when nothing is
@@ -6013,6 +6100,7 @@ class MediaViewer {
         };
 
         cancelBtn.onclick = () => {
+            if (this._refuseIfFileOpInFlight() || this._refuseIfFolderLoadInFlight()) return; // switchMode would refuse too
             cleanup();
             this.switchMode('single');
         };
@@ -6308,7 +6396,7 @@ class MediaViewer {
     }
 
     async handleTournamentPick(winner, loser) {
-        if (!this.isTournamentMode || this.isLoading) return;
+        if (!this.isTournamentMode || this.isLoading || this._closeSaveInFlight) return;
         this.signalUserActivity();
         try {
             await this.tournament.handlePairResult(winner, loser);
@@ -6319,10 +6407,10 @@ class MediaViewer {
     }
 
     async handleTournamentDraw(outcome) {
-        if (!this.isTournamentMode || this.isLoading || !this.tournament.engine) return;
+        if (!this.isTournamentMode || this.isLoading || this._closeSaveInFlight || !this.tournament.engine) return;
         this.signalUserActivity();
         const pair = this.tournament.engine.getCurrentPair();
-        if (!pair) return;
+        if (!pair || !this._bothSidesLoaded()) return;
         try {
             await this.tournament.handlePairDraw(pair.left, pair.right, outcome);
             // Confirmation toast lives INSIDE the try: only show "recorded" after the
@@ -6343,6 +6431,11 @@ class MediaViewer {
 
     async handleTournamentUndo() {
         if (!this.isTournamentMode || this.isLoading || !this.tournament.engine) return;
+        if (this._closeSaveInFlight) return;
+        if (this._fileOpInFlight) {
+            this.showNotification('A move is still in progress — press Undo again in a moment', 'info'); // as handleCancel
+            return;
+        }
         if (this._refuseIfFolderLoadInFlight()) return;
         // engine.history is the single chronological undo stack: picks and tournament-mode
         // special-folder moves interleave in it, and system `prune` entries (the -1 auto-prune in
@@ -6379,6 +6472,9 @@ class MediaViewer {
             // interrupted undo must leave the entry as it was (PR #78 close-out A).
             let restoredPath = move.originalPath;
             this.isLoading = true;
+            // A file action: leaving the tournament during the rename dropped the engine, and with it the file's place and
+            // its bulk label (AI Pro hub, B67).
+            this._fileOpInFlight = true;
             try {
                 const moveResult = await window.electronAPI.moveFile({
                     sourcePath: move.newPath,
@@ -6408,6 +6504,7 @@ class MediaViewer {
                 }
             } finally {
                 this.isLoading = false;
+                this._fileOpInFlight = false;
             }
             // The stack must still be exactly where we left it. peekUndoEntry() is non-mutating, so an
             // unchanged stack returns the same object; anything else means a pick/draw/special landed
@@ -6558,29 +6655,45 @@ class MediaViewer {
             undoBtn.onclick = async () => {
                 cleanup();
                 await this.handleTournamentUndo();
+                // An undo that failed or was refused drew nothing: the summary stays (AI Pro hub, B135).
+                const closed = this.isTournamentMode && modal.style.display === 'none';
+                if (closed && this.tournament.engine?.isComplete()) this.showTournamentSummaryModal();
             };
         }
 
         // Apply and Discard refuse at the start while a file action holds the guard (G2 final review F1):
         // the modal stays and nothing irreversible runs.
         applyBtn.onclick = async () => {
-            if (this._refuseIfFileOpInFlight()) {
+            if (this._closeSaveInFlight || this._refuseIfFileOpInFlight()) {
                 return;
             }
-            const result = await this.tournament.handleApply();
+            const folder = this.baseFolderPath;
+            const { engine } = this.tournament;
+            applyBtn.onclick = discardBtn.onclick = null; // one Apply at a time, and no Undo of it half way
+            if (undoBtn) undoBtn.onclick = null;
+            // Escape, a folder change and every other file action wait for main's answer.
+            this._fileOpInFlight = true;
+            this._applying = this.tournament.handleApply().catch((err) => ({ success: false, error: err.message }));
+            const result = await this._applying;
+            this._fileOpInFlight = false;
             cleanup();
             if (result.success) {
                 this.showNotification(`Moved ${result.moved} files into tier folders`, 'success');
+                if (this.baseFolderPath !== folder) return; // another folder opened meanwhile: its screen stays
                 this.exitTournamentMode();
                 // Reload first so mediaFiles + UI reflect the now-empty top-level folder,
                 // then switchMode (no media to show → drop zone already visible).
                 if (this.baseFolderPath) await this.loadFolder(this.baseFolderPath);
                 await this.switchMode('single');
             } else {
+                for (const path of result.movedPaths ?? []) this.removeFileFromList(path, { dropLabel: true });
+                this.updateFolderInfo();
                 this.showNotification(
-                    `Apply failed: ${result.failed?.length ?? 0} files (${result.error ?? 'unknown'})`,
+                    `Apply failed: ${result.failed?.length ?? 0} files (${result.error ?? result.failed?.[0]?.error ?? 'unknown'})`,
                     'error'
                 );
+                // With what is left: the pair on screen is gone, and no key acts on it.
+                if (this.isTournamentMode && this.tournament.engine === engine) this.showTournamentSummaryModal();
             }
         };
 
@@ -6650,6 +6763,7 @@ class MediaViewer {
         this.isCompareMode = !this.isCompareMode;
 
         if (this.isCompareMode) {
+            this.compareLeftFile = this.compareRightFile = null; // the pair of an earlier Compare: a key would move it unseen
             this.viewModeLabel.textContent = 'Compare';
             this.controls.style.display = 'none';
             this.compareControls.style.display = 'none'; // Hide old bottom controls (now using overlay controls)
@@ -6675,9 +6789,12 @@ class MediaViewer {
         }
     }
 
+    // No pick, draw or special move until the engine's pair is on screen: it would act on files the user has not seen (AI
+    // Pro hub, C01). From the render's teardown until both sides have loaded, _bothSidesLoaded says no. Undo is not held:
+    // it acts on the last action.
     async _tournamentPickFromSide(winnerSide) {
         const pair = this.tournament.engine?.getCurrentPair();
-        if (!pair) return;
+        if (!pair || !this._bothSidesLoaded()) return;
         const winner = winnerSide === 'left' ? pair.left : pair.right;
         const loser = winnerSide === 'left' ? pair.right : pair.left;
         await this.handleTournamentPick(winner, loser);
@@ -6721,6 +6838,7 @@ class MediaViewer {
         // removeFileFromList, leaving both as phantoms in mediaFiles with orphan history entries.
         // Checked here rather than in the handlers, whose tournament branch must stay unguarded.
         if (this.isLoading || this._fileOpInFlight || this._folderLoadInFlight || this._tournamentPromptOpen()) return;
+        if (this._closeSaveInFlight) return;
         if (!this.areFoldersConfigured()) {
             this.showNotification('Configure like/dislike folders in Settings (F1)', 'error');
             return;
@@ -6817,7 +6935,7 @@ class MediaViewer {
                 }
                 if (!primaryExists) {
                     const shouldCreate = await this.showFolderCreationDialog(primaryFolderPath);
-                    if (!shouldCreate) return;
+                    if (!shouldCreate || this._closeSaveInFlight) return;
                     const createResult = await window.electronAPI.createFolder(primaryFolderPath);
                     if (!createResult.success) {
                         throw new Error(createResult.error);
@@ -7208,7 +7326,7 @@ class MediaViewer {
                 break;
 
             case 'scoreComplete':
-                this.clearProgressNotification(); // Clear "Scoring" progress
+                if (!this.sorting.isRunning()) this.clearProgressNotification(); // the "Scoring" text, never a sort's card
                 if (message.scores) {
                     // Build filename->path map once for O(1) lookups
                     const filenameToPath = new Map(this.mediaFiles.map((f) => [f.name, f.path]));
@@ -7339,6 +7457,9 @@ class MediaViewer {
      * cache existed and `mlStats = null` alone re-armed the retrain gate.
      */
     resetMlModel() {
+        // A running AI sort would go on and score with the emptied model, then ask for more ratings (AI Pro hub, C09).
+        if (this.isPredictionSorting) this.sorting.abort();
+        this._clipFailures = new WeakMap(); // the user's way to have every file tried again
         this.mlModelState = null;
         this.mlStats = null;
         this.predictionScores = new Map();
@@ -7713,7 +7834,7 @@ class MediaViewer {
 
     // Resolves once these ratings, or newer ones of this folder, have been attempted: a failed write warns and logs.
     // Never rejects.
-    async saveBulkRatedFile() {
+    async saveBulkRatedFile({ isRetry = false } = {}) {
         if (!this.baseFolderPath) return;
         if (this._bulkRatedUnread) {
             if (!this._bulkRatedSaveWarning.warned) {
@@ -7736,26 +7857,40 @@ class MediaViewer {
             data,
             warning: this._bulkRatedSaveWarning,
             folderName: this.currentFolderPath,
+            isRetry,
         });
     }
 
     // The saver's write: one at a time per folder, so two saves cannot reach main in the wrong order.
-    async _writeBulkRated(folder, { data, warning, folderName }) {
+    async _writeBulkRated(folder, { data, warning, folderName, isRetry }) {
         let result;
         try {
             result = await window.electronAPI.writeBulkRatedFile(folder, data);
         } catch (err) {
             result = { success: false, error: err.message };
         }
+        clearTimeout(warning.retryTimer);
+        // Another program holds the file, or it is read-only: closing that program must be enough. Tried again after
+        // 5 s, 10 s, then every 30 s for about 10 min, and once more on leaving the folder and at quit. No other
+        // failure is: a try on an offline share holds main ~21 s.
+        warning.blocked = !result?.success && /^(EBUSY|EPERM|EACCES)\b/.test(result?.error);
         // These ratings exist nowhere else, so a failed write is said, once per folder visit (R-F8).
         if (!result?.success) {
-            console.warn('Failed to save .bulk_rated.json:', result?.error);
-            window.electronAPI.logError?.(`Failed to save .bulk_rated.json of ${folder}: ${result?.error}`);
+            if (!isRetry || !warning.blocked) {
+                console.warn('Failed to save .bulk_rated.json:', result?.error);
+                window.electronAPI.logError?.(`Failed to save .bulk_rated.json of ${folder}: ${result?.error}`);
+            }
             if (!warning.warned) {
                 warning.warned = true;
                 this.showNotification(`⚠️ Failed to save the bulk ratings for ${folderName}`, 'warning');
             }
         }
+        warning.retries = isRetry ? warning.retries + 1 : 0;
+        if (!warning.blocked || warning.retries >= 20) return;
+        // The live ratings, never this payload, which newer ones may have replaced. And only in the visit that failed:
+        // the next folder's maps are empty while its file is read, and a save then would wipe that file.
+        const retry = () => this._bulkRatedSaveWarning === warning && this.saveBulkRatedFile({ isRetry: true });
+        warning.retryTimer = setTimeout(retry, [5000, 10000][warning.retries] ?? 30000);
     }
 
     // Await one ML sort round-trip. Resolves when a sortComplete with a matching
@@ -8209,9 +8344,14 @@ class MediaViewer {
                 this.originalMediaFiles = [...this.mediaFiles];
             }
 
-            // Phase 2 — extract any missing features (drives the SAME card via the sink).
-            const uncachedFiles = this.mediaFiles.filter((f) => !this.featureCache.has(f.path));
-            if (uncachedFiles.length > 0) {
+            // Phase 2 — extract any missing features (drives the SAME card via the sink). A missing CLIP vector counts: a
+            // file without one was scored with 512 zeros by a model trained on real vectors (AI Pro hub, B102 H1).
+            // A file that CLIP could not read twice is not tried again before every sort.
+            const needsClip =
+                this.enableClipFeatures &&
+                this.clipWorkerReady &&
+                this.mediaFiles.some((f) => !this.clipCache.has(f.path) && (this._clipFailures.get(f) ?? 0) < 2);
+            if (needsClip || this.mediaFiles.some((f) => !this.featureCache.has(f.path))) {
                 const tExtract = performance.now();
                 // No indeterminate priming needed: startBackgroundFeatureExtraction's head is
                 // await-free, so it reaches showBackgroundExtractionProgress — and through it
@@ -8309,6 +8449,7 @@ class MediaViewer {
             this.mediaNavigationInProgress ||
             this._fileOpInFlight ||
             this._folderLoadInFlight ||
+            this._closeSaveInFlight ||
             this._tournamentPromptOpen()
         ) {
             return;
@@ -8437,7 +8578,8 @@ class MediaViewer {
 
         // Extract from displayed media elements directly (faster than loading from disk)
         for (const { file, media, side } of filesToExtract) {
-            if (media && (media.complete || media.readyState >= 2)) {
+            // An <img> with no picture yet (a JPEG XL file still decoding) is complete too, and reads as black (C11)
+            if (media && ((media.complete && media.naturalWidth > 0) || media.readyState >= 2)) {
                 try {
                     const features = await this.extractFeaturesFromMediaElement(media);
                     if (features && this.featureCacheStore.putFeature(visit, file.path, features)) {
@@ -8822,7 +8964,15 @@ class MediaViewer {
             this.featureWorkers[workerIndex] = newWorker;
             console.log(`Feature worker ${workerIndex} respawned`);
 
-            this.dispatchNextFeatureTask();
+            // The file it held fails as any other does, with the same retries. Its promise never settled, so the extraction
+            // run, and an AI sort waiting for it, hung until a restart (AI Pro hub, B88).
+            const held = [...this.featurePendingTasks.values()].find((task) => task.workerIndex === workerIndex);
+            if (held) {
+                const message = 'feature worker crashed';
+                this.handleFeatureWorkerMessage(workerIndex, { type: 'error', id: held.id, message });
+            } else {
+                this.dispatchNextFeatureTask();
+            }
         } catch (err) {
             console.error(`Failed to respawn feature worker ${workerIndex}:`, err);
         }
@@ -8893,6 +9043,7 @@ class MediaViewer {
 
         const task = this.featureTaskQueue.shift();
         availableWorker.busy = true;
+        task.workerIndex = this.featureWorkers.indexOf(availableWorker);
 
         this.featurePendingTasks.set(task.id, task);
 
@@ -9157,6 +9308,8 @@ class MediaViewer {
                             if (this.extractionRunId !== runId) return;
                             if (clipVector) {
                                 this.featureCacheStore.putClip(visit, file.path, clipVector);
+                            } else if (this.extractionProgressSink && this.clipWorkerReady && this.enableClipFeatures) {
+                                this._clipFailures.set(file, (this._clipFailures.get(file) ?? 0) + 1); // the AI sort's try
                             }
                         })
                         .catch((err) => {
